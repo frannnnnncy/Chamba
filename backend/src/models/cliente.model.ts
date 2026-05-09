@@ -26,15 +26,15 @@ export interface ClienteCreate {
   numero_documento: string;
   nombres: string;
   apellidos: string;
-  fecha_nacimiento?: string | null;
-  nacionalidad?: string;
-  procedencia?: string | null;
-  motivo_viaje?: string | null;
-  telefono?: string | null;
-  email?: string | null;
-  direccion?: string | null;
-  tipo_cliente?: TipoCliente;
-  descuento_porcentaje?: number;
+  fecha_nacimiento?: string | null | undefined;
+  nacionalidad?: string | undefined;
+  procedencia?: string | null | undefined;
+  motivo_viaje?: string | undefined;
+  telefono?: string | null | undefined;
+  email?: string | null | undefined;
+  direccion?: string | null | undefined;
+  tipo_cliente?: TipoCliente | undefined;
+  descuento_porcentaje?: number | undefined;
 }
 
 export const ClienteModel = {

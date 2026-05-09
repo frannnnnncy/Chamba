@@ -8,6 +8,10 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { NotFoundError, ConflictError } from '../utils/errors.js';
 
+const removeUndefined = <T extends object>(obj: T): { [K in keyof T]?: Exclude<T[K], undefined> } =>
+  Object.fromEntries(Object.entries(obj).filter(([, value]) => value !== undefined)) as any;
+
+
 export const personalRouter = Router();
 
 // Solo admin puede gestionar personal
@@ -120,7 +124,7 @@ personalRouter.put(
     const exists = await UsuarioModel.findById(id);
     if (!exists) throw new NotFoundError('Usuario no encontrado');
 
-    const data = updateSchema.parse(req.body);
+    const data = removeUndefined(updateSchema.parse(req.body));
 
     // Si pasaron password, lo hasheamos y actualizamos por separado
     if (data.password) {

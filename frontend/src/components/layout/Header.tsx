@@ -8,9 +8,9 @@ interface HeaderProps {
   /** Título de la página actual (lo pasan las páginas hijas) */
   title?: string;
   /** Descripción opcional */
-  description?: string;
+  description?: string | undefined;
   /** Acciones extra a la derecha del título (botones de página) */
-  actions?: React.ReactNode;
+  actions?: React.ReactNode | undefined;
 }
 
 export function Header({ title, description, actions }: HeaderProps) {

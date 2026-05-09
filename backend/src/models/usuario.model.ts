@@ -26,15 +26,15 @@ export interface UsuarioCreateInput {
   password_hash: string;
   nombres: string;
   apellidos: string;
-  dni?: string | null;
-  email?: string | null;
-  telefono?: string | null;
+  dni?: string | null | undefined;
+  email?: string | null | undefined;
+  telefono?: string | null | undefined;
   rol: Rol;
-  turno?: string | null;
-  hora_inicio_turno?: string | null;
-  hora_fin_turno?: string | null;
-  salario?: number | null;
-  activo?: boolean;
+  turno?: string | null | undefined;
+  hora_inicio_turno?: string | null | undefined;
+  hora_fin_turno?: string | null | undefined;
+  salario?: number | null | undefined;
+  activo?: boolean | undefined;
 }
 
 export const UsuarioModel = {

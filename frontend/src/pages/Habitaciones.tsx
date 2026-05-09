@@ -66,8 +66,9 @@ export default function HabitacionesPage() {
   const porPiso = useMemo(() => {
     const grupos: Record<number, Habitacion[]> = {};
     for (const h of habitacionesFiltradas) {
-      if (!grupos[h.piso]) grupos[h.piso] = [];
-      grupos[h.piso].push(h);
+      const piso = h.piso;
+      const grupo = grupos[piso] ??= [];
+      grupo.push(h);
     }
     return grupos;
   }, [habitacionesFiltradas]);
@@ -147,12 +148,12 @@ export default function HabitacionesPage() {
                       Piso {piso}
                     </h3>
                     <span className="text-xs text-text-muted">
-                      · {porPiso[piso].length} habitación
-                      {porPiso[piso].length !== 1 ? 'es' : ''}
+                      · {porPiso[piso]?.length ?? 0} habitación
+                      {(porPiso[piso]?.length ?? 0) !== 1 ? 'es' : ''}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-                    {porPiso[piso].map((h) => (
+                    {(porPiso[piso] ?? []).map((h) => (
                       <RoomTile
                         key={h.id}
                         habitacion={h}

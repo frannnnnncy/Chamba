@@ -51,6 +51,9 @@ habitacionesRouter.get(
   requireRole('admin', 'recepcionista'),
   asyncHandler(async (_req, res) => {
     const stats = await HabitacionModel.getDashboardStats();
+    if (!stats) {
+      throw new NotFoundError('No se encontraron estadísticas del dashboard');
+    }
     res.json(stats);
   })
 );

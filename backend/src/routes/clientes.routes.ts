@@ -5,6 +5,9 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { NotFoundError } from '../utils/errors.js';
 
+const removeUndefined = <T extends object>(obj: T): { [K in keyof T]?: Exclude<T[K], undefined> } =>
+  Object.fromEntries(Object.entries(obj).filter(([, value]) => value !== undefined)) as any;
+
 export const clientesRouter = Router();
 
 // Limpieza no toca clientes
@@ -69,7 +72,7 @@ const createSchema = z.object({
 clientesRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    const data = createSchema.parse(req.body);
+    const data = createSchema.parse(req.body) as unknown as import('../models/cliente.model.js').ClienteCreate;
     const id = await ClienteModel.create(data);
     const cliente = await ClienteModel.findById(id);
     res.status(201).json(cliente);
@@ -86,7 +89,7 @@ clientesRouter.put(
     const exists = await ClienteModel.findById(id);
     if (!exists) throw new NotFoundError('Cliente no encontrado');
 
-    const data = createSchema.partial().parse(req.body);
+    const data = removeUndefined(createSchema.partial().parse(req.body));
     await ClienteModel.update(id, data);
 
     const updated = await ClienteModel.findById(id);

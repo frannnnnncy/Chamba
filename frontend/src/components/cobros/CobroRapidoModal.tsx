@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { Search, User, Receipt, CheckCircle } from 'lucide-react';
+import { Search, Receipt, CheckCircle } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
 import { Input } from '../ui/Input';
 import { Label } from '../ui/Label';

@@ -9,7 +9,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Loader2,
-  Plus,
   Star,
 } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
@@ -157,13 +156,13 @@ export function NuevaReservaModal({
     >
       {/* Indicador de pasos */}
       <div className="flex items-center justify-between mb-6 px-2">
-        <Step n={1} active={paso === 1} done={paso > 1} icon={User} label="Cliente" />
+        <Step active={paso === 1} done={paso > 1} icon={User} label="Cliente" />
         <Connector done={paso > 1} />
-        <Step n={2} active={paso === 2} done={paso > 2} icon={BedDouble} label="Habitación" />
+        <Step active={paso === 2} done={paso > 2} icon={BedDouble} label="Habitación" />
         <Connector done={paso > 2} />
-        <Step n={3} active={paso === 3} done={paso > 3} icon={Calendar} label="Estancia" />
+        <Step active={paso === 3} done={paso > 3} icon={Calendar} label="Estancia" />
         <Connector done={paso > 3} />
-        <Step n={4} active={paso === 4} done={false} icon={CheckCircle} label="Resumen" />
+        <Step active={paso === 4} done={false} icon={CheckCircle} label="Resumen" />
       </div>
 
       {/* Contenido del paso */}
@@ -243,13 +242,11 @@ export function NuevaReservaModal({
 // ============================================================================
 
 function Step({
-  n,
   active,
   done,
   icon: Icon,
   label,
 }: {
-  n: number;
   active: boolean;
   done: boolean;
   icon: typeof User;

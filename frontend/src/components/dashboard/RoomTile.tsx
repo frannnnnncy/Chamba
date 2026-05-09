@@ -8,7 +8,7 @@ import { TIPO_HABITACION_LABEL } from '../../types';
 
 interface RoomTileProps {
   habitacion: Habitacion;
-  onClick?: (habitacion: Habitacion) => void;
+  onClick?: ((habitacion: Habitacion) => void) | undefined;
   size?: 'sm' | 'md';
 }
 

@@ -183,8 +183,9 @@ cobrosRouter.post(
       'SELECT id, anulado FROM cobros WHERE id = ?',
       [id]
     );
-    if (exist.length === 0) throw new NotFoundError('Cobro no encontrado');
-    if (exist[0].anulado) throw new BadRequestError('El cobro ya está anulado');
+    const cobro = exist[0];
+    if (!cobro) throw new NotFoundError('Cobro no encontrado');
+    if (cobro.anulado) throw new BadRequestError('El cobro ya está anulado');
 
     await db.query(
       `UPDATE cobros

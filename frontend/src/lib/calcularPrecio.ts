@@ -97,13 +97,18 @@ export function calcularPrecio(p: CalcularPrecioParams): PrecioCalculado {
 
   const total = Math.max(0, subtotal - descuento);
 
-  return {
+  const result: PrecioCalculado = {
     subtotal,
     descuento,
     total,
     detalle,
-    temporada: temporadaUsada,
   };
+
+  if (temporadaUsada) {
+    result.temporada = temporadaUsada;
+  }
+
+  return result;
 }
 
 function extractHora(isoString: string): string {

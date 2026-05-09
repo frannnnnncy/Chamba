@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Receipt, Plus, TrendingUp, Smartphone } from 'lucide-react';
 import { useApi } from '../../hooks/useApi';
 import { api } from '../../services/api';

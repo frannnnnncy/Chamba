@@ -83,8 +83,8 @@ export const HabitacionModel = {
     );
   },
 
-  async getDashboardStats(): Promise<RowDataPacket> {
+  async getDashboardStats(): Promise<RowDataPacket | null> {
     const [rows] = await db.query<RowDataPacket[]>('SELECT * FROM vista_dashboard_modulos');
-    return rows[0];
+    return rows[0] ?? null;
   },
 };
