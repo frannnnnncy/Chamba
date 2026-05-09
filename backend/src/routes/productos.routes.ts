@@ -108,7 +108,9 @@ productosRouter.post(
 );
 
 // ============================================================================
-// VENTAS - CON FIX: queries simplificadas, manejo de NULLs
+// VENTAS - CON NOMBRES DE COLUMNAS CORRECTOS:
+// vendido_por_usuario_id (no recepcionista_id)
+// fecha_venta (no fecha)
 // ============================================================================
 
 productosRouter.get(
@@ -129,15 +131,15 @@ productosRouter.get(
     const where: string[] = [];
     const params: unknown[] = [];
     if (desde) {
-      where.push('DATE(v.fecha) >= ?');
+      where.push('DATE(v.fecha_venta) >= ?');
       params.push(desde);
     }
     if (hasta) {
-      where.push('DATE(v.fecha) <= ?');
+      where.push('DATE(v.fecha_venta) <= ?');
       params.push(hasta);
     }
     if (habitacion_id) {
-      where.push('v.habitacion_id = ?');
+      where.push('r.habitacion_id = ?');
       params.push(habitacion_id);
     }
     const whereClause = where.length > 0 ? 'WHERE ' + where.join(' AND ') : '';
@@ -145,19 +147,20 @@ productosRouter.get(
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT
          v.id, v.cantidad, v.precio_unitario, v.subtotal,
-         v.fecha, v.notas, v.metodo_pago,
-         v.numero_operacion, v.telefono_pago,
+         v.fecha_venta AS fecha, v.notas,
+         v.metodo_pago, v.numero_operacion, v.telefono_pago,
          p.id AS producto_id, p.nombre AS producto_nombre, p.unidad_medida,
-         h.id AS habitacion_id, h.numero AS habitacion_numero,
+         r.habitacion_id AS habitacion_id,
+         h.numero AS habitacion_numero,
          CONCAT(u.nombres, ' ', u.apellidos) AS vendedor_nombre,
          r.codigo AS reserva_codigo
        FROM ventas_productos v
        JOIN productos p ON p.id = v.producto_id
-       LEFT JOIN habitaciones h ON h.id = v.habitacion_id
-       LEFT JOIN usuarios u ON u.id = v.recepcionista_id
        LEFT JOIN reservas r ON r.id = v.reserva_id
+       LEFT JOIN habitaciones h ON h.id = r.habitacion_id
+       LEFT JOIN usuarios u ON u.id = v.vendido_por_usuario_id
        ${whereClause}
-       ORDER BY v.fecha DESC
+       ORDER BY v.fecha_venta DESC
        LIMIT 200`,
       params
     );
@@ -181,7 +184,6 @@ const createVentaSchema = z
   })
   .refine(
     (data) => {
-      // Si es Yape/Plin/Transferencia, requiere número de operación
       if (
         ['yape', 'plin', 'transferencia'].includes(data.metodo_pago) &&
         !data.numero_operacion
@@ -215,20 +217,32 @@ productosRouter.post(
     }
 
     const precio_unitario = Number(producto.precio);
-    const subtotal = precio_unitario * data.cantidad;
+
+    // Si se envía habitacion_id sin reserva_id, buscar la reserva activa
+    let reservaId: number | null = data.reserva_id ?? null;
+    if (!reservaId && data.habitacion_id) {
+      const [reservas] = await db.query<RowDataPacket[]>(
+        `SELECT id FROM reservas
+         WHERE habitacion_id = ? AND estado IN ('activa','fecha_abierta')
+         ORDER BY fecha_check_in DESC LIMIT 1`,
+        [data.habitacion_id]
+      );
+      if (reservas.length > 0) {
+        reservaId = reservas[0].id;
+      }
+    }
 
     const [result] = await db.query<ResultSetHeader>(
       `INSERT INTO ventas_productos
-        (producto_id, cantidad, precio_unitario, subtotal, habitacion_id, reserva_id,
-         recepcionista_id, metodo_pago, numero_operacion, telefono_pago, fecha, notas)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)`,
+        (producto_id, cantidad, precio_unitario, reserva_id,
+         vendido_por_usuario_id, metodo_pago, numero_operacion, telefono_pago,
+         fecha_venta, notas)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)`,
       [
         data.producto_id,
         data.cantidad,
         precio_unitario,
-        subtotal,
-        data.habitacion_id ?? null,
-        data.reserva_id ?? null,
+        reservaId,
         req.user!.userId,
         data.metodo_pago,
         data.numero_operacion ?? null,
@@ -245,15 +259,12 @@ productosRouter.post(
     res.status(201).json({
       id: result.insertId,
       producto_nombre: producto.nombre,
-      subtotal,
+      subtotal: precio_unitario * data.cantidad,
       ok: true,
     });
   })
 );
 
-// ─────────────────────────────────────────────────
-// FIX CRÍTICO: el resumen ahora maneja NULLs
-// ─────────────────────────────────────────────────
 productosRouter.get(
   '/ventas/resumen',
   requireRole('admin', 'recepcionista'),
@@ -271,11 +282,11 @@ productosRouter.get(
       const w: string[] = [];
       const p: unknown[] = [];
       if (desde) {
-        w.push('DATE(v.fecha) >= ?');
+        w.push('DATE(v.fecha_venta) >= ?');
         p.push(desde);
       }
       if (hasta) {
-        w.push('DATE(v.fecha) <= ?');
+        w.push('DATE(v.fecha_venta) <= ?');
         p.push(hasta);
       }
       return { sql: w.length > 0 ? 'WHERE ' + w.join(' AND ') : '', params: p };

@@ -9,13 +9,19 @@ export const reportesRouter = Router();
 reportesRouter.use(requireAuth, requireRole('admin', 'recepcionista'));
 
 // ----------------------------------------------------------------------------
-// GET /api/reportes/ocupacion - tasa de ocupación por día
+// GET /api/reportes/ocupacion
 // ----------------------------------------------------------------------------
 reportesRouter.get(
   '/ocupacion',
   asyncHandler(async (req, res) => {
-    const desde = typeof req.query.desde === 'string' && req.query.desde ? req.query.desde : null;
-    const hasta = typeof req.query.hasta === 'string' && req.query.hasta ? req.query.hasta : null;
+    const desde =
+      typeof req.query.desde === 'string' && req.query.desde
+        ? req.query.desde
+        : null;
+    const hasta =
+      typeof req.query.hasta === 'string' && req.query.hasta
+        ? req.query.hasta
+        : null;
 
     const where: string[] = [];
     const params: unknown[] = [];
@@ -29,13 +35,11 @@ reportesRouter.get(
     }
     const whereClause = where.length > 0 ? 'WHERE ' + where.join(' AND ') : '';
 
-    // Total de habitaciones del hotel
     const [totalRows] = await db.query<RowDataPacket[]>(
       'SELECT COUNT(*) AS total FROM habitaciones'
     );
     const totalHabs = Number(totalRows[0]?.total) || 25;
 
-    // Reservas por día
     const [porDia] = await db.query<RowDataPacket[]>(
       `SELECT
          DATE(r.fecha_check_in) AS fecha,
@@ -57,7 +61,9 @@ reportesRouter.get(
       ingresos: Number(d.ingresos) || 0,
       total_habs: totalHabs,
       tasa_ocupacion:
-        totalHabs > 0 ? Math.round((Number(d.habs_ocupadas) / totalHabs) * 100) : 0,
+        totalHabs > 0
+          ? Math.round((Number(d.habs_ocupadas) / totalHabs) * 100)
+          : 0,
     }));
 
     res.json(enriched);
@@ -70,10 +76,15 @@ reportesRouter.get(
 reportesRouter.get(
   '/ingresos',
   asyncHandler(async (req, res) => {
-    const desde = typeof req.query.desde === 'string' && req.query.desde ? req.query.desde : null;
-    const hasta = typeof req.query.hasta === 'string' && req.query.hasta ? req.query.hasta : null;
+    const desde =
+      typeof req.query.desde === 'string' && req.query.desde
+        ? req.query.desde
+        : null;
+    const hasta =
+      typeof req.query.hasta === 'string' && req.query.hasta
+        ? req.query.hasta
+        : null;
 
-    // Cláusula WHERE para reservas
     const buildReservasWhere = (): { sql: string; params: unknown[] } => {
       const w: string[] = [];
       const p: unknown[] = [];
@@ -88,16 +99,16 @@ reportesRouter.get(
       return { sql: w.length > 0 ? 'WHERE ' + w.join(' AND ') : '', params: p };
     };
 
-    // Cláusula WHERE para ventas
+    // FIX: fecha_venta (no fecha)
     const buildVentasWhere = (): { sql: string; params: unknown[] } => {
       const w: string[] = [];
       const p: unknown[] = [];
       if (desde) {
-        w.push('DATE(fecha) >= ?');
+        w.push('DATE(fecha_venta) >= ?');
         p.push(desde);
       }
       if (hasta) {
-        w.push('DATE(fecha) <= ?');
+        w.push('DATE(fecha_venta) <= ?');
         p.push(hasta);
       }
       return { sql: w.length > 0 ? 'WHERE ' + w.join(' AND ') : '', params: p };
@@ -122,7 +133,6 @@ reportesRouter.get(
       wV.params
     );
 
-    // Construir WHERE NUEVO con sus propios params (no reutilizar)
     const wR2 = buildReservasWhere();
     const extraWhere = wR2.sql
       ? `${wR2.sql} AND metodo_pago IS NOT NULL`
