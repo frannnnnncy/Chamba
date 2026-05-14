@@ -1,188 +1,289 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Building2, Search } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import {
+  BedDouble,
+  Plus,
+  Pencil,
+  PowerOff,
+  Power,
+  Loader2,
+  Bath,
+  Tv,
+  Wifi,
+  Flame,
+  Wind,
+  AlertTriangle,
+} from 'lucide-react';
 import { useApi } from '../hooks/useApi';
-import { api } from '../services/api';
-import { useSocket } from '../context/SocketContext';
+import { api, ApiError } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { Header } from '../components/layout/Header';
 import { Card, CardContent } from '../components/ui/Card';
-import { Input } from '../components/ui/Input';
-import { RoomTile } from '../components/dashboard/RoomTile';
-import { RoomLegend } from '../components/dashboard/RoomTile';
-import {
-  HabitacionesFiltros,
-  type Filtros,
-} from '../components/habitaciones/HabitacionesFiltros';
-import { HabitacionDetailModal } from '../components/habitaciones/HabitacionDetailModal';
+import { Button } from '../components/ui/Button';
+import { HabitacionFormModal } from '../components/habitaciones/HabitacionFormModal';
+import { TIPO_HABITACION_LABEL } from '../types';
+import { cn } from '../lib/cn';
 import type { Habitacion } from '../types';
 
 export default function HabitacionesPage() {
-  const { data, loading, error, refetch } = useApi<Habitacion[]>(() =>
-    api.get('/habitaciones')
+  const { user } = useAuth();
+  const esAdmin = user?.rol === 'admin';
+
+  const habs = useApi<Habitacion[]>(() => api.get('/habitaciones'));
+
+  const [creando, setCreando] = useState(false);
+  const [editando, setEditando] = useState<Habitacion | null>(null);
+  const [mostrarInactivas, setMostrarInactivas] = useState(false);
+
+  async function handleDesactivar(h: Habitacion) {
+    if (
+      !confirm(
+        `¿Desactivar la habitación ${h.numero}?\n\n` +
+          `Quedará marcada como "fuera de servicio" y no se podrá alquilar.\n` +
+          `Puedes reactivarla después si la quieres usar de nuevo.`
+      )
+    )
+      return;
+    try {
+      await api.patch(`/habitaciones/${h.id}/desactivar`);
+      toast.success(`Habitación ${h.numero} desactivada`);
+      habs.refetch();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'Error');
+    }
+  }
+
+  async function handleActivar(h: Habitacion) {
+    try {
+      await api.patch(`/habitaciones/${h.id}/activar`);
+      toast.success(`Habitación ${h.numero} reactivada`);
+      habs.refetch();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'Error');
+    }
+  }
+
+  const habsFiltradas = (habs.data ?? []).filter((h) =>
+    mostrarInactivas ? true : !!h.activo
   );
-  const { on } = useSocket();
-
-  const [filtros, setFiltros] = useState<Filtros>({
-    piso: 'todos',
-    estado: 'todos',
-    tipo: 'todos',
-  });
-  const [busqueda, setBusqueda] = useState('');
-  const [seleccionada, setSeleccionada] = useState<Habitacion | null>(null);
-
-  // Refrescar cuando cambia algo en limpieza/reservas
-  useEffect(() => {
-    const off1 = on('limpieza:cambio', () => refetch());
-    const off2 = on('limpieza:validada', () => refetch());
-    const off3 = on('habitacion:disponible', () => refetch());
-    const off4 = on('reserva:creada', () => refetch());
-    return () => {
-      off1();
-      off2();
-      off3();
-      off4();
-    };
-  }, [on, refetch]);
-
-  // ── Aplicar filtros ──
-  const habitacionesFiltradas = useMemo(() => {
-    if (!data) return [];
-    return data.filter((h) => {
-      // Por piso
-      if (filtros.piso !== 'todos' && h.piso !== filtros.piso) return false;
-      // Por tipo
-      if (filtros.tipo !== 'todos' && h.tipo !== filtros.tipo) return false;
-      // Por estado (combinación de ocupación + limpieza)
-      if (filtros.estado !== 'todos') {
-        const estadoVisual = getEstadoVisual(h.estado_ocupacion, h.estado_limpieza);
-        if (estadoVisual !== filtros.estado) return false;
-      }
-      // Por búsqueda (número)
-      if (busqueda && !h.numero.includes(busqueda.trim())) return false;
-      return true;
-    });
-  }, [data, filtros, busqueda]);
 
   // Agrupar por piso
-  const porPiso = useMemo(() => {
-    const grupos: Record<number, Habitacion[]> = {};
-    for (const h of habitacionesFiltradas) {
-      const piso = h.piso;
-      const grupo = grupos[piso] ??= [];
-      grupo.push(h);
-    }
-    return grupos;
-  }, [habitacionesFiltradas]);
+  const porPiso = habsFiltradas.reduce<Record<number, Habitacion[]>>((acc, h) => {
+    if (!acc[h.piso]) acc[h.piso] = [];
+    acc[h.piso].push(h);
+    return acc;
+  }, {});
 
   return (
     <>
       <Header
         title="Habitaciones"
-        description={`${data?.length ?? 0} habitaciones del hotel · click en una para ver detalles`}
+        description={`${habsFiltradas.length} habitación${habsFiltradas.length !== 1 ? 'es' : ''} ${mostrarInactivas ? '(incluyendo inactivas)' : 'activas'}`}
+        actions={
+          esAdmin && (
+            <Button onClick={() => setCreando(true)}>
+              <Plus className="size-4" />
+              Nueva habitación
+            </Button>
+          )
+        }
       />
 
       <div className="flex-1 p-8 space-y-4">
-        {/* Buscador + Leyenda */}
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="relative max-w-xs flex-1 min-w-[200px]">
-            <Search className="size-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-            <Input
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por número (ej: 305)"
-              className="pl-9"
+        {esAdmin && (
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="mostrar-inactivas"
+              checked={mostrarInactivas}
+              onChange={(e) => setMostrarInactivas(e.target.checked)}
+              className="size-4 rounded border-border-color bg-bg-elevated text-accent focus:ring-1 focus:ring-accent"
             />
-          </div>
-          <RoomLegend />
-        </div>
-
-        {/* Filtros */}
-        <HabitacionesFiltros filtros={filtros} onChange={setFiltros} />
-
-        {/* Estado: loading */}
-        {loading && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
-            {Array.from({ length: 25 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-22 rounded-lg bg-bg-elevated animate-pulse"
-              />
-            ))}
+            <label
+              htmlFor="mostrar-inactivas"
+              className="text-sm text-text-secondary cursor-pointer"
+            >
+              Mostrar habitaciones inactivas/fuera de servicio
+            </label>
           </div>
         )}
 
-        {/* Estado: error */}
-        {error && (
+        {habs.loading && (
+          <div className="flex justify-center py-12">
+            <Loader2 className="size-6 text-accent animate-spin" />
+          </div>
+        )}
+
+        {habs.error && (
           <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">
-            Error: {error}
+            Error: {habs.error}
           </div>
         )}
 
-        {/* Estado: vacío después de filtrar */}
-        {!loading &&
-          data &&
-          data.length > 0 &&
-          habitacionesFiltradas.length === 0 && (
-            <Card>
-              <CardContent className="p-12 text-center">
-                <p className="text-text-primary font-medium">
-                  No hay habitaciones que coincidan con los filtros
-                </p>
-                <p className="text-sm text-text-secondary mt-1">
-                  Prueba quitar algún filtro o buscar otro número.
-                </p>
-              </CardContent>
-            </Card>
-          )}
-
-        {/* Listado por piso */}
-        {!loading && habitacionesFiltradas.length > 0 && (
-          <div className="space-y-6">
-            {Object.keys(porPiso)
-              .map(Number)
-              .sort((a, b) => a - b)
-              .map((piso) => (
-                <div key={piso}>
-                  <div className="flex items-center gap-2 mb-3">
-                    <Building2 className="size-4 text-accent" />
-                    <h3 className="text-sm font-medium text-text-primary">
-                      Piso {piso}
-                    </h3>
-                    <span className="text-xs text-text-muted">
-                      · {porPiso[piso]?.length ?? 0} habitación
-                      {(porPiso[piso]?.length ?? 0) !== 1 ? 'es' : ''}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-                    {(porPiso[piso] ?? []).map((h) => (
-                      <RoomTile
-                        key={h.id}
-                        habitacion={h}
-                        onClick={setSeleccionada}
-                      />
-                    ))}
-                  </div>
+        {!habs.loading &&
+          !habs.error &&
+          Object.entries(porPiso)
+            .sort(([a], [b]) => Number(a) - Number(b))
+            .map(([piso, items]) => (
+              <div key={piso}>
+                <h2 className="text-sm font-semibold text-text-primary mb-3">
+                  Piso {piso} · {items.length} habitación{items.length !== 1 ? 'es' : ''}
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {items.map((h) => (
+                    <HabCard
+                      key={h.id}
+                      hab={h}
+                      esAdmin={esAdmin}
+                      onEdit={() => setEditando(h)}
+                      onDesactivar={() => handleDesactivar(h)}
+                      onActivar={() => handleActivar(h)}
+                    />
+                  ))}
                 </div>
-              ))}
-          </div>
-        )}
+              </div>
+            ))}
       </div>
 
-      {/* Modal de detalle */}
-      <HabitacionDetailModal
-        habitacion={seleccionada}
-        onClose={() => setSeleccionada(null)}
+      <HabitacionFormModal
+        open={creando || !!editando}
+        habitacion={editando}
+        onClose={() => {
+          setCreando(false);
+          setEditando(null);
+        }}
+        onSaved={() => {
+          setCreando(false);
+          setEditando(null);
+          habs.refetch();
+        }}
       />
     </>
   );
 }
 
-// Helper local para clasificar el estado visual
-function getEstadoVisual(ocupacion: string, limpieza: string): string {
-  if (ocupacion === 'fuera_de_servicio') return 'fuera';
-  if (ocupacion === 'ocupada') return 'ocupada';
-  if (ocupacion === 'reservada') return 'reservada';
-  if (limpieza === 'limpieza_pendiente_validacion') return 'pendiente_validacion';
-  if (limpieza === 'en_limpieza') return 'en_limpieza';
-  if (limpieza === 'sucia') return 'sucia';
-  return 'disponible';
+function HabCard({
+  hab,
+  esAdmin,
+  onEdit,
+  onDesactivar,
+  onActivar,
+}: {
+  hab: Habitacion;
+  esAdmin: boolean;
+  onEdit: () => void;
+  onDesactivar: () => void;
+  onActivar: () => void;
+}) {
+  const activa = !!hab.activo;
+  const fueraServicio = hab.estado_ocupacion === 'fuera_de_servicio';
+
+  return (
+    <Card
+      className={cn(
+        'transition',
+        !activa && 'opacity-60 border-danger/30',
+        fueraServicio && activa && 'border-warning/40'
+      )}
+    >
+      <CardContent className="p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <BedDouble className="size-5 text-accent" />
+              <p className="text-lg font-semibold text-text-primary">
+                Hab. {hab.numero}
+              </p>
+              {fueraServicio && (
+                <span className="px-1.5 py-0.5 rounded text-[10px] bg-warning/15 text-warning border border-warning/30">
+                  Fuera de servicio
+                </span>
+              )}
+              {!activa && (
+                <span className="px-1.5 py-0.5 rounded text-[10px] bg-danger/15 text-danger border border-danger/30">
+                  Inactiva
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-text-secondary mt-0.5">
+              {TIPO_HABITACION_LABEL[hab.tipo]} · cap. {hab.capacidad}
+            </p>
+          </div>
+          {esAdmin && (
+            <div className="flex gap-1">
+              <Button variant="ghost" size="sm" onClick={onEdit} title="Editar">
+                <Pencil className="size-3.5" />
+              </Button>
+              {activa ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onDesactivar}
+                  className="text-danger hover:bg-danger/10"
+                  title="Desactivar"
+                >
+                  <PowerOff className="size-3.5" />
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onActivar}
+                  className="text-success hover:bg-success/10"
+                  title="Reactivar"
+                >
+                  <Power className="size-3.5" />
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Amenities */}
+        <div className="flex flex-wrap gap-1.5">
+          {hab.bano_privado && (
+            <Amenity icon={Bath} label="Baño privado" />
+          )}
+          {hab.bano_con_jacuzzi && <Amenity icon={Bath} label="Jacuzzi" />}
+          {hab.tiene_tv && <Amenity icon={Tv} label="TV" />}
+          {hab.tiene_cable_tv && <Amenity icon={Tv} label="Cable" />}
+          {hab.tiene_wifi && <Amenity icon={Wifi} label="WiFi" />}
+          {hab.tiene_calefaccion && <Amenity icon={Flame} label="Calefacción" />}
+          {hab.tiene_balcon && <Amenity icon={Wind} label="Balcón" />}
+        </div>
+
+        {/* Camas */}
+        {hab.camas && hab.camas.length > 0 && (
+          <div className="text-xs text-text-secondary">
+            {hab.camas
+              .map((c) => `${c.cantidad}× ${c.tipo_cama.replace(/_/g, ' ')}`)
+              .join(', ')}
+          </div>
+        )}
+
+        {/* Precio */}
+        <div className="pt-2 border-t border-border-color flex justify-between items-center">
+          <span className="text-xs text-text-muted">Precio base/noche</span>
+          <span className="text-sm font-semibold text-accent tabular-nums">
+            S/ {Number(hab.precio_base_noche).toFixed(2)}
+          </span>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Amenity({
+  icon: Icon,
+  label,
+}: {
+  icon: typeof Bath;
+  label: string;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-bg-elevated border border-border-color text-text-secondary">
+      <Icon className="size-2.5" />
+      {label}
+    </span>
+  );
 }

@@ -26,25 +26,26 @@ export function RoomsByFloor({ habitaciones, onSelectRoom }: RoomsByFloorProps) 
         const habitacionesDelPiso = grupos[piso] ?? [];
         return (
           <div key={piso}>
-          <div className="flex items-center gap-2 mb-3">
-            <Building2 className="size-4 text-accent" />
-            <h3 className="text-sm font-medium text-text-primary">
-              Piso {piso}
-            </h3>
-            <span className="text-xs text-text-muted">
-              · {habitacionesDelPiso.length} habitaciones
-            </span>
+            <div className="flex items-center gap-2 mb-3">
+              <Building2 className="size-4 text-accent" />
+              <h3 className="text-sm font-medium text-text-primary">
+                Piso {piso}
+              </h3>
+              <span className="text-xs text-text-muted">
+                · {habitacionesDelPiso.length} habitaciones
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+              {habitacionesDelPiso.map((h) => (
+                <RoomTile
+                  key={h.id}
+                  habitacion={h}
+                  onClick={onSelectRoom}
+                />
+              ))}
+            </div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-            {habitacionesDelPiso.map((h) => (
-              <RoomTile
-                key={h.id}
-                habitacion={h}
-                onClick={onSelectRoom}
-              />
-            ))}
-          </div>
-        </div>
+        );
       })}
     </div>
   );
