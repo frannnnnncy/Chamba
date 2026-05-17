@@ -1,83 +1,68 @@
-import { Server as SocketServer } from 'socket.io';
-import type { Server as HttpServer } from 'http';
-import { verifyAccessToken } from '../utils/auth.js';
+import { Server as HTTPServer } from 'http';
+import { Server as SocketIOServer } from 'socket.io';
+import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
-import type { Rol } from '../types/index.js';
 
-let io: SocketServer | null = null;
+let io: SocketIOServer | null = null;
 
-/**
- * Inicializa Socket.IO sobre el servidor HTTP.
- * Cada cliente se autentica con el accessToken al conectarse.
- * Después se une a "rooms" según su rol para recibir solo lo que le compete.
- */
-export function initSockets(httpServer: HttpServer): SocketServer {
-  io = new SocketServer(httpServer, {
+interface JwtPayload {
+  userId: number;
+  username: string;
+  rol: 'admin' | 'recepcionista' | 'limpieza';
+}
+
+export function initSockets(httpServer: HTTPServer) {
+  io = new SocketIOServer(httpServer, {
     cors: {
       origin: env.CORS_ORIGIN,
       credentials: true,
     },
   });
 
-  // Autenticación: el cliente envía el token en el handshake
+  // Middleware: autenticación por token JWT (handshake)
   io.use((socket, next) => {
     const token =
-      (socket.handshake.auth as { token?: string })?.token ??
-      (socket.handshake.query?.token as string | undefined);
-
+      socket.handshake.auth?.token || socket.handshake.headers?.authorization;
     if (!token) {
-      return next(new Error('Token requerido'));
+      return next(new Error('Sin token'));
     }
-
     try {
-      const payload = verifyAccessToken(token);
-      socket.data.user = payload;
+      const cleanToken = String(token).replace(/^Bearer\s+/, '');
+      const payload = jwt.verify(cleanToken, env.JWT_SECRET) as JwtPayload;
+      (socket.data as JwtPayload) = payload;
       next();
-    } catch {
+    } catch (err) {
       next(new Error('Token inválido'));
     }
   });
 
   io.on('connection', (socket) => {
-    const user = socket.data.user as { userId: number; username: string; rol: Rol };
+    const user = socket.data as JwtPayload;
     console.log(`🔌 Socket conectado: ${user.username} (${user.rol})`);
 
-    // Cada usuario se une a la room de su rol
+    // Unir a room según rol
+    socket.join(`role:${user.rol}`);
+
+    // 🔔 Si es admin, también al room "admins" (notificaciones)
     if (user.rol === 'admin') {
-      socket.join('admin');
-    } else if (user.rol === 'recepcionista') {
+      socket.join('admins');
+    }
+    if (user.rol === 'recepcionista' || user.rol === 'admin') {
       socket.join('recepcion');
-    } else if (user.rol === 'limpieza') {
+    }
+    if (user.rol === 'limpieza' || user.rol === 'admin') {
       socket.join('limpieza');
     }
 
-    // Room personal para mensajes directos al usuario
-    socket.join(`user:${user.userId}`);
-
-    socket.on('disconnect', (reason) => {
-      console.log(`🔌 Socket desconectado: ${user.username} (${reason})`);
-    });
-
-    // Heartbeat opcional
-    socket.on('ping:hello', (cb: (data: unknown) => void) => {
-      if (typeof cb === 'function') cb({ ok: true, server_time: new Date().toISOString() });
+    socket.on('disconnect', () => {
+      console.log(`🔌 Socket desconectado: ${user.username}`);
     });
   });
 
   return io;
 }
 
-export function getSocketServer(): SocketServer {
-  if (!io) {
-    throw new Error('Socket.IO no inicializado todavía');
-  }
+export function getIO(): SocketIOServer {
+  if (!io) throw new Error('Socket.IO no inicializado');
   return io;
-}
-
-/**
- * Helper para emitir a una room específica.
- */
-export function emitToRoom(room: string, event: string, data: unknown): void {
-  if (!io) return;
-  io.to(room).emit(event, data);
 }

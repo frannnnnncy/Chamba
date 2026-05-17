@@ -1,22 +1,31 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../config/db.js';
-import type { RowDataPacket, ResultSetHeader } from 'mysql2';
+import type {
+  RowDataPacket,
+  ResultSetHeader,
+  PoolConnection,
+} from 'mysql2/promise';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { NotFoundError, ConflictError } from '../utils/errors.js';
-import { getSocketServer } from '../sockets/index.js';
+import { NotFoundError, BadRequestError } from '../utils/errors.js';
+import { getIO } from '../sockets/index.js';
 
 export const reservasRouter = Router();
-reservasRouter.use(requireAuth, requireRole('admin', 'recepcionista'));
 
-// ----------------------------------------------------------------------------
-// GET /api/reservas - lista (filtros opcionales)
-// ----------------------------------------------------------------------------
+reservasRouter.use(requireAuth);
+
+// ============================================================================
+// GET /api/reservas - listar con filtros
+// ============================================================================
 reservasRouter.get(
   '/',
   asyncHandler(async (req, res) => {
-    const estado = typeof req.query.estado === 'string' ? req.query.estado : undefined;
+    const estado = typeof req.query.estado === 'string' ? req.query.estado : null;
+    const desde = typeof req.query.desde === 'string' && req.query.desde ? req.query.desde : null;
+    const hasta = typeof req.query.hasta === 'string' && req.query.hasta ? req.query.hasta : null;
+    const habitacion_id = req.query.habitacion_id ? Number(req.query.habitacion_id) : null;
+    const cliente_id = req.query.cliente_id ? Number(req.query.cliente_id) : null;
 
     const where: string[] = [];
     const params: unknown[] = [];
@@ -24,33 +33,48 @@ reservasRouter.get(
       where.push('r.estado = ?');
       params.push(estado);
     }
-    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    if (desde) {
+      where.push('DATE(r.fecha_check_in) >= ?');
+      params.push(desde);
+    }
+    if (hasta) {
+      where.push('DATE(r.fecha_check_in) <= ?');
+      params.push(hasta);
+    }
+    if (habitacion_id) {
+      where.push('r.habitacion_id = ?');
+      params.push(habitacion_id);
+    }
+    if (cliente_id) {
+      where.push('r.cliente_id = ?');
+      params.push(cliente_id);
+    }
+    const whereClause = where.length > 0 ? 'WHERE ' + where.join(' AND ') : '';
 
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT
          r.*,
-         h.numero AS habitacion_numero,
-         h.piso AS habitacion_piso,
-         h.tipo AS habitacion_tipo,
-         CONCAT(c.nombres,' ',c.apellidos) AS cliente_nombre,
-         c.numero_documento AS cliente_documento,
-         CONCAT(u.nombres,' ',u.apellidos) AS recepcionista_nombre
+         h.numero AS habitacion_numero, h.piso AS habitacion_piso, h.tipo AS habitacion_tipo,
+         CONCAT(c.nombres, ' ', c.apellidos) AS cliente_nombre,
+         CONCAT(c.tipo_documento, ': ', c.numero_documento) AS cliente_documento,
+         CONCAT(u.nombres, ' ', u.apellidos) AS recepcionista_nombre
        FROM reservas r
        JOIN habitaciones h ON h.id = r.habitacion_id
-       JOIN clientes c     ON c.id = r.cliente_id
-       JOIN usuarios u     ON u.id = r.recepcionista_id
-       ${whereSql}
+       JOIN clientes c ON c.id = r.cliente_id
+       LEFT JOIN usuarios u ON u.id = r.recepcionista_id
+       ${whereClause}
        ORDER BY r.fecha_check_in DESC
        LIMIT 200`,
       params
     );
+
     res.json(rows);
   })
 );
 
-// ----------------------------------------------------------------------------
-// GET /api/reservas/:id
-// ----------------------------------------------------------------------------
+// ============================================================================
+// GET /api/reservas/:id - una reserva
+// ============================================================================
 reservasRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
@@ -58,74 +82,77 @@ reservasRouter.get(
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT
          r.*,
-         h.numero AS habitacion_numero,
-         h.tipo  AS habitacion_tipo,
-         CONCAT(c.nombres,' ',c.apellidos) AS cliente_nombre,
-         c.numero_documento AS cliente_documento,
-         c.tipo_cliente
+         h.numero AS habitacion_numero, h.piso AS habitacion_piso, h.tipo AS habitacion_tipo,
+         CONCAT(c.nombres, ' ', c.apellidos) AS cliente_nombre,
+         c.tipo_documento, c.numero_documento, c.telefono AS cliente_telefono,
+         CONCAT(u.nombres, ' ', u.apellidos) AS recepcionista_nombre
        FROM reservas r
        JOIN habitaciones h ON h.id = r.habitacion_id
-       JOIN clientes c     ON c.id = r.cliente_id
+       JOIN clientes c ON c.id = r.cliente_id
+       LEFT JOIN usuarios u ON u.id = r.recepcionista_id
        WHERE r.id = ?`,
       [id]
     );
-    if (!rows[0]) throw new NotFoundError('Reserva no encontrada');
+    if (rows.length === 0) throw new NotFoundError('Reserva no encontrada');
     res.json(rows[0]);
   })
 );
 
-// ----------------------------------------------------------------------------
-// POST /api/reservas - crear nueva
-// ----------------------------------------------------------------------------
-const createSchema = z.object({
+// ============================================================================
+// POST /api/reservas - crear reserva tradicional (wizard de varios pasos)
+// ============================================================================
+const createReservaSchema = z.object({
   cliente_id: z.number().int().positive(),
   habitacion_id: z.number().int().positive(),
   fecha_check_in: z.string(),
-  fecha_check_out: z.string().optional().nullable(),
-  noches: z.number().int().min(1).optional().nullable(),
-  horas: z.number().int().min(1).optional().nullable(),
-  tipo_estancia: z.enum(['por_horas', 'por_noche', 'fecha_abierta']).default('por_noche'),
-  precio_total: z.number().min(0).default(0),
+  fecha_check_out: z.string().nullable().optional(),
+  noches: z.number().int().positive().nullable().optional(),
+  horas: z.number().int().positive().nullable().optional(),
+  tipo_estancia: z.enum(['por_horas', 'por_noche', 'fecha_abierta']),
+  precio_total: z.number().min(0),
   monto_pagado: z.number().min(0).default(0),
-  estado_pago: z
-    .enum(['pagado', 'pendiente', 'parcial', 'reembolsado'])
-    .default('pendiente'),
-  metodo_pago: z
-    .enum(['efectivo', 'tarjeta', 'transferencia', 'yape', 'plin', 'online'])
-    .optional()
-    .nullable(),
-  origen: z
-    .enum(['presencial', 'telefono', 'web', 'booking', 'otro'])
-    .default('presencial'),
-  notas: z.string().optional().nullable(),
+  estado_pago: z.enum(['pagado', 'pendiente', 'parcial', 'reembolsado']).default('pendiente'),
+  metodo_pago: z.enum(['efectivo', 'tarjeta', 'transferencia', 'yape', 'plin', 'online']).nullable().optional(),
+  numero_operacion: z.string().max(50).nullable().optional(),
+  telefono_pago: z.string().max(20).nullable().optional(),
+  origen: z.enum(['presencial', 'telefono', 'web', 'booking', 'otro']).default('presencial'),
+  notas: z.string().nullable().optional(),
 });
 
 reservasRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    const data = createSchema.parse(req.body);
+    const data = createReservaSchema.parse(req.body);
 
-    // Verifica que la habitación esté disponible
+    // Verificar hab disponible
     const [habs] = await db.query<RowDataPacket[]>(
-      'SELECT estado_ocupacion, estado_limpieza FROM habitaciones WHERE id = ?',
+      'SELECT estado_ocupacion, numero FROM habitaciones WHERE id = ? AND activo = TRUE',
       [data.habitacion_id]
     );
-    if (!habs[0]) throw new NotFoundError('Habitación no encontrada');
-    if (habs[0].estado_ocupacion !== 'disponible') {
-      throw new ConflictError('La habitación no está disponible');
-    }
-    if (habs[0].estado_limpieza !== 'limpia') {
-      throw new ConflictError('La habitación no está limpia');
-    }
+    if (habs.length === 0) throw new NotFoundError('Habitación no encontrada');
 
-    const codigo = `RES-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
+    // Generar código
+    const [ultima] = await db.query<RowDataPacket[]>(
+      `SELECT codigo FROM reservas
+       WHERE codigo LIKE CONCAT('R-', YEAR(NOW()), '-%')
+       ORDER BY id DESC LIMIT 1`
+    );
+    let numero = 1;
+    if (ultima.length > 0) {
+      const partes = ultima[0].codigo.split('-');
+      numero = parseInt(partes[partes.length - 1], 10) + 1;
+    }
+    const codigo = `R-${new Date().getFullYear()}-${String(numero).padStart(5, '0')}`;
 
     const [result] = await db.query<ResultSetHeader>(
       `INSERT INTO reservas (
-        codigo, cliente_id, habitacion_id, recepcionista_id,
-        fecha_check_in, fecha_check_out, noches, horas, tipo_estancia,
-        precio_total, monto_pagado, estado_pago, metodo_pago, origen, notas
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         codigo, cliente_id, habitacion_id, recepcionista_id,
+         fecha_check_in, fecha_check_out,
+         noches, horas, tipo_estancia,
+         precio_total, monto_pagado, estado_pago, metodo_pago,
+         numero_operacion, telefono_pago,
+         estado, origen, notas
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'activa', ?, ?)`,
       [
         codigo,
         data.cliente_id,
@@ -140,66 +167,368 @@ reservasRouter.post(
         data.monto_pagado,
         data.estado_pago,
         data.metodo_pago ?? null,
+        data.numero_operacion ?? null,
+        data.telefono_pago ?? null,
         data.origen,
         data.notas ?? null,
       ]
     );
 
-    // Marcar habitación como ocupada
-    await db.query(
-      `UPDATE habitaciones SET estado_ocupacion = 'ocupada' WHERE id = ?`,
-      [data.habitacion_id]
-    );
+    // Marcar habitación según corresponda
+    if (data.fecha_check_in) {
+      const checkIn = new Date(data.fecha_check_in);
+      const ahora = new Date();
+      if (checkIn <= ahora) {
+        await db.query(
+          "UPDATE habitaciones SET estado_ocupacion = 'ocupada' WHERE id = ?",
+          [data.habitacion_id]
+        );
+      } else {
+        await db.query(
+          "UPDATE habitaciones SET estado_ocupacion = 'reservada' WHERE id = ?",
+          [data.habitacion_id]
+        );
+      }
+    }
 
-    // Notificar
-    getSocketServer().emit('reserva:creada', { id: result.insertId, codigo });
-
-    const [rows] = await db.query<RowDataPacket[]>(
-      'SELECT * FROM reservas WHERE id = ?',
-      [result.insertId]
-    );
-    res.status(201).json(rows[0]);
+    res.status(201).json({ ok: true, id: result.insertId, codigo });
   })
 );
 
-// ----------------------------------------------------------------------------
-// POST /api/reservas/:id/checkout - cerrar reserva (dispara trigger SQL → crea limpieza pendiente)
-// ----------------------------------------------------------------------------
+// ============================================================================
+// POST /api/reservas/recepcion-express ⭐ NUEVO
+// Operación todo-en-uno: crea cliente (si nuevo) + reserva + pago al 100%
+// ============================================================================
+const tipoDocumentoEnum = z.enum(['DNI', 'CI', 'Pasaporte', 'Otros']);
+
+const recepcionExpressSchema = z
+  .object({
+    cliente_id: z.number().int().positive().nullable().optional(),
+    cliente_nuevo: z
+      .object({
+        tipo_documento: tipoDocumentoEnum,
+        numero_documento: z.string().min(1).max(20),
+        nombres: z.string().min(1).max(100),
+        apellidos: z.string().min(1).max(100),
+        nacionalidad: z.string().max(100).default('Peruana'),
+        procedencia: z.string().max(100).nullable().optional(),
+        telefono: z.string().max(20).nullable().optional(),
+      })
+      .optional(),
+    habitacion_id: z.number().int().positive(),
+    tipo_estancia: z.enum(['por_noche', 'por_horas']),
+    noches: z.number().int().positive().nullable().optional(),
+    horas: z.number().int().positive().nullable().optional(),
+    precio_total: z.number().positive(),
+    notas: z.string().nullable().optional(),
+    metodo_pago: z.enum(['efectivo', 'tarjeta', 'yape', 'plin', 'transferencia']),
+    numero_operacion: z.string().max(50).nullable().optional(),
+    telefono_pago: z.string().max(20).nullable().optional(),
+  })
+  .refine((d) => !!d.cliente_id || !!d.cliente_nuevo, {
+    message: 'Falta cliente (cliente_id o cliente_nuevo)',
+    path: ['cliente_id'],
+  })
+  .refine(
+    (d) => {
+      if (d.tipo_estancia === 'por_noche' && (!d.noches || d.noches < 1)) return false;
+      if (d.tipo_estancia === 'por_horas' && (!d.horas || d.horas < 1)) return false;
+      return true;
+    },
+    {
+      message: 'Indica noches u horas según el tipo de estancia',
+      path: ['noches'],
+    }
+  )
+  .refine(
+    (d) => {
+      if (['yape', 'plin', 'transferencia'].includes(d.metodo_pago) && !d.numero_operacion) {
+        return false;
+      }
+      return true;
+    },
+    {
+      message: 'Para Yape, Plin o Transferencia el N° de operación es obligatorio',
+      path: ['numero_operacion'],
+    }
+  );
+
 reservasRouter.post(
-  '/:id/checkout',
+  '/recepcion-express',
   asyncHandler(async (req, res) => {
-    const id = Number(req.params.id);
-    const [rows] = await db.query<RowDataPacket[]>(
-      'SELECT * FROM reservas WHERE id = ?',
-      [id]
+    const data = recepcionExpressSchema.parse(req.body);
+
+    // Verificar habitación
+    const [habs] = await db.query<RowDataPacket[]>(
+      `SELECT id, numero, estado_ocupacion, estado_limpieza, activo
+       FROM habitaciones WHERE id = ?`,
+      [data.habitacion_id]
     );
-    if (!rows[0]) throw new NotFoundError('Reserva no encontrada');
-    if (rows[0].estado === 'check_out') {
-      throw new ConflictError('La reserva ya tiene check-out');
+    if (habs.length === 0) throw new NotFoundError('Habitación no encontrada');
+    const hab = habs[0];
+    if (!hab.activo) throw new BadRequestError('La habitación está inactiva');
+    if (hab.estado_ocupacion !== 'disponible') {
+      throw new BadRequestError(
+        `La habitación ${hab.numero} no está disponible (${hab.estado_ocupacion})`
+      );
+    }
+    if (hab.estado_limpieza !== 'limpia') {
+      throw new BadRequestError(
+        `La habitación ${hab.numero} no está limpia todavía`
+      );
     }
 
+    const conn = (await db.getConnection()) as PoolConnection;
+    try {
+      await conn.beginTransaction();
+
+      // 1. Cliente
+      let clienteId: number;
+      if (data.cliente_id) {
+        const [existe] = await conn.query<RowDataPacket[]>(
+          'SELECT id FROM clientes WHERE id = ? AND activo = TRUE',
+          [data.cliente_id]
+        );
+        if (existe.length === 0) throw new NotFoundError('Cliente no encontrado');
+        clienteId = data.cliente_id;
+      } else if (data.cliente_nuevo) {
+        const cn = data.cliente_nuevo;
+        const [dup] = await conn.query<RowDataPacket[]>(
+          'SELECT id FROM clientes WHERE tipo_documento = ? AND numero_documento = ?',
+          [cn.tipo_documento, cn.numero_documento]
+        );
+        if (dup.length > 0) {
+          await conn.query(
+            `UPDATE clientes SET activo = TRUE,
+               nombres = ?, apellidos = ?, nacionalidad = ?,
+               procedencia = ?, telefono = ?
+             WHERE id = ?`,
+            [
+              cn.nombres,
+              cn.apellidos,
+              cn.nacionalidad,
+              cn.procedencia ?? null,
+              cn.telefono ?? null,
+              dup[0].id,
+            ]
+          );
+          clienteId = dup[0].id;
+        } else {
+          const [ins] = await conn.query<ResultSetHeader>(
+            `INSERT INTO clientes
+              (tipo_documento, numero_documento, nombres, apellidos,
+               nacionalidad, procedencia, telefono, activo, tipo_cliente)
+             VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, 'temporal')`,
+            [
+              cn.tipo_documento,
+              cn.numero_documento,
+              cn.nombres,
+              cn.apellidos,
+              cn.nacionalidad,
+              cn.procedencia ?? null,
+              cn.telefono ?? null,
+            ]
+          );
+          clienteId = ins.insertId;
+        }
+      } else {
+        throw new BadRequestError('Falta cliente_id o cliente_nuevo');
+      }
+
+      // 2. Fechas
+      const ahora = new Date();
+      const checkIn = ahora.toISOString().slice(0, 19).replace('T', ' ');
+      const checkOut = new Date(ahora);
+      if (data.tipo_estancia === 'por_noche') {
+        checkOut.setDate(checkOut.getDate() + (data.noches ?? 1));
+        checkOut.setHours(12, 0, 0, 0);
+      } else {
+        checkOut.setHours(checkOut.getHours() + (data.horas ?? 1));
+      }
+      const checkOutStr = checkOut.toISOString().slice(0, 19).replace('T', ' ');
+
+      // 3. Código
+      const [ultima] = await conn.query<RowDataPacket[]>(
+        `SELECT codigo FROM reservas
+         WHERE codigo LIKE CONCAT('R-', YEAR(NOW()), '-%')
+         ORDER BY id DESC LIMIT 1`
+      );
+      let numero = 1;
+      if (ultima.length > 0) {
+        const partes = ultima[0].codigo.split('-');
+        numero = parseInt(partes[partes.length - 1], 10) + 1;
+      }
+      const codigo = `R-${new Date().getFullYear()}-${String(numero).padStart(5, '0')}`;
+
+      // 4. Reserva pagada al 100%
+      const [resRes] = await conn.query<ResultSetHeader>(
+        `INSERT INTO reservas (
+           codigo, cliente_id, habitacion_id, recepcionista_id,
+           fecha_check_in, fecha_check_out,
+           noches, horas, tipo_estancia,
+           precio_total, monto_pagado, estado_pago, metodo_pago,
+           numero_operacion, telefono_pago,
+           estado, origen, notas
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pagado', ?, ?, ?, 'activa', 'presencial', ?)`,
+        [
+          codigo,
+          clienteId,
+          data.habitacion_id,
+          req.user!.userId,
+          checkIn,
+          checkOutStr,
+          data.tipo_estancia === 'por_noche' ? data.noches ?? 1 : null,
+          data.tipo_estancia === 'por_horas' ? data.horas ?? 1 : null,
+          data.tipo_estancia,
+          data.precio_total,
+          data.precio_total,
+          data.metodo_pago,
+          data.numero_operacion ?? null,
+          data.telefono_pago ?? null,
+          data.notas ?? null,
+        ]
+      );
+      const reservaId = resRes.insertId;
+
+      // 5. Habitación ocupada
+      await conn.query(
+        `UPDATE habitaciones SET estado_ocupacion = 'ocupada' WHERE id = ?`,
+        [data.habitacion_id]
+      );
+
+      // 6. Stats cliente
+      await conn.query(
+        `UPDATE clientes
+         SET total_estancias = total_estancias + 1,
+             monto_total_gastado = monto_total_gastado + ?,
+             fecha_ultima_estancia = NOW()
+         WHERE id = ?`,
+        [data.precio_total, clienteId]
+      );
+
+      await conn.commit();
+
+      // 7. Notificar al admin
+      try {
+        const io = getIO();
+        io.to('admins').emit('cobro:nuevo', {
+          id: reservaId,
+          codigo,
+          concepto: `Recepción Express - Hab. ${hab.numero}`,
+          monto: data.precio_total,
+          metodo_pago: data.metodo_pago,
+          recepcionista_nombre: req.user!.username,
+          fecha: new Date().toISOString(),
+        });
+      } catch (err) {
+        console.warn('[recepcion-express] socket error', err);
+      }
+
+      res.status(201).json({
+        ok: true,
+        reserva_id: reservaId,
+        cliente_id: clienteId,
+        codigo,
+        habitacion_numero: hab.numero,
+        precio_total: data.precio_total,
+        check_in: checkIn,
+        check_out: checkOutStr,
+      });
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  })
+);
+
+// ============================================================================
+// POST /api/reservas/:id/check-out ⭐ NUEVO
+// ============================================================================
+reservasRouter.post(
+  '/:id/check-out',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+
+    const [reservas] = await db.query<RowDataPacket[]>(
+      `SELECT id, codigo, habitacion_id, estado
+       FROM reservas WHERE id = ?`,
+      [id]
+    );
+    if (reservas.length === 0) throw new NotFoundError('Reserva no encontrada');
+    const reserva = reservas[0];
+
+    if (reserva.estado === 'check_out') {
+      throw new BadRequestError('La reserva ya tiene check-out');
+    }
+    if (reserva.estado === 'cancelada') {
+      throw new BadRequestError('La reserva está cancelada');
+    }
+
+    const conn = (await db.getConnection()) as PoolConnection;
+    try {
+      await conn.beginTransaction();
+
+      await conn.query(
+        `UPDATE reservas
+         SET estado = 'check_out', fecha_check_out_real = NOW()
+         WHERE id = ?`,
+        [id]
+      );
+
+      await conn.query(
+        `UPDATE habitaciones
+         SET estado_ocupacion = 'disponible', estado_limpieza = 'sucia'
+         WHERE id = ?`,
+        [reserva.habitacion_id]
+      );
+
+      await conn.commit();
+
+      try {
+        const io = getIO();
+        io.to('limpieza').emit('habitacion:por_limpiar', {
+          habitacion_id: reserva.habitacion_id,
+        });
+        io.to('admins').emit('reserva:check_out', {
+          reserva_id: id,
+          codigo: reserva.codigo,
+        });
+      } catch (err) {
+        console.warn('[check-out] socket error', err);
+      }
+
+      res.json({ ok: true, codigo: reserva.codigo });
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  })
+);
+
+// ============================================================================
+// POST /api/reservas/:id/cancelar
+// ============================================================================
+reservasRouter.post(
+  '/:id/cancelar',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+
+    const [r] = await db.query<RowDataPacket[]>(
+      'SELECT habitacion_id, estado FROM reservas WHERE id = ?',
+      [id]
+    );
+    if (r.length === 0) throw new NotFoundError('Reserva no encontrada');
+
+    await db.query("UPDATE reservas SET estado = 'cancelada' WHERE id = ?", [id]);
     await db.query(
-      `UPDATE reservas SET estado='check_out', fecha_check_out_real=NOW() WHERE id=?`,
-      [id]
+      "UPDATE habitaciones SET estado_ocupacion = 'disponible' WHERE id = ?",
+      [r[0].habitacion_id]
     );
 
-    // El trigger SQL se encarga del resto:
-    //  - Crea registro de limpieza pendiente
-    //  - Pone la habitación en 'disponible' + 'sucia'
-
-    // Notificar a limpieza que hay nueva habitación pendiente
-    const io = getSocketServer();
-    io.to('limpieza').emit('limpieza:nueva_pendiente', {
-      habitacion_id: rows[0].habitacion_id,
-    });
-    io.to('admin').emit('limpieza:nueva_pendiente', {
-      habitacion_id: rows[0].habitacion_id,
-    });
-
-    const [updated] = await db.query<RowDataPacket[]>(
-      'SELECT * FROM reservas WHERE id = ?',
-      [id]
-    );
-    res.json(updated[0]);
+    res.json({ ok: true });
   })
 );

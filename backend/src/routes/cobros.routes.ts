@@ -5,14 +5,12 @@ import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { NotFoundError, BadRequestError } from '../utils/errors.js';
+import { getIO } from '../sockets/index.js';
 
 export const cobrosRouter = Router();
 
 cobrosRouter.use(requireAuth, requireRole('admin', 'recepcionista'));
 
-// ============================================================================
-// GET /api/cobros - listar cobros con filtros
-// ============================================================================
 cobrosRouter.get(
   '/',
   asyncHandler(async (req, res) => {
@@ -28,7 +26,6 @@ cobrosRouter.get(
 
     const where: string[] = [];
     const params: unknown[] = [];
-
     if (!incluir_anulados) {
       where.push('c.anulado = FALSE');
     }
@@ -73,9 +70,6 @@ cobrosRouter.get(
   })
 );
 
-// ============================================================================
-// POST /api/cobros - registrar nuevo cobro
-// ============================================================================
 const createCobroSchema = z
   .object({
     concepto: z.string().min(1).max(255),
@@ -109,7 +103,6 @@ const createCobroSchema = z
   })
   .refine(
     (data) => {
-      // Yape/Plin/Transferencia requieren número de operación
       if (
         ['yape', 'plin', 'transferencia'].includes(data.metodo_pago) &&
         !data.numero_operacion
@@ -157,18 +150,35 @@ cobrosRouter.post(
          WHEN c.cliente_id IS NOT NULL THEN
            (SELECT CONCAT(nombres, ' ', apellidos) FROM clientes WHERE id = c.cliente_id)
          ELSE c.nombre_cliente
-       END AS cliente_display
+       END AS cliente_display,
+       (SELECT CONCAT(nombres, ' ', apellidos) FROM usuarios WHERE id = c.recepcionista_id) AS recepcionista_nombre
        FROM cobros c WHERE c.id = ?`,
       [result.insertId]
     );
 
-    res.status(201).json(rows[0]);
+    const cobroCreado = rows[0];
+
+    // 🔔 Emitir notificación SOLO al room del admin
+    try {
+      const io = getIO();
+      io.to('admins').emit('cobro:nuevo', {
+        id: cobroCreado.id,
+        codigo: cobroCreado.codigo,
+        concepto: cobroCreado.concepto,
+        monto: Number(cobroCreado.monto),
+        metodo_pago: cobroCreado.metodo_pago,
+        recepcionista_nombre: cobroCreado.recepcionista_nombre,
+        fecha: cobroCreado.fecha,
+      });
+    } catch (err) {
+      // No interrumpir la creación del cobro si falla el socket
+      console.warn('[cobros] No se pudo emitir cobro:nuevo', err);
+    }
+
+    res.status(201).json(cobroCreado);
   })
 );
 
-// ============================================================================
-// POST /api/cobros/:id/anular
-// ============================================================================
 const anularSchema = z.object({
   motivo: z.string().min(3).max(255),
 });
@@ -180,12 +190,11 @@ cobrosRouter.post(
     const { motivo } = anularSchema.parse(req.body);
 
     const [exist] = await db.query<RowDataPacket[]>(
-      'SELECT id, anulado FROM cobros WHERE id = ?',
+      'SELECT id, anulado, codigo FROM cobros WHERE id = ?',
       [id]
     );
-    const cobro = exist[0];
-    if (!cobro) throw new NotFoundError('Cobro no encontrado');
-    if (cobro.anulado) throw new BadRequestError('El cobro ya está anulado');
+    if (exist.length === 0) throw new NotFoundError('Cobro no encontrado');
+    if (exist[0].anulado) throw new BadRequestError('El cobro ya está anulado');
 
     await db.query(
       `UPDATE cobros
@@ -194,20 +203,27 @@ cobrosRouter.post(
       [motivo, id]
     );
 
+    // Notificar al admin
+    try {
+      const io = getIO();
+      io.to('admins').emit('cobro:anulado', {
+        id,
+        codigo: exist[0].codigo,
+        motivo,
+      });
+    } catch (err) {
+      console.warn('[cobros] No se pudo emitir cobro:anulado', err);
+    }
+
     res.json({ ok: true });
   })
 );
 
-// ============================================================================
-// GET /api/cobros/resumen - resumen para dashboard
-// ============================================================================
 cobrosRouter.get(
   '/resumen/hoy',
   asyncHandler(async (_req, res) => {
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT
-         COUNT(*) AS total_cobros,
-         COALESCE(SUM(monto), 0) AS total_monto,
          metodo_pago,
          COUNT(*) AS num_por_metodo,
          COALESCE(SUM(monto), 0) AS monto_por_metodo

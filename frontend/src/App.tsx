@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
+import { NotificacionesProvider } from './context/NotificacionesContext';
 import { AppLayout } from './components/layout/AppLayout';
 import LoginPage from './pages/Login';
 import DashboardPage from './pages/Dashboard';
@@ -14,6 +15,7 @@ import PersonalPage from './pages/Personal';
 import ProductosPage from './pages/Productos';
 import ReportesPage from './pages/Reportes';
 import ConfiguracionPage from './pages/Configuracion';
+import CajaPage from './pages/Caja';
 import { Hotel } from 'lucide-react';
 import type { Rol } from './types';
 
@@ -57,108 +59,118 @@ export default function App() {
   return (
     <AuthProvider>
       <SocketProvider>
-        <Routes>
-          <Route
-            path="/login"
-            element={
-              <PublicOnlyRoute>
-                <LoginPage />
-              </PublicOnlyRoute>
-            }
+        <NotificacionesProvider>
+          <Routes>
+            <Route
+              path="/login"
+              element={
+                <PublicOnlyRoute>
+                  <LoginPage />
+                </PublicOnlyRoute>
+              }
+            />
+
+            <Route
+              element={
+                <ProtectedRoute>
+                  <AppLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/limpieza" element={<LimpiezaPage />} />
+
+              <Route
+                path="/habitaciones"
+                element={
+                  <RoleRoute roles={['admin', 'recepcionista']}>
+                    <HabitacionesPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="/clientes"
+                element={
+                  <RoleRoute roles={['admin', 'recepcionista']}>
+                    <ClientesPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="/reservas"
+                element={
+                  <RoleRoute roles={['admin', 'recepcionista']}>
+                    <ReservasPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="/productos"
+                element={
+                  <RoleRoute roles={['admin', 'recepcionista']}>
+                    <ProductosPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="/reportes"
+                element={
+                  <RoleRoute roles={['admin', 'recepcionista']}>
+                    <ReportesPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="/tarifas"
+                element={
+                  <RoleRoute roles={['admin']}>
+                    <TarifasPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="/personal"
+                element={
+                  <RoleRoute roles={['admin']}>
+                    <PersonalPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="/caja"
+                element={
+                  <RoleRoute roles={['admin']}>
+                    <CajaPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="/configuracion"
+                element={
+                  <RoleRoute roles={['admin']}>
+                    <ConfiguracionPage />
+                  </RoleRoute>
+                }
+              />
+            </Route>
+
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          </Routes>
+
+          <Toaster
+            position="bottom-right"
+            theme="dark"
+            richColors
+            toastOptions={{
+              style: {
+                background: 'var(--color-bg-surface)',
+                border: '1px solid var(--color-border-color)',
+                color: 'var(--color-text-primary)',
+              },
+            }}
           />
-
-          <Route
-            element={
-              <ProtectedRoute>
-                <AppLayout />
-              </ProtectedRoute>
-            }
-          >
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/limpieza" element={<LimpiezaPage />} />
-
-            <Route
-              path="/habitaciones"
-              element={
-                <RoleRoute roles={['admin', 'recepcionista']}>
-                  <HabitacionesPage />
-                </RoleRoute>
-              }
-            />
-            <Route
-              path="/clientes"
-              element={
-                <RoleRoute roles={['admin', 'recepcionista']}>
-                  <ClientesPage />
-                </RoleRoute>
-              }
-            />
-            <Route
-              path="/reservas"
-              element={
-                <RoleRoute roles={['admin', 'recepcionista']}>
-                  <ReservasPage />
-                </RoleRoute>
-              }
-            />
-            <Route
-              path="/productos"
-              element={
-                <RoleRoute roles={['admin', 'recepcionista']}>
-                  <ProductosPage />
-                </RoleRoute>
-              }
-            />
-            <Route
-              path="/reportes"
-              element={
-                <RoleRoute roles={['admin', 'recepcionista']}>
-                  <ReportesPage />
-                </RoleRoute>
-              }
-            />
-            <Route
-              path="/tarifas"
-              element={
-                <RoleRoute roles={['admin']}>
-                  <TarifasPage />
-                </RoleRoute>
-              }
-            />
-            <Route
-              path="/personal"
-              element={
-                <RoleRoute roles={['admin']}>
-                  <PersonalPage />
-                </RoleRoute>
-              }
-            />
-            <Route
-              path="/configuracion"
-              element={
-                <RoleRoute roles={['admin']}>
-                  <ConfiguracionPage />
-                </RoleRoute>
-              }
-            />
-          </Route>
-
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-
-        <Toaster
-          position="bottom-right"
-          theme="dark"
-          richColors
-          toastOptions={{
-            style: {
-              background: 'var(--color-bg-surface)',
-              border: '1px solid var(--color-border-color)',
-              color: 'var(--color-text-primary)',
-            },
-          }}
-        />
+        </NotificacionesProvider>
       </SocketProvider>
     </AuthProvider>
   );

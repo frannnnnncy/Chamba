@@ -17,65 +17,25 @@ import { productosRouter } from './routes/productos.routes.js';
 import { reportesRouter } from './routes/reportes.routes.js';
 import { configuracionRouter } from './routes/configuracion.routes.js';
 import { cobrosRouter } from './routes/cobros.routes.js';
+import { cajaRouter } from './routes/caja.routes.js';
 
-/**
- * Función principal que inicializa y arranca el servidor.
- * Realiza validaciones de configuración y conexión a BD antes de iniciar.
- */
 async function main() {
-  // Verificar conexión a base de datos
   await testDbConnection();
 
-  // Configurar Express
   const app = express();
 
-  // Middlewares globales
   app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
 
-  // Health check endpoint
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
       env: env.NODE_ENV,
       timestamp: new Date().toISOString(),
-      version: '1.0.0',
     });
   });
 
-  // Root endpoints for browser/API discovery
-  app.get('/', (_req, res) => {
-    res.json({
-      message: 'Hotel System Backend',
-      status: 'ok',
-      api: '/api',
-      health: '/api/health',
-    });
-  });
-
-  app.get('/api', (_req, res) => {
-    res.json({
-      message: 'Hotel System API',
-      status: 'ok',
-      endpoints: [
-        '/api/health',
-        '/api/auth',
-        '/api/habitaciones',
-        '/api/clientes',
-        '/api/limpieza',
-        '/api/tarifas',
-        '/api/reservas',
-        '/api/personal',
-        '/api/productos',
-        '/api/reportes',
-        '/api/configuracion',
-        '/api/cobros',
-      ],
-    });
-  });
-
-  // Rutas de la API
   app.use('/api/auth', authRouter);
   app.use('/api/habitaciones', habitacionesRouter);
   app.use('/api/clientes', clientesRouter);
@@ -87,31 +47,14 @@ async function main() {
   app.use('/api/reportes', reportesRouter);
   app.use('/api/configuracion', configuracionRouter);
   app.use('/api/cobros', cobrosRouter);
+  app.use('/api/caja', cajaRouter);
 
-  // Middlewares de error (deben ir al final)
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  // Crear servidor HTTP y configurar Socket.IO
   const httpServer = createServer(app);
   initSockets(httpServer);
 
-  // Manejador de errores del servidor
-  httpServer.on('error', (error) => {
-    if (error instanceof Error) {
-      const errno = (error as NodeJS.ErrnoException).code;
-      if (errno === 'EADDRINUSE') {
-        console.error(`❌ El puerto ${env.PORT} ya está en uso. Cierra el proceso que lo usa o cambia PORT en tu .env.`);
-      } else if (errno === 'EACCES') {
-        console.error(`❌ No tienes permiso para usar el puerto ${env.PORT}. Usa un puerto mayor a 1024 o ejecuta con permisos elevados.`);
-      } else {
-        console.error('❌ Error al iniciar el servidor:', error.message);
-      }
-    }
-    process.exit(1);
-  });
-
-  // Iniciar servidor
   httpServer.listen(env.PORT, () => {
     console.log('');
     console.log('╔════════════════════════════════════════════╗');
@@ -126,26 +69,22 @@ async function main() {
     console.log('  /api/auth, /api/habitaciones, /api/clientes');
     console.log('  /api/limpieza, /api/reservas, /api/tarifas');
     console.log('  /api/personal, /api/productos');
-    console.log('  /api/reportes, /api/configuracion, /api/cobros');
+    console.log('  /api/reportes, /api/configuracion');
+    console.log('  /api/cobros, /api/caja ⭐');
     console.log('');
   });
 
-  // Configurar señales de cierre graceful
   const shutdown = async (signal: string) => {
-    console.log(`\n📥 Recibida señal ${signal}, cerrando servidor...`);
-    httpServer.close(async () => {
-      await db.end();
-      console.log('✅ Servidor cerrado correctamente');
-      process.exit(0);
-    });
+    console.log(`\n📥 Recibida señal ${signal}, cerrando...`);
+    httpServer.close();
+    await db.end();
+    process.exit(0);
   };
-
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-// Ejecutar aplicación
 main().catch((err) => {
-  console.error('💥 Error fatal al iniciar la aplicación:', err);
+  console.error('💥 Fallo al iniciar:', err);
   process.exit(1);
 });
