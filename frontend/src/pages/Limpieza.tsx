@@ -37,26 +37,52 @@ export default function LimpiezaPage() {
   const { on } = useSocket();
 
   const { data, loading, error, refetch } = useApi<LimpiezaRegistro[]>(() =>
-    api.get('/limpieza/pendientes')
+    api.get('/limpieza/pendientes?_t=' + Date.now())
   );
 
-  // ── Suscribirse a eventos de tiempo real ──
+  // Polling de respaldo cada 5 segundos
+  useEffect(() => {
+    const interval = setInterval(() => refetch(), 5000);
+    return () => clearInterval(interval);
+  }, [refetch]);
+
+  // Polling de respaldo cada 5 segundos
+  useEffect(() => {
+    const interval = setInterval(() => refetch(), 5000);
+    return () => clearInterval(interval);
+  }, [refetch]);
+// Polling de respaldo cada 5 segundos
+  useEffect(() => {
+    const interval = setInterval(() => refetch(), 5000);
+    return () => clearInterval(interval);
+  }, [refetch]);
+  // Suscribirse a eventos de tiempo real
   useEffect(() => {
     const off1 = on('limpieza:cambio', () => refetch());
     const off2 = on('limpieza:lista_para_validar', () => refetch());
     const off3 = on('limpieza:validada', () => refetch());
-    const off4 = on('limpieza:rechazada', () => refetch());
+    const off4 = on('limpieza:rechazada', (data: any) => {
+      refetch();
+      if (user?.rol === 'limpieza') {
+        toast.error(
+          `Habitación ${data?.habitacion_numero ?? ''} rechazada · ${data?.motivo ?? 'Revisa los detalles'}`,
+          { duration: 8000 }
+        );
+      }
+    });
     const off5 = on('limpieza:nueva_pendiente', () => refetch());
+    const off6 = on('habitacion:disponible', () => refetch());
     return () => {
       off1();
       off2();
       off3();
       off4();
       off5();
+      off6();
     };
-  }, [on, refetch]);
+  }, [on, refetch, user]);
 
-  // ── Estado de modales ──
+  // Estado de modales
   const [modalRechazar, setModalRechazar] = useState<LimpiezaRegistro | null>(null);
 
   if (!user) return null;
@@ -201,7 +227,7 @@ function RegistroCard({
     default: 'text-text-secondary',
   }[meta.color];
 
-  // ── ACCIONES POR ROL ──
+  // ACCIONES POR ROL
   const puedeTomar =
     registro.estado === 'pendiente' &&
     (userRol === 'limpieza' || userRol === 'admin');
@@ -215,13 +241,11 @@ function RegistroCard({
     registro.estado === 'completada_por_limpieza' &&
     (userRol === 'recepcionista' || userRol === 'admin');
 
-  // ── HANDLERS ──
+  // HANDLERS
   const handleTomar = async () => {
     setBusy(true);
     try {
-      await api.post(`/limpieza/${registro.id}/tomar`, {
-        turno: 'mañana', // TODO: hook con el turno real del usuario
-      });
+      await api.post(`/limpieza/${registro.id}/tomar`, { turno: 'mañana' });
       toast.success(`Has tomado la habitación ${registro.habitacion_numero}`);
       onActionDone();
     } catch (e) {
@@ -290,6 +314,13 @@ function RegistroCard({
           {registro.notas_limpieza && (
             <p className="text-xs text-text-secondary mt-1 italic">
               "{registro.notas_limpieza}"
+            </p>
+          )}
+          {/* Motivo de rechazo visible para limpieza */}
+          {registro.estado === 'rechazada' && (registro as any).motivo_rechazo && (
+            <p className="text-xs text-danger mt-1 flex items-center gap-1">
+              <XCircle className="size-3 shrink-0" />
+              Motivo: {(registro as any).motivo_rechazo}
             </p>
           )}
         </div>

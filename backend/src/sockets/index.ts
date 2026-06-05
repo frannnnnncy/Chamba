@@ -66,3 +66,12 @@ export function getIO(): SocketIOServer {
   if (!io) throw new Error('Socket.IO no inicializado');
   return io;
 }
+
+export function emitToRoom(room: string, event: string, data: unknown): void {
+  if (!io) return;
+  io.to(room).emit(event, data);
+}
+
+export function getSocketServer() {
+  return getIO();
+}

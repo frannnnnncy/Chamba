@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../services/api';
 
 interface UseApiState<T> {
@@ -8,30 +8,16 @@ interface UseApiState<T> {
 }
 
 interface UseApiOptions {
-  /** Si true, ejecuta el fetch automáticamente al montar. Default: true */
   immediate?: boolean;
 }
 
-/**
- * Hook para hacer llamadas al backend con manejo automático de loading/error.
- *
- * Uso típico:
- *   const { data, loading, error, refetch } = useApi(
- *     () => api.get<Habitacion[]>('/habitaciones')
- *   );
- *
- * Uso lazy (solo cuando se invoca manualmente):
- *   const { data, loading, error, refetch } = useApi(
- *     () => api.get<...>('...'),
- *     { immediate: false }
- *   );
- *   // luego: refetch() cuando quieras
- */
 export function useApi<T>(
   fetcher: () => Promise<T>,
   options: UseApiOptions = {}
-): UseApiState<T> & { refetch: () => Promise<void> } {
+): UseApiState<T> & { refetch: () => void } {
   const { immediate = true } = options;
+  const fetcherRef = useRef(fetcher);
+  fetcherRef.current = fetcher;
 
   const [state, setState] = useState<UseApiState<T>>({
     data: null,
@@ -39,30 +25,27 @@ export function useApi<T>(
     error: null,
   });
 
-  const refetch = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true, error: null }));
-    try {
-      const data = await fetcher();
-      setState({ data, loading: false, error: null });
-    } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-          ? err.message
-          : 'Error desconocido';
-      setState({ data: null, loading: false, error: message });
-    }
-    // fetcher omitido a propósito — refetch debe ser estable
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    if (immediate) {
-      refetch();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let cancelled = false;
+    setState((s) => ({ ...s, loading: s.data === null, error: null }));
+    fetcherRef.current()
+      .then((data) => {
+        if (!cancelled) setState({ data, loading: false, error: null });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          const message =
+            err instanceof ApiError ? err.message :
+            err instanceof Error ? err.message : 'Error desconocido';
+          setState({ data: null, loading: false, error: message });
+        }
+      });
+    return () => { cancelled = true; };
+  }, [tick]);
+
+  const refetch = useCallback(() => setTick((t) => t + 1), []);
 
   return { ...state, refetch };
 }

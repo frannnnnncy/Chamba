@@ -82,6 +82,7 @@ limpiezaRouter.post(
     emitToRoom('recepcion', 'limpieza:lista_para_validar', updated);
     emitToRoom('admin', 'limpieza:lista_para_validar', updated);
     emitToRoom('limpieza', 'limpieza:cambio', updated);
+    emitToRoom('admin', 'limpieza:cambio', updated);
 
     res.json(updated);
   })

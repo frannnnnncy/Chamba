@@ -16,6 +16,7 @@ import ProductosPage from './pages/Productos';
 import ReportesPage from './pages/Reportes';
 import ConfiguracionPage from './pages/Configuracion';
 import CajaPage from './pages/Caja';
+import FacturacionPage from './pages/Facturacion';
 import { Hotel } from 'lucide-react';
 import type { Rol } from './types';
 
@@ -145,13 +146,21 @@ export default function App() {
                 }
               />
               <Route
-                path="/configuracion"
+                path="/facturacion"
                 element={
-                  <RoleRoute roles={['admin']}>
-                    <ConfiguracionPage />
+                  <RoleRoute roles={['admin', 'recepcionista']}>
+                    <FacturacionPage />
                   </RoleRoute>
                 }
               />
+              <Route
+                 path="/facturacion"
+                 element={
+                  <RoleRoute roles={['admin', 'recepcionista']}>
+                   <FacturacionPage />
+                 </RoleRoute>
+           }
+/>
             </Route>
 
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
