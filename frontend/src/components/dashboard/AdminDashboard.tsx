@@ -16,8 +16,10 @@ import { RoomLegend } from './RoomTile';
 import { CobroRapidoCard } from './CobroRapidoCard';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import type { Habitacion, DashboardStats } from '../../types';
+import { useNavigate } from 'react-router-dom';
 
 export function AdminDashboard() {
+  const navigate = useNavigate();
   const stats = useApi<DashboardStats>(() => api.get('/habitaciones/dashboard'));
   const habs = useApi<Habitacion[]>(() => api.get('/habitaciones'));
 
@@ -27,6 +29,7 @@ export function AdminDashboard() {
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
         <StatCard
           label="Disponibles"
+          onClick={() => navigate('/habitaciones?estado=disponible')}
           value={stats.data?.hab_disponibles ?? 0}
           icon={CheckCircle2}
           tone="success"
@@ -34,6 +37,7 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Ocupadas"
+          onClick={() => navigate('/habitaciones?estado=ocupada')}
           value={stats.data?.hab_ocupadas ?? 0}
           icon={BedDouble}
           tone="info"
@@ -41,6 +45,7 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Reservadas"
+          onClick={() => navigate('/reservas?estado=activa')}
           value={stats.data?.hab_reservadas ?? 0}
           icon={Bookmark}
           tone="accent"
@@ -48,6 +53,7 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Por limpiar"
+          onClick={() => navigate('/limpieza')}
           value={stats.data?.hab_por_limpiar ?? 0}
           icon={Sparkles}
           tone="warning"
@@ -55,6 +61,7 @@ export function AdminDashboard() {
         />
         <StatCard
           label="En limpieza"
+          onClick={() => navigate('/limpieza')}
           value={stats.data?.hab_en_limpieza ?? 0}
           icon={Wrench}
           tone="info"
@@ -62,6 +69,7 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Por validar"
+          onClick={() => navigate('/limpieza')}
           value={stats.data?.hab_pendiente_validacion ?? 0}
           icon={AlertTriangle}
           tone="warning"
@@ -70,6 +78,7 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Reservas activas"
+          onClick={() => navigate('/reservas')}
           value={stats.data?.reservas_activas ?? 0}
           icon={Calendar}
           tone="accent"
@@ -77,6 +86,7 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Clientes frecuentes"
+          onClick={() => navigate('/clientes')}
           value={stats.data?.clientes_frecuentes ?? 0}
           icon={Users}
           tone="default"
@@ -84,7 +94,7 @@ export function AdminDashboard() {
         />
       </div>
 
-      {/* ⭐ NUEVO: Card de Cobro Rápido */}
+      {/* Card de Cobro Rápido */}
       <CobroRapidoCard />
 
       {/* Mapa de habitaciones */}
@@ -104,10 +114,7 @@ export function AdminDashboard() {
           {habs.loading && (
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
               {Array.from({ length: 25 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="h-22 rounded-lg bg-bg-elevated animate-pulse"
-                />
+                <div key={i} className="h-22 rounded-lg bg-bg-elevated animate-pulse" />
               ))}
             </div>
           )}
@@ -117,7 +124,13 @@ export function AdminDashboard() {
             </div>
           )}
           {habs.data && habs.data.length > 0 && (
-            <RoomsByFloor habitaciones={habs.data} />
+            <RoomsByFloor
+              habitaciones={habs.data}
+              onChange={() => {
+                habs.refetch();
+                stats.refetch();
+              }}
+            />
           )}
         </CardContent>
       </Card>

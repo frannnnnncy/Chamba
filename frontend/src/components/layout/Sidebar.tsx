@@ -39,7 +39,6 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/caja', label: 'Caja Contable', icon: Wallet, roles: ['admin'] },
   { to: '/facturacion', label: 'Facturación', icon: FileText, roles: ['admin', 'recepcionista'] },
   { to: '/configuracion', label: 'Configuración', icon: Settings, roles: ['admin'] },
-  { to: '/facturacion', label: 'Facturación', icon: FileText, roles: ['admin', 'recepcionista'] },
 ];
 
 export function Sidebar() {
