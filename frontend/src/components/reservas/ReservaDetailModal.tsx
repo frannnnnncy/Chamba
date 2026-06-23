@@ -10,6 +10,7 @@ import {
   CheckCircle,
   XCircle,
   RotateCcw,
+  Package,
 } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
 import { Button } from '../ui/Button';
@@ -30,11 +31,7 @@ interface ReservaDetailModalProps {
   onCheckOut: () => void;
 }
 
-export function ReservaDetailModal({
-  reserva,
-  onClose,
-  onCheckOut,
-}: ReservaDetailModalProps) {
+export function ReservaDetailModal({ reserva, onClose, onCheckOut }: ReservaDetailModalProps) {
   const [busy, setBusy] = useState(false);
 
   // Cancelar
@@ -57,6 +54,23 @@ export function ReservaDetailModal({
   const montoPagado = Number(reserva.monto_pagado);
   const puedeDevolucion = reserva.estado === 'cancelada' && montoPagado > 0 && reserva.estado_pago !== 'reembolsado';
 
+  // Parsear artículos de las notas
+  const articulosEntregados: string[] = [];
+  let notasLimpias = reserva.notas ?? '';
+  if (reserva.notas?.includes('Artículos:')) {
+    const partes = reserva.notas.split(' | ');
+    const partesLimpias: string[] = [];
+    for (const parte of partes) {
+      if (parte.startsWith('Artículos:')) {
+        const items = parte.replace('Artículos:', '').trim().split(', ');
+        articulosEntregados.push(...items);
+      } else {
+        partesLimpias.push(parte);
+      }
+    }
+    notasLimpias = partesLimpias.join(' | ');
+  }
+
   const handleCheckOut = async () => {
     if (!confirm(`¿Hacer check-out de la habitación ${reserva.habitacion_numero}? La habitación pasará a "por limpiar" automáticamente.`)) return;
     setBusy(true);
@@ -73,27 +87,18 @@ export function ReservaDetailModal({
 
   const handleCancelar = async () => {
     if (motivoCancelacion.trim().length < 3) { toast.error('El motivo debe tener al menos 3 caracteres'); return; }
-    if (hacerDevolucion && (!montoDevolucion || Number(montoDevolucion) <= 0)) {
-      toast.error('Ingresa un monto de devolución válido'); return;
-    }
-    if (hacerDevolucion && Number(montoDevolucion) > montoPagado) {
-      toast.error(`El monto no puede ser mayor a S/ ${montoPagado.toFixed(2)}`); return;
-    }
+    if (hacerDevolucion && (!montoDevolucion || Number(montoDevolucion) <= 0)) { toast.error('Ingresa un monto de devolución válido'); return; }
+    if (hacerDevolucion && Number(montoDevolucion) > montoPagado) { toast.error(`El monto no puede ser mayor a S/ ${montoPagado.toFixed(2)}`); return; }
 
     setBusyCancelar(true);
     try {
       await api.post(`/reservas/${reserva.id}/cancelar`, { motivo: motivoCancelacion.trim() });
-
       if (hacerDevolucion && Number(montoDevolucion) > 0) {
-        await api.post(`/reservas/${reserva.id}/devolucion`, {
-          monto: Number(montoDevolucion),
-          motivo: motivoCancelacion.trim(),
-        });
+        await api.post(`/reservas/${reserva.id}/devolucion`, { monto: Number(montoDevolucion), motivo: motivoCancelacion.trim() });
         toast.success(`Reserva ${reserva.codigo} cancelada · Devolución de S/ ${Number(montoDevolucion).toFixed(2)} registrada`);
       } else {
         toast.success(`Reserva ${reserva.codigo} cancelada`);
       }
-
       onCheckOut();
       onClose();
     } catch (e) {
@@ -104,12 +109,8 @@ export function ReservaDetailModal({
   };
 
   const handleDevolucion = async () => {
-    if (!montoDevolucionExtra || Number(montoDevolucionExtra) <= 0) {
-      toast.error('Ingresa un monto válido'); return;
-    }
-    if (Number(montoDevolucionExtra) > montoPagado) {
-      toast.error(`El monto no puede ser mayor a S/ ${montoPagado.toFixed(2)}`); return;
-    }
+    if (!montoDevolucionExtra || Number(montoDevolucionExtra) <= 0) { toast.error('Ingresa un monto válido'); return; }
+    if (Number(montoDevolucionExtra) > montoPagado) { toast.error(`El monto no puede ser mayor a S/ ${montoPagado.toFixed(2)}`); return; }
     setBusyDevolucion(true);
     try {
       await api.post(`/reservas/${reserva.id}/devolucion`, {
@@ -176,19 +177,31 @@ export function ReservaDetailModal({
           )}
         </Section>
 
-        {/* Notas */}
-        {reserva.notas && (
-          <Section title="Notas" icon={StickyNote}>
-            <p className="text-sm text-text-primary whitespace-pre-wrap">{reserva.notas}</p>
+        {/* Artículos entregados */}
+        {articulosEntregados.length > 0 && (
+          <Section title="Artículos entregados" icon={Package}>
+            <div className="space-y-1">
+              {articulosEntregados.map(item => (
+                <div key={item} className="flex items-center gap-2">
+                  <CheckCircle className="size-3.5 text-success shrink-0" />
+                  <span className="text-sm text-text-primary">{item}</span>
+                </div>
+              ))}
+            </div>
           </Section>
         )}
 
-        {/* ── Panel devolución (reserva ya cancelada con saldo pagado) ── */}
+        {/* Notas */}
+        {notasLimpias && (
+          <Section title="Notas" icon={StickyNote}>
+            <p className="text-sm text-text-primary whitespace-pre-wrap">{notasLimpias}</p>
+          </Section>
+        )}
+
+        {/* Panel devolución (reserva ya cancelada) */}
         {puedeDevolucion && (
           <div className="border border-info/40 rounded-md overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setMostrarDevolucion(!mostrarDevolucion)}
+            <button type="button" onClick={() => setMostrarDevolucion(!mostrarDevolucion)}
               className="w-full flex items-center justify-between px-4 py-3 bg-info/10 hover:bg-info/15 transition text-left"
             >
               <div className="flex items-center gap-2">
@@ -199,42 +212,24 @@ export function ReservaDetailModal({
             </button>
             {mostrarDevolucion && (
               <div className="p-4 space-y-3 bg-bg-elevated border-t border-info/30">
-                <p className="text-xs text-text-secondary">
-                  Registra el monto a devolver al cliente. Se descontará de la caja.
-                </p>
+                <p className="text-xs text-text-secondary">Registra el monto a devolver al cliente. Se descontará de la caja.</p>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-sm font-medium text-text-secondary block mb-1">
-                      Monto a devolver S/ *
-                    </label>
-                    <Input
-                      type="number"
-                      min={0.01}
-                      max={montoPagado}
-                      step="0.01"
-                      value={montoDevolucionExtra}
-                      onChange={(e) => setMontoDevolucionExtra(e.target.value)}
-                      placeholder={`Máx. S/ ${montoPagado.toFixed(2)}`}
-                    />
+                    <label className="text-sm font-medium text-text-secondary block mb-1">Monto a devolver S/ *</label>
+                    <Input type="number" min={0.01} max={montoPagado} step="0.01"
+                      value={montoDevolucionExtra} onChange={e => setMontoDevolucionExtra(e.target.value)}
+                      placeholder={`Máx. S/ ${montoPagado.toFixed(2)}`} />
                   </div>
                   <div>
-                    <label className="text-sm font-medium text-text-secondary block mb-1">
-                      Motivo (opcional)
-                    </label>
-                    <Input
-                      value={motivoDevolucion}
-                      onChange={(e) => setMotivoDevolucion(e.target.value)}
-                      placeholder="Ej: Cliente solicitó reembolso"
-                    />
+                    <label className="text-sm font-medium text-text-secondary block mb-1">Motivo (opcional)</label>
+                    <Input value={motivoDevolucion} onChange={e => setMotivoDevolucion(e.target.value)}
+                      placeholder="Ej: Cliente solicitó reembolso" />
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setMostrarDevolucion(false)} className="flex-1">
-                    Cancelar
-                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setMostrarDevolucion(false)} className="flex-1">Cancelar</Button>
                   <Button size="sm" onClick={handleDevolucion} isLoading={busyDevolucion} className="flex-1">
-                    <RotateCcw className="size-4" />
-                    Confirmar devolución
+                    <RotateCcw className="size-4" />Confirmar devolución
                   </Button>
                 </div>
               </div>
@@ -242,12 +237,10 @@ export function ReservaDetailModal({
           </div>
         )}
 
-        {/* ── Panel cancelar reserva ── */}
+        {/* Panel cancelar reserva */}
         {puedeCancelar && (
           <div className="border border-danger/40 rounded-md overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setMostrarCancelar(!mostrarCancelar)}
+            <button type="button" onClick={() => setMostrarCancelar(!mostrarCancelar)}
               className="w-full flex items-center justify-between px-4 py-3 bg-danger/10 hover:bg-danger/15 transition text-left"
             >
               <div className="flex items-center gap-2">
@@ -256,78 +249,47 @@ export function ReservaDetailModal({
               </div>
               <span className="text-xs text-danger">No se puede deshacer</span>
             </button>
-
             {mostrarCancelar && (
               <div className="p-4 space-y-3 bg-bg-elevated border-t border-danger/30">
-                <p className="text-xs text-text-secondary">
-                  La reserva {reserva.codigo} será cancelada y la habitación quedará disponible.
-                </p>
+                <p className="text-xs text-text-secondary">La reserva {reserva.codigo} será cancelada y la habitación quedará disponible.</p>
                 <div>
-                  <label className="text-sm font-medium text-text-secondary block mb-1">
-                    Motivo de cancelación *
-                  </label>
-                  <textarea
-                    value={motivoCancelacion}
-                    onChange={(e) => setMotivoCancelacion(e.target.value)}
+                  <label className="text-sm font-medium text-text-secondary block mb-1">Motivo de cancelación *</label>
+                  <textarea value={motivoCancelacion} onChange={e => setMotivoCancelacion(e.target.value)}
                     placeholder="Ej: Cliente no se presentó, solicitó cancelación, etc."
                     rows={3}
                     className="w-full px-3 py-2 rounded-md bg-bg-elevated border border-border-color text-text-primary placeholder:text-text-muted focus:outline-none focus:border-danger focus:ring-1 focus:ring-danger resize-none text-sm"
                   />
                 </div>
-
-                {/* Opción devolución al cancelar */}
                 {montoPagado > 0 && (
                   <div className="space-y-2">
                     <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={hacerDevolucion}
-                        onChange={(e) => {
-                          setHacerDevolucion(e.target.checked);
-                          if (e.target.checked) setMontoDevolucion(String(montoPagado));
-                        }}
-                        className="accent-[var(--color-info)]"
-                      />
+                      <input type="checkbox" checked={hacerDevolucion}
+                        onChange={e => { setHacerDevolucion(e.target.checked); if (e.target.checked) setMontoDevolucion(String(montoPagado)); }}
+                        className="accent-[var(--color-info)]" />
                       <span className="text-sm text-text-primary">
                         Realizar devolución al cliente
                         <span className="text-text-muted ml-1">(pagó S/ {montoPagado.toFixed(2)})</span>
                       </span>
                     </label>
-
                     {hacerDevolucion && (
                       <div>
-                        <label className="text-sm font-medium text-text-secondary block mb-1">
-                          Monto a devolver S/ *
-                        </label>
-                        <Input
-                          type="number"
-                          min={0.01}
-                          max={montoPagado}
-                          step="0.01"
-                          value={montoDevolucion}
-                          onChange={(e) => setMontoDevolucion(e.target.value)}
-                          placeholder={`Máx. S/ ${montoPagado.toFixed(2)}`}
-                        />
-                        <p className="text-xs text-text-muted mt-1">
-                          Se descontará automáticamente de la caja
-                        </p>
+                        <label className="text-sm font-medium text-text-secondary block mb-1">Monto a devolver S/ *</label>
+                        <Input type="number" min={0.01} max={montoPagado} step="0.01"
+                          value={montoDevolucion} onChange={e => setMontoDevolucion(e.target.value)}
+                          placeholder={`Máx. S/ ${montoPagado.toFixed(2)}`} />
+                        <p className="text-xs text-text-muted mt-1">Se descontará automáticamente de la caja</p>
                       </div>
                     )}
                   </div>
                 )}
-
                 <div className="flex gap-2">
-                  <Button
-                    variant="outline" size="sm"
+                  <Button variant="outline" size="sm"
                     onClick={() => { setMostrarCancelar(false); setMotivoCancelacion(''); setHacerDevolucion(false); setMontoDevolucion(''); }}
-                    disabled={busyCancelar}
-                    className="flex-1"
-                  >
+                    disabled={busyCancelar} className="flex-1">
                     Cancelar
                   </Button>
                   <Button variant="danger" size="sm" onClick={handleCancelar} isLoading={busyCancelar} className="flex-1">
-                    <XCircle className="size-4" />
-                    Confirmar cancelación
+                    <XCircle className="size-4" />Confirmar cancelación
                   </Button>
                 </div>
               </div>
@@ -340,20 +302,17 @@ export function ReservaDetailModal({
           <Button variant="outline" onClick={onClose}>Cerrar</Button>
           {puedeCheckOut && (
             <Button onClick={handleCheckOut} isLoading={busy}>
-              <LogOut className="size-4" />
-              Hacer check-out
+              <LogOut className="size-4" />Hacer check-out
             </Button>
           )}
           {reserva.estado === 'check_out' && (
             <div className="flex items-center gap-1.5 text-success text-sm font-medium px-3">
-              <CheckCircle className="size-4" />
-              Reserva cerrada
+              <CheckCircle className="size-4" />Reserva cerrada
             </div>
           )}
           {reserva.estado === 'cancelada' && (
             <div className="flex items-center gap-1.5 text-danger text-sm font-medium px-3">
-              <XCircle className="size-4" />
-              Reserva cancelada
+              <XCircle className="size-4" />Reserva cancelada
             </div>
           )}
         </div>

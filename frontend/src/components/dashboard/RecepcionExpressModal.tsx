@@ -78,6 +78,7 @@ export function RecepcionExpressModal({
   const [tipoEstancia, setTipoEstancia] = useState<TipoEstancia>('por_noche');
   const [noches, setNoches] = useState(1);
   const [precioTotal, setPrecioTotal] = useState(0);
+  const [articulos, setArticulos] = useState({ papel: true, toalla: true, jabon: true });
   const [notas, setNotas] = useState('');
   const [tarifaActual, setTarifaActual] = useState<TarifaActual | null>(null);
   const [loadingTarifa, setLoadingTarifa] = useState(false);
@@ -100,6 +101,7 @@ export function RecepcionExpressModal({
     setNuevoTipoDoc('DNI'); setNuevoNumeroDoc(''); setNuevoNombres(''); setNuevoApellidos('');
     setNuevaNacionalidad('Peruana'); setNuevaProcedencia(''); setNuevoTelefono('');
     setTipoEstancia('por_noche'); setNoches(1); setNotas('');
+    setArticulos({ papel: true, toalla: true, jabon: true });
     setMetodoPago('efectivo'); setNumeroOperacion(''); setTelefonoPago('');
     setPagoConfirmado(false); setTarifaActual(null); setHoraActual(new Date());
     if (habitacion) setPrecioTotal(Number(habitacion.precio_base_noche) || 0);
@@ -150,7 +152,16 @@ export function RecepcionExpressModal({
         habitacion_id: habitacion.id, tipo_estancia: tipoEstancia,
         noches: tipoEstancia === 'por_noche' ? noches : null,
         horas: tipoEstancia === 'por_horas' ? 1 : null,
-        precio_total: precioTotal, notas: notas.trim() || null,
+        precio_total: precioTotal, notas: (() => {
+          const arts = [
+            articulos.papel && 'Papel higiénico',
+            articulos.toalla && 'Toalla',
+            articulos.jabon && 'Jabón',
+          ].filter(Boolean).join(', ');
+          const articulosStr = arts ? `Artículos: ${arts}` : '';
+          const notasStr = notas.trim();
+          return [articulosStr, notasStr].filter(Boolean).join(' | ') || null;
+        })(),
         metodo_pago: metodoPago, numero_operacion: numeroOperacion.trim() || null,
         telefono_pago: telefonoPago.trim() || null,
       };
@@ -331,6 +342,25 @@ export function RecepcionExpressModal({
             telefonoPago={telefonoPago} onTelefonoPagoChange={setTelefonoPago}
             montoTotal={precioTotal} onConfirmadoChange={setPagoConfirmado}
             incluirOnline={false} idPrefix="recep" />
+        </div>
+
+        {/* Artículos por defecto */}
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary mb-2">5. Artículos entregados</h3>
+          <div className="space-y-2">
+            {[
+              { key: 'papel', label: 'Papel higiénico' },
+              { key: 'toalla', label: 'Toalla' },
+              { key: 'jabon', label: 'Jabón' },
+            ].map(item => (
+              <label key={item.key} className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={articulos[item.key as keyof typeof articulos]}
+                  onChange={e => setArticulos(prev => ({ ...prev, [item.key]: e.target.checked }))}
+                  className="size-4 rounded border-border-color bg-bg-elevated text-accent" />
+                <span className="text-sm text-text-primary">{item.label}</span>
+              </label>
+            ))}
+          </div>
         </div>
 
         {/* Notas */}

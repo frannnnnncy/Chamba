@@ -67,7 +67,7 @@ export default function ReservasPage() {
         }
       />
 
-      <div className="flex-1 p-8 space-y-4">
+      <div className="flex-1 p-4 md:p-8 space-y-4">
         {/* Filtros */}
         <div className="flex gap-3 flex-wrap">
           <div className="flex gap-2 flex-wrap">

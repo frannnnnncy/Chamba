@@ -39,7 +39,8 @@ export function requireRole(...roles: Rol[]) {
     if (!req.user) {
       throw new UnauthorizedError();
     }
-    if (!roles.includes(req.user.rol)) {
+    const rolSecundario = (req.user as any).rol_secundario;
+    if (!roles.includes(req.user.rol) && (!rolSecundario || !roles.includes(rolSecundario as Rol))) {
       throw new ForbiddenError(
         `Esta acción requiere uno de los siguientes roles: ${roles.join(', ')}`
       );

@@ -46,6 +46,7 @@ export interface JwtPayload {
   userId: number;
   username: string;
   rol: Rol;
+  rol_secundario?: 'recepcionista' | 'limpieza' | null;
 }
 
 /**

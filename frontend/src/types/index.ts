@@ -11,6 +11,7 @@ export interface Usuario {
   nombres: string;
   apellidos: string;
   rol: Rol;
+  rol_secundario: 'recepcionista' | 'limpieza' | null;
   email: string | null;
 }
 
@@ -301,6 +302,7 @@ export interface Empleado {
   email: string | null;
   telefono: string | null;
   rol: Rol;
+  rol_secundario: 'recepcionista' | 'limpieza' | null;
   turno: Turno | null;
   hora_inicio_turno: string | null;
   hora_fin_turno: string | null;

@@ -103,7 +103,7 @@ export default function ConfiguracionPage() {
         }
       />
 
-      <div className="flex-1 p-8 space-y-4 max-w-3xl">
+      <div className="flex-1 p-4 md:p-8 space-y-4 max-w-3xl">
         {loading && (
           <div className="flex justify-center py-12">
             <Loader2 className="size-6 text-accent animate-spin" />

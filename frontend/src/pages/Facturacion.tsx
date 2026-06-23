@@ -302,7 +302,7 @@ export default function FacturacionPage() {
         description="Genera boletas y facturas para las reservas"
       />
 
-      <div className="flex-1 p-8 space-y-4">
+      <div className="flex-1 p-4 md:p-8 space-y-4">
         {/* Búsqueda */}
         <Card>
           <CardContent className="p-4">

@@ -135,7 +135,7 @@ export default function HabitacionesPage() {
         )}
       />
 
-      <div className="flex-1 p-8 space-y-4">
+      <div className="flex-1 p-4 md:p-8 space-y-4">
         {/* Filtros */}
         <div className="flex flex-wrap gap-2">
           {FILTROS.map(f => (

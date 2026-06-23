@@ -84,7 +84,7 @@ export default function ClientesPage() {
         }
       />
 
-      <div className="flex-1 p-8 space-y-4">
+      <div className="flex-1 p-4 md:p-8 space-y-4">
         {/* Buscador + filtro */}
         <div className="flex gap-3 flex-wrap">
           <div className="relative flex-1 min-w-[260px]">

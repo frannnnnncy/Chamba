@@ -307,7 +307,7 @@ export default function CajaPage() {
         }
       />
 
-      <div className="flex-1 p-8 space-y-4">
+      <div className="flex-1 p-4 md:p-8 space-y-4">
         {/* Selector de período */}
         <Card>
           <CardContent className="p-4 space-y-3">

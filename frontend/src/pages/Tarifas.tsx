@@ -17,7 +17,7 @@ export default function TarifasPage() {
         description="Edita los precios por franja horaria y por temporada"
       />
 
-      <div className="flex-1 p-8 space-y-4">
+      <div className="flex-1 p-4 md:p-8 space-y-4">
         {/* Tabs */}
         <div className="flex gap-1 border-b border-border-color">
           <TabButton

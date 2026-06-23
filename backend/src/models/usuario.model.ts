@@ -12,6 +12,7 @@ export interface UsuarioCompleto extends RowDataPacket {
   email: string | null;
   telefono: string | null;
   rol: Rol;
+  rol_secundario: 'recepcionista' | 'limpieza' | null;
   turno: string | null;
   hora_inicio_turno: string | null;
   hora_fin_turno: string | null;
@@ -30,6 +31,7 @@ export interface UsuarioCreateInput {
   email?: string | null | undefined;
   telefono?: string | null | undefined;
   rol: Rol;
+  rol_secundario?: 'recepcionista' | 'limpieza' | null;
   turno?: string | null | undefined;
   hora_inicio_turno?: string | null | undefined;
   hora_fin_turno?: string | null | undefined;
@@ -66,7 +68,7 @@ export const UsuarioModel = {
     if (filtroRol) {
       const [rows] = await db.query<UsuarioCompleto[]>(
         `SELECT id, username, nombres, apellidos, dni, email, telefono,
-                rol, turno, hora_inicio_turno, hora_fin_turno, salario,
+                rol, rol_secundario, turno, hora_inicio_turno, hora_fin_turno, salario,
                 activo, ultimo_login, creado_en
          FROM usuarios WHERE rol = ? ORDER BY activo DESC, apellidos`,
         [filtroRol]
@@ -75,7 +77,7 @@ export const UsuarioModel = {
     }
     const [rows] = await db.query<UsuarioCompleto[]>(
       `SELECT id, username, nombres, apellidos, dni, email, telefono,
-              rol, turno, hora_inicio_turno, hora_fin_turno, salario,
+              rol, rol_secundario, turno, hora_inicio_turno, hora_fin_turno, salario,
               activo, ultimo_login, creado_en
        FROM usuarios ORDER BY rol, activo DESC, apellidos`
     );
@@ -86,8 +88,8 @@ export const UsuarioModel = {
     const [result] = await db.query<ResultSetHeader>(
       `INSERT INTO usuarios (
         username, password_hash, nombres, apellidos, dni, email, telefono,
-        rol, turno, hora_inicio_turno, hora_fin_turno, salario, activo
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        rol, rol_secundario, turno, hora_inicio_turno, hora_fin_turno, salario, activo
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         data.username,
         data.password_hash,
@@ -97,6 +99,7 @@ export const UsuarioModel = {
         data.email ?? null,
         data.telefono ?? null,
         data.rol,
+        data.rol_secundario ?? null,
         data.turno ?? null,
         data.hora_inicio_turno ?? null,
         data.hora_fin_turno ?? null,
@@ -118,6 +121,7 @@ export const UsuarioModel = {
       'email',
       'telefono',
       'rol',
+      'rol_secundario',
       'turno',
       'hora_inicio_turno',
       'hora_fin_turno',
