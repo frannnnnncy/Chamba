@@ -13,7 +13,19 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: false,
-    host: true, // Permite conexiones desde otros dispositivos en la red
+    host: true,
+    allowedHosts: true,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+      },
+      '/socket.io': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        ws: true,
+      },
+    },
   },
   build: {
     outDir: 'dist',
