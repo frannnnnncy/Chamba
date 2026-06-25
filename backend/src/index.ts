@@ -97,6 +97,9 @@ async function main() {
   process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
+process.on('uncaughtException', (err) => { console.error('Uncaught:', err); });
+process.on('unhandledRejection', (err) => { console.error('Unhandled:', err); });
+
 main().catch((err) => {
   console.error('💥 Fallo al iniciar:', err);
   process.exit(1);
