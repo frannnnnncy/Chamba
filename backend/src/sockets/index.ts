@@ -14,7 +14,11 @@ interface JwtPayload {
 export function initSockets(httpServer: HTTPServer) {
   io = new SocketIOServer(httpServer, {
     cors: {
-      origin: env.CORS_ORIGIN,
+      origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+        const allowed = env.CORS_ORIGIN.split(',').map((o: string) => o.trim());
+        if (!origin || allowed.includes(origin)) callback(null, true);
+        else callback(new Error('Not allowed by CORS'));
+      },
       credentials: true,
     },
   });
