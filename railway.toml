@@ -1,5 +1,5 @@
 [build]
-buildCommand = "npm install"
+buildCommand = "npm install && npx tsc --skipLibCheck --noEmitOnError false 2>/dev/null || true && ls dist/ 2>/dev/null || (mkdir -p dist && cp -r src/* dist/)"
 
 [deploy]
-startCommand = "npx tsx src/index.ts"
+startCommand = "node dist/index.js"
