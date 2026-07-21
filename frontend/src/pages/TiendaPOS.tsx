@@ -83,6 +83,7 @@ interface ReservaActiva {
   id: number;
   habitacion: string;
   huesped: string;
+  clienteId: number | null;
 }
 
 interface ClienteFrecuente {
@@ -184,6 +185,7 @@ export default function TiendaPOS() {
             id: r.id,
             habitacion: r.habitacion_numero,
             huesped: r.cliente_nombre,
+            clienteId: r.cliente_id ?? null,
           }))
         );
       })
@@ -294,7 +296,7 @@ export default function TiendaPOS() {
   }
 
   return (
-    <div className="flex h-full min-h-[600px] bg-bg-base text-text-primary">
+    <div className="flex h-screen bg-bg-base text-text-primary">
       {/* Rail de categorías, agrupado por sentido de uso */}
       <aside className="flex w-24 flex-col gap-4 border-r border-border-color bg-bg-surface-2 py-4 sm:w-32">
         <div className="flex items-center justify-center gap-1.5 px-2 pb-2 text-text-primary">
@@ -447,23 +449,23 @@ export default function TiendaPOS() {
           <div className="mb-3 flex gap-2">
             <button
               onClick={() => setModoVenta("directa")}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-2 text-sm ${
+              className={`flex flex-1 items-center justify-center gap-2 rounded-lg border py-3.5 text-base font-medium ${
                 modoVenta === "directa"
                   ? "border-accent bg-accent/10 text-accent"
                   : "border-border-color text-text-secondary"
               }`}
             >
-              <Wallet className="h-4 w-4" /> Venta directa
+              <Wallet className="h-5 w-5" /> Venta directa
             </button>
             <button
               onClick={() => setModoVenta("cuenta_habitacion")}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-2 text-sm ${
+              className={`flex flex-1 items-center justify-center gap-2 rounded-lg border py-3.5 text-base font-medium ${
                 modoVenta === "cuenta_habitacion"
                   ? "border-accent bg-accent/10 text-accent"
                   : "border-border-color text-text-secondary"
               }`}
             >
-              <DoorOpen className="h-4 w-4" /> Cargar a habitación
+              <DoorOpen className="h-5 w-5" /> Cargar a habitación
             </button>
           </div>
 
@@ -471,48 +473,63 @@ export default function TiendaPOS() {
             <div className="mb-3 flex flex-wrap gap-2">
               <button
                 onClick={() => setMetodoPago("efectivo")}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-2 text-sm ${
+                className={`flex flex-1 items-center justify-center gap-2 rounded-lg border py-3.5 text-base font-medium ${
                   metodoPago === "efectivo"
                     ? "border-accent bg-accent/10 text-accent"
                     : "border-border-color text-text-secondary"
                 }`}
               >
-                <Banknote className="h-4 w-4" /> Efectivo
+                <Banknote className="h-5 w-5" /> Efectivo
               </button>
               <button
                 onClick={() => setMetodoPago("yape")}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-2 text-sm ${
+                className={`flex flex-1 items-center justify-center gap-2 rounded-lg border py-3.5 text-base font-medium ${
                   metodoPago === "yape"
                     ? "border-accent bg-accent/10 text-accent"
                     : "border-border-color text-text-secondary"
                 }`}
               >
-                <Wallet className="h-4 w-4" /> Yape
+                <Wallet className="h-5 w-5" /> Yape
               </button>
 
               <div className="w-full">
-                <label className="mb-1 block text-xs font-medium text-text-secondary">
-                  Cliente frecuente (opcional)
+                <label className="mb-1.5 block text-sm font-medium text-text-secondary">
+                  Cliente (opcional)
                 </label>
                 <select
                   value={clienteSeleccionado ?? ""}
                   onChange={(e) =>
                     setClienteSeleccionado(e.target.value ? Number(e.target.value) : null)
                   }
-                  className="w-full rounded-lg border border-border-color bg-bg-elevated px-2.5 py-2 text-sm text-text-primary"
+                  className="w-full rounded-lg border border-border-color bg-bg-elevated px-3 py-3 text-base text-text-primary"
                 >
                   <option value="">Sin cliente (venta libre)</option>
-                  {clientesFrecuentes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre}
-                    </option>
-                  ))}
+                  {reservasActivas.filter((r) => r.clienteId).length > 0 && (
+                    <optgroup label="Hospedados ahora">
+                      {reservasActivas
+                        .filter((r) => r.clienteId)
+                        .map((r) => (
+                          <option key={`hosp-${r.clienteId}`} value={r.clienteId!}>
+                            Hab. {r.habitacion} — {r.huesped}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
+                  {clientesFrecuentes.length > 0 && (
+                    <optgroup label="Clientes frecuentes">
+                      {clientesFrecuentes.map((c) => (
+                        <option key={`frec-${c.id}`} value={c.id}>
+                          {c.nombre}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
             </div>
           ) : (
             <div className="mb-3">
-              <label className="mb-1 block text-xs font-medium text-text-secondary">
+              <label className="mb-1.5 block text-sm font-medium text-text-secondary">
                 Habitación / huésped
               </label>
               {reservasActivas.length === 0 ? (
@@ -525,7 +542,7 @@ export default function TiendaPOS() {
                   onChange={(e) =>
                     setReservaSeleccionada(e.target.value ? Number(e.target.value) : null)
                   }
-                  className="w-full rounded-lg border border-border-color bg-bg-elevated px-2.5 py-2 text-sm text-text-primary"
+                  className="w-full rounded-lg border border-border-color bg-bg-elevated px-3 py-3 text-base text-text-primary"
                 >
                   <option value="" disabled>
                     Selecciona una habitación ocupada…
@@ -559,7 +576,7 @@ export default function TiendaPOS() {
           <button
             onClick={confirmarCobro}
             disabled={!puedeConfirmar || confirmando}
-            className="w-full rounded-lg bg-success py-2.5 text-sm font-medium text-text-inverse transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="w-full rounded-lg bg-success py-4 text-base font-semibold text-text-inverse transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {confirmando
               ? "Registrando…"

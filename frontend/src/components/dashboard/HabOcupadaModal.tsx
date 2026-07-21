@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
@@ -17,6 +17,7 @@ import {
   Plus,
   Moon,
   Sparkles,
+  ShoppingBag,
 } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
 import { Button } from '../ui/Button';
@@ -68,7 +69,7 @@ interface HabOcupadaModalProps {
   onCobroRapido?: (h: Habitacion, ocupante: OcupanteInfo) => void;
 }
 
-type PanelAbierto = 'cobro' | 'cancelar' | 'ext_horas' | 'ext_noches' | 'limpieza' | null;
+type PanelAbierto = 'cobro' | 'cancelar' | 'ext_horas' | 'ext_noches' | 'limpieza' | 'tienda' | null;
 
 export function HabOcupadaModal({
   open,
@@ -113,6 +114,14 @@ export function HabOcupadaModal({
   const [confirmadoExtN, setConfirmadoExtN] = useState(false);
   const [busyExtN, setBusyExtN] = useState(false);
 
+  // Cuenta de tienda pendiente
+  const [cuentaTienda, setCuentaTienda] = useState<{ items: any[]; total: number }>({ items: [], total: 0 });
+  const [metodoPagoTienda, setMetodoPagoTienda] = useState<MetodoPagoExt>('efectivo');
+  const [numOpTienda, setNumOpTienda] = useState('');
+  const [telTienda, setTelTienda] = useState('');
+  const [confirmadoTienda, setConfirmadoTienda] = useState(false);
+  const [busyTienda, setBusyTienda] = useState(false);
+
   // Solicitud limpieza
   const [notasLimpieza, setNotasLimpieza] = useState('');
   const [busyLimpieza, setBusyLimpieza] = useState(false);
@@ -131,6 +140,10 @@ export function HabOcupadaModal({
       })
       .catch(err => toast.error(err instanceof ApiError ? err.message : 'Error'))
       .finally(() => setLoading(false));
+
+    api.get(`/productos/ventas/pendientes/${habitacion.id}`)
+      .then((data: any) => setCuentaTienda({ items: data?.items ?? [], total: Number(data?.total) || 0 }))
+      .catch(() => setCuentaTienda({ items: [], total: 0 }));
   }, [open, habitacion]);
 
   useEffect(() => {
@@ -210,6 +223,26 @@ export function HabOcupadaModal({
       toast.error(err instanceof ApiError ? err.message : 'Error');
     } finally {
       setBusyCobro(false);
+    }
+  };
+
+  const handleLiquidarTienda = async () => {
+    if (cuentaTienda.total <= 0) return;
+    const errorMP = validarMetodoPago(metodoPagoTienda, numOpTienda, { confirmado: confirmadoTienda, montoTotal: cuentaTienda.total });
+    if (errorMP) { toast.error(errorMP); return; }
+    setBusyTienda(true);
+    try {
+      await api.post(`/productos/ventas/pendientes/${habitacion!.id}/liquidar`, {
+        metodo_pago: metodoPagoTienda,
+        numero_operacion: numOpTienda.trim() || null,
+      });
+      toast.success(`✓ Cuenta de tienda cobrada · S/ ${cuentaTienda.total.toFixed(2)}`);
+      setCuentaTienda({ items: [], total: 0 });
+      setPanelAbierto(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Error');
+    } finally {
+      setBusyTienda(false);
     }
   };
 
@@ -419,6 +452,45 @@ export function HabOcupadaModal({
                 {ESTADO_PAGO_LABEL[ocupante.estado_pago]}{ocupante.metodo_pago && ` · vía ${ocupante.metodo_pago}`}
               </p>
             </div>
+
+            {/* Cuenta de tienda pendiente */}
+            {cuentaTienda.total > 0 && (
+              <div className="bg-warning/5 border border-warning/30 rounded-md p-4 space-y-2">
+                <div className="flex items-center gap-2 mb-2">
+                  <ShoppingBag className="size-4 text-warning" />
+                  <p className="text-sm font-semibold text-text-primary">Cuenta de tienda pendiente</p>
+                </div>
+                <div className="space-y-1 text-xs text-text-secondary">
+                  {cuentaTienda.items.map((it: any) => (
+                    <div key={it.id} className="flex justify-between">
+                      <span>{it.cantidad}x {it.producto_nombre}</span>
+                      <span className="tabular-nums text-text-primary">S/ {Number(it.subtotal).toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex justify-between pt-1 border-t border-warning/30">
+                  <span className="text-text-secondary text-sm">Total tienda</span>
+                  <span className="text-warning font-semibold tabular-nums">S/ {cuentaTienda.total.toFixed(2)}</span>
+                </div>
+              </div>
+            )}
+
+            {cuentaTienda.total > 0 && (
+              <PanelExpandible open={panelAbierto === 'tienda'} onToggle={() => togglePanel('tienda')}
+                icon={<ShoppingBag className="size-4 text-warning" />}
+                titulo="Cobrar cuenta de tienda" subtitulo={`S/ ${cuentaTienda.total.toFixed(2)}`} color="warning"
+              >
+                <div className="space-y-4">
+                  <MetodoPagoFields metodo={metodoPagoTienda} onMetodoChange={setMetodoPagoTienda} numeroOperacion={numOpTienda} onNumeroOperacionChange={setNumOpTienda} telefonoPago={telTienda} onTelefonoPagoChange={setTelTienda} montoTotal={cuentaTienda.total} onConfirmadoChange={setConfirmadoTienda} incluirOnline={false} idPrefix="tienda" />
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setPanelAbierto(null)} disabled={busyTienda} className="flex-1">Cancelar</Button>
+                    <Button size="sm" onClick={handleLiquidarTienda} isLoading={busyTienda} className="flex-1">
+                      <ShoppingBag className="size-4" />Cobrar S/ {cuentaTienda.total.toFixed(2)}
+                    </Button>
+                  </div>
+                </div>
+              </PanelExpandible>
+            )}
 
             {/* Panel extensión horas */}
             {esPorHoras && (
