@@ -17,6 +17,8 @@ import ReportesPage from './pages/Reportes';
 import ConfiguracionPage from './pages/Configuracion';
 import CajaPage from './pages/Caja';
 import FacturacionPage from './pages/Facturacion';
+import CuentasPage from './pages/Cuentas';
+import TiendaPage from './pages/TiendaPOS';
 import { Hotel } from 'lucide-react';
 import type { Rol } from './types';
 
@@ -43,13 +45,7 @@ function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function RoleRoute({
-  roles,
-  children,
-}: {
-  roles: Rol[];
-  children: React.ReactNode;
-}) {
+function RoleRoute({ roles, children }: { roles: Rol[]; children: React.ReactNode }) {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
   if (!roles.includes(user.rol)) return <Navigate to="/dashboard" replace />;
@@ -81,86 +77,18 @@ export default function App() {
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/limpieza" element={<LimpiezaPage />} />
 
-              <Route
-                path="/habitaciones"
-                element={
-                  <RoleRoute roles={['admin', 'recepcionista']}>
-                    <HabitacionesPage />
-                  </RoleRoute>
-                }
-              />
-              <Route
-                path="/clientes"
-                element={
-                  <RoleRoute roles={['admin', 'recepcionista']}>
-                    <ClientesPage />
-                  </RoleRoute>
-                }
-              />
-              <Route
-                path="/reservas"
-                element={
-                  <RoleRoute roles={['admin', 'recepcionista']}>
-                    <ReservasPage />
-                  </RoleRoute>
-                }
-              />
-              <Route
-                path="/productos"
-                element={
-                  <RoleRoute roles={['admin', 'recepcionista']}>
-                    <ProductosPage />
-                  </RoleRoute>
-                }
-              />
-              <Route
-                path="/reportes"
-                element={
-                  <RoleRoute roles={['admin', 'recepcionista']}>
-                    <ReportesPage />
-                  </RoleRoute>
-                }
-              />
-              <Route
-                path="/tarifas"
-                element={
-                  <RoleRoute roles={['admin']}>
-                    <TarifasPage />
-                  </RoleRoute>
-                }
-              />
-              <Route
-                path="/personal"
-                element={
-                  <RoleRoute roles={['admin']}>
-                    <PersonalPage />
-                  </RoleRoute>
-                }
-              />
-              <Route
-                path="/caja"
-                element={
-                  <RoleRoute roles={['admin']}>
-                    <CajaPage />
-                  </RoleRoute>
-                }
-              />
-              <Route
-                path="/facturacion"
-                element={
-                  <RoleRoute roles={['admin', 'recepcionista']}>
-                    <FacturacionPage />
-                  </RoleRoute>
-                }
-              />
-              <Route
-                 path="/facturacion"
-                 element={
-                  <RoleRoute roles={['admin', 'recepcionista']}>
-                   <FacturacionPage />
-                 </RoleRoute>
-           }
-/>
+              <Route path="/habitaciones" element={<RoleRoute roles={['admin', 'recepcionista']}><HabitacionesPage /></RoleRoute>} />
+              <Route path="/clientes" element={<RoleRoute roles={['admin', 'recepcionista']}><ClientesPage /></RoleRoute>} />
+              <Route path="/reservas" element={<RoleRoute roles={['admin', 'recepcionista']}><ReservasPage /></RoleRoute>} />
+              <Route path="/productos" element={<RoleRoute roles={['admin', 'recepcionista']}><ProductosPage /></RoleRoute>} />
+              <Route path="/reportes" element={<RoleRoute roles={['admin', 'recepcionista']}><ReportesPage /></RoleRoute>} />
+              <Route path="/facturacion" element={<RoleRoute roles={['admin', 'recepcionista']}><FacturacionPage /></RoleRoute>} />
+              <Route path="/tarifas" element={<RoleRoute roles={['admin']}><TarifasPage /></RoleRoute>} />
+              <Route path="/personal" element={<RoleRoute roles={['admin']}><PersonalPage /></RoleRoute>} />
+              <Route path="/caja" element={<RoleRoute roles={['admin']}><CajaPage /></RoleRoute>} />
+              <Route path="/configuracion" element={<RoleRoute roles={['admin']}><ConfiguracionPage /></RoleRoute>} />
+              <Route path="/cuentas" element={<RoleRoute roles={['admin']}><CuentasPage /></RoleRoute>} />
+              <Route path="/tiendita" element={<RoleRoute roles={['admin', 'recepcionista']}><TiendaPage /></RoleRoute>} />
             </Route>
 
             <Route path="/" element={<Navigate to="/dashboard" replace />} />

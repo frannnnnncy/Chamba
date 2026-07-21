@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../config/db.js';
 import type { RowDataPacket, ResultSetHeader } from 'mysql2';
@@ -31,6 +31,8 @@ const updateProductoSchema = z.object({
   stock: z.number().min(0).int().optional(),
   unidad_medida: z.string().max(20).optional(),
   categoria: z.string().max(50).optional(),
+  categoria_pos: z.string().max(30).optional(),
+  contenido: z.string().nullable().optional(),
   activo: z.boolean().optional(),
 });
 
@@ -80,6 +82,8 @@ const createProductoSchema = z.object({
   stock: z.number().min(0).int().default(0),
   unidad_medida: z.string().max(20).default('unidad'),
   categoria: z.string().max(50).default('general'),
+  categoria_pos: z.string().max(30).default('otros'),
+  contenido: z.string().nullable().optional(),
 });
 
 productosRouter.post(
@@ -88,8 +92,8 @@ productosRouter.post(
   asyncHandler(async (req, res) => {
     const data = createProductoSchema.parse(req.body);
     const [result] = await db.query<ResultSetHeader>(
-      `INSERT INTO productos (nombre, descripcion, precio, stock, unidad_medida, categoria, activo)
-       VALUES (?, ?, ?, ?, ?, ?, TRUE)`,
+      `INSERT INTO productos (nombre, descripcion, precio, stock, unidad_medida, categoria, categoria_pos, contenido, activo)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
       [
         data.nombre,
         data.descripcion ?? null,
@@ -97,6 +101,8 @@ productosRouter.post(
         data.stock,
         data.unidad_medida,
         data.categoria,
+        data.categoria_pos,
+        data.contenido ?? null,
       ]
     );
     const [rows] = await db.query<RowDataPacket[]>(
@@ -175,8 +181,9 @@ const createVentaSchema = z
     cantidad: z.number().int().positive(),
     habitacion_id: z.number().int().positive().nullable().optional(),
     reserva_id: z.number().int().positive().nullable().optional(),
+    cliente_id: z.number().int().positive().nullable().optional(),
     metodo_pago: z
-      .enum(['efectivo', 'tarjeta', 'yape', 'plin', 'transferencia'])
+      .enum(['efectivo', 'tarjeta', 'yape', 'plin', 'transferencia', 'pendiente'])
       .default('efectivo'),
     numero_operacion: z.string().max(50).nullable().optional(),
     telefono_pago: z.string().max(20).nullable().optional(),
@@ -195,6 +202,18 @@ const createVentaSchema = z
     {
       message: 'Para Yape, Plin o Transferencia es obligatorio el N° de operación',
       path: ['numero_operacion'],
+    }
+  )
+  .refine(
+    (data) => {
+      if (data.metodo_pago === 'pendiente' && !data.habitacion_id && !data.reserva_id) {
+        return false;
+      }
+      return true;
+    },
+    {
+      message: 'Para cargar a cuenta pendiente hace falta indicar la habitación',
+      path: ['habitacion_id'],
     }
   );
 
@@ -236,8 +255,8 @@ productosRouter.post(
       `INSERT INTO ventas_productos
         (producto_id, cantidad, precio_unitario, reserva_id,
          vendido_por_usuario_id, metodo_pago, numero_operacion, telefono_pago,
-         fecha_venta, notas)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)`,
+         fecha_venta, notas, pagado, pagado_en, cliente_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?)`,
       [
         data.producto_id,
         data.cantidad,
@@ -248,6 +267,9 @@ productosRouter.post(
         data.numero_operacion ?? null,
         data.telefono_pago ?? null,
         data.notas ?? null,
+        data.metodo_pago === 'pendiente' ? 0 : 1,
+        data.metodo_pago === 'pendiente' ? null : new Date(),
+        data.cliente_id ?? null,
       ]
     );
 
@@ -331,5 +353,56 @@ productosRouter.get(
         num_ventas: Number(p.num_ventas) || 0,
       })),
     });
+  })
+);
+
+// ============================================================================
+// Cuenta pendiente por habitación (ventas cargadas, aún no cobradas)
+// ============================================================================
+
+productosRouter.get(
+  '/ventas/pendientes/:habitacionId',
+  asyncHandler(async (req, res) => {
+    const habitacionId = Number(req.params.habitacionId);
+
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT vp.id, vp.producto_id, p.nombre AS producto_nombre, vp.cantidad,
+              vp.precio_unitario, vp.subtotal, vp.fecha_venta, vp.notas
+       FROM ventas_productos vp
+       JOIN productos p ON p.id = vp.producto_id
+       JOIN reservas r ON r.id = vp.reserva_id
+       WHERE r.habitacion_id = ? AND vp.pagado = 0
+       ORDER BY vp.fecha_venta ASC`,
+      [habitacionId]
+    );
+
+    const total = rows.reduce((sum, r) => sum + Number(r.subtotal), 0);
+    res.json({ items: rows, total });
+  })
+);
+
+// POST /api/productos/ventas/pendientes/:habitacionId/liquidar
+// Marca TODAS las ventas pendientes de esa habitación como pagadas de una vez
+// (para usar en el check-out). metodo_pago es el método real con el que pagó.
+const liquidarSchema = z.object({
+  metodo_pago: z.enum(['efectivo', 'tarjeta', 'yape', 'plin', 'transferencia']),
+  numero_operacion: z.string().max(50).nullable().optional(),
+});
+
+productosRouter.post(
+  '/ventas/pendientes/:habitacionId/liquidar',
+  asyncHandler(async (req, res) => {
+    const habitacionId = Number(req.params.habitacionId);
+    const data = liquidarSchema.parse(req.body);
+
+    const [result] = await db.query<ResultSetHeader>(
+      `UPDATE ventas_productos vp
+       JOIN reservas r ON r.id = vp.reserva_id
+       SET vp.metodo_pago = ?, vp.numero_operacion = ?, vp.pagado = 1, vp.pagado_en = NOW()
+       WHERE r.habitacion_id = ? AND vp.pagado = 0`,
+      [data.metodo_pago, data.numero_operacion ?? null, habitacionId]
+    );
+
+    res.json({ ok: true, ventas_liquidadas: result.affectedRows });
   })
 );

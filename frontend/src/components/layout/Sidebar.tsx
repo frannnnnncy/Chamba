@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from 'react-router-dom';
+﻿import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Sparkles,
@@ -8,6 +8,7 @@ import {
   DollarSign,
   UsersRound,
   Package,
+  ShoppingBag,
   BarChart3,
   Wallet,
   FileText,
@@ -15,6 +16,7 @@ import {
   LogOut,
   Hotel,
   X,
+  KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/cn';
@@ -35,9 +37,11 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/clientes', label: 'Clientes', icon: Users, roles: ['admin', 'recepcionista'], rolesSecundarios: ['recepcionista'] },
   { to: '/reservas', label: 'Reservas', icon: Calendar, roles: ['admin', 'recepcionista'], rolesSecundarios: ['recepcionista'] },
   { to: '/productos', label: 'Productos & Ventas', icon: Package, roles: ['admin', 'recepcionista'], rolesSecundarios: ['recepcionista'] },
+  { to: '/tiendita', label: 'Tiendita', icon: ShoppingBag, roles: ['admin', 'recepcionista'], rolesSecundarios: ['recepcionista'] },
   { to: '/reportes', label: 'Reportes', icon: BarChart3, roles: ['admin', 'recepcionista'] },
   { to: '/tarifas', label: 'Tarifas', icon: DollarSign, roles: ['admin'] },
   { to: '/personal', label: 'Personal', icon: UsersRound, roles: ['admin'] },
+  { to: '/cuentas', label: 'Cuentas de Usuario', icon: KeyRound, roles: ['admin'] },
   { to: '/caja', label: 'Caja Contable', icon: Wallet, roles: ['admin'] },
   { to: '/facturacion', label: 'Facturación', icon: FileText, roles: ['admin', 'recepcionista'] },
   { to: '/configuracion', label: 'Configuración', icon: Settings, roles: ['admin'] },
@@ -80,7 +84,6 @@ export function Sidebar({ onClose }: SidebarProps) {
             <p className="text-sm font-semibold text-text-primary truncate">Hotel System</p>
             <p className="text-xs text-text-muted truncate capitalize">{rolLabel}</p>
           </div>
-          {/* Botón cerrar en móvil */}
           {onClose && (
             <button type="button" onClick={onClose}
               className="size-8 flex items-center justify-center rounded-md hover:bg-bg-elevated transition text-text-secondary md:hidden shrink-0"

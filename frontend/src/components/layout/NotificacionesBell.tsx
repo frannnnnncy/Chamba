@@ -1,12 +1,12 @@
-import { useState, useRef, useEffect } from 'react';
-import { Bell, Receipt, X, CheckCheck, Smartphone } from 'lucide-react';
+﻿import { useState, useRef, useEffect } from 'react';
+import { Bell, Receipt, X, CheckCheck, Smartphone, PackageX, Clock, ClipboardList, AlertTriangle } from 'lucide-react';
 import { useNotificaciones } from '../../context/NotificacionesContext';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/cn';
 
 export function NotificacionesBell() {
   const { user } = useAuth();
-  const { notificaciones, noLeidas, marcarTodasLeidas, limpiarNotificaciones } =
+  const { notificaciones, noLeidas, marcarTodasLeidas, limpiarNotificaciones, alertasSistema, resolverAlerta } =
     useNotificaciones();
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -51,15 +51,60 @@ export function NotificacionesBell() {
         aria-label="Notificaciones"
       >
         <Bell className={cn('size-4', noLeidas > 0 ? 'text-accent' : 'text-text-secondary')} />
-        {noLeidas > 0 && (
+        {(noLeidas + alertasSistema.length) > 0 && (
           <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold flex items-center justify-center">
-            {noLeidas > 99 ? '99+' : noLeidas}
+            {(noLeidas + alertasSistema.length) > 99 ? '99+' : (noLeidas + alertasSistema.length)}
           </span>
         )}
       </button>
 
       {open && (
         <div className="absolute right-0 mt-2 w-96 max-w-[90vw] bg-bg-surface border border-border-color rounded-lg shadow-2xl z-50 max-h-[500px] flex flex-col">
+          {alertasSistema.length > 0 && (
+            <div className="border-b border-border-color">
+              <div className="px-3 pt-3 pb-1">
+                <h3 className="text-sm font-semibold text-text-primary">
+                  Alertas del sistema
+                </h3>
+              </div>
+              <div className="max-h-[240px] overflow-y-auto">
+                {alertasSistema.map((a) => {
+                  const IconoTipo =
+                    a.tipo === 'stock_bajo' ? PackageX :
+                    a.tipo === 'pago_por_vencer' ? Clock :
+                    a.tipo === 'checklist_pendiente' ? ClipboardList :
+                    AlertTriangle;
+                  const colorTexto =
+                    a.prioridad === 'critica' ? 'text-danger' :
+                    a.prioridad === 'advertencia' ? 'text-warning' :
+                    'text-info';
+                  const colorFondo =
+                    a.prioridad === 'critica' ? 'bg-danger/15' :
+                    a.prioridad === 'advertencia' ? 'bg-warning/15' :
+                    'bg-info/15';
+                  return (
+                    <div key={a.id} className="p-3 border-b border-border-color/40 flex items-start gap-2">
+                      <div className={cn('size-8 rounded-md flex items-center justify-center shrink-0', colorFondo)}>
+                        <IconoTipo className={cn('size-4', colorTexto)} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-text-primary">{a.titulo}</p>
+                        <p className="text-xs text-text-secondary">{a.mensaje}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => resolverAlerta(a.id)}
+                        className="text-text-muted hover:text-danger p-1 rounded hover:bg-bg-elevated shrink-0"
+                        title="Marcar como resuelta"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {/* Header */}
           <div className="flex items-center justify-between p-3 border-b border-border-color">
             <h3 className="text-sm font-semibold text-text-primary">

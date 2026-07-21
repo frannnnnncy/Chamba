@@ -1,4 +1,4 @@
-import {
+﻿import {
   createContext,
   useContext,
   useEffect,
@@ -22,12 +22,24 @@ export interface NotificacionCobro {
   leido?: boolean;
 }
 
+export interface AlertaSistema {
+  id: number;
+  tipo: 'stock_bajo' | 'pago_por_vencer' | 'checklist_pendiente' | 'lavanderia' | 'almacen' | 'otro';
+  titulo: string;
+  mensaje: string;
+  prioridad: 'info' | 'advertencia' | 'critica';
+  creado_en: string;
+}
+
 interface NotificacionesContextType {
   notificaciones: NotificacionCobro[];
   noLeidas: number;
   marcarTodasLeidas: () => void;
   limpiarNotificaciones: () => void;
   refresh: () => void;
+  alertasSistema: AlertaSistema[];
+  refreshAlertasSistema: () => void;
+  resolverAlerta: (id: number) => void;
 }
 
 const NotificacionesContext = createContext<NotificacionesContextType | null>(null);
@@ -36,6 +48,25 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { socket } = useSocket();
   const [notificaciones, setNotificaciones] = useState<NotificacionCobro[]>([]);
+  const [alertasSistema, setAlertasSistema] = useState<AlertaSistema[]>([]);
+
+  const refreshAlertasSistema = () => {
+    if (user?.rol !== 'admin') return;
+    api.get<AlertaSistema[]>('/notificaciones')
+      .then((data) => setAlertasSistema(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshAlertasSistema();
+  }, [user]);
+
+  const resolverAlerta = (id: number) => {
+    setAlertasSistema((prev) => prev.filter((a) => a.id !== id));
+    api.post(`/notificaciones/${id}/resolver`, {}).catch(() => {
+      refreshAlertasSistema(); // si falló, volvemos a traer la lista real
+    });
+  };
 
   // Cargar últimas notificaciones del día (solo admin)
   useEffect(() => {
@@ -120,7 +151,7 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
 
   return (
     <NotificacionesContext.Provider
-      value={{ notificaciones, noLeidas, marcarTodasLeidas, limpiarNotificaciones, refresh }}
+      value={{ notificaciones, noLeidas, marcarTodasLeidas, limpiarNotificaciones, refresh, alertasSistema, refreshAlertasSistema, resolverAlerta }}
     >
       {children}
     </NotificacionesContext.Provider>

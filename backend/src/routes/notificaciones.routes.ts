@@ -1,0 +1,108 @@
+// ============================================================================
+// notificaciones.routes.ts — Sistema de notificaciones genérico
+// UBICACIÓN SUGERIDA: backend/src/routes/notificaciones.routes.ts
+// Regístralo junto a los demás:
+//   import { notificacionesRouter } from './routes/notificaciones.routes.js';
+//   app.use('/api/notificaciones', notificacionesRouter);
+//
+// DISEÑO: cada vez que se pide la lista (GET /), primero se "revisa" el
+// estado del sistema (stock bajo por ahora; pagos por vencer, checklists,
+// lavandería y almacén se agregan como funciones nuevas más adelante sin
+// tocar esta estructura) y se crean/actualizan/resuelven notificaciones
+// según corresponda. No hace falta un cron — se recalcula al consultar.
+// ============================================================================
+
+import { Router } from 'express';
+import { db } from '../config/db.js';
+import type { RowDataPacket, ResultSetHeader } from 'mysql2';
+import { asyncHandler } from '../utils/asyncHandler.js';
+import { requireAuth } from '../middleware/auth.js';
+
+export const notificacionesRouter = Router();
+
+notificacionesRouter.use(requireAuth);
+
+const UMBRAL_STOCK_BAJO = 5;
+
+// ============================================================================
+// Chequeos automáticos — cada uno revisa una condición del sistema y
+// crea/actualiza/resuelve notificaciones. Agregar uno nuevo (lavandería,
+// almacén, pagos por vencer) es solo agregar una función más aquí y
+// llamarla desde revisarTodo().
+// ============================================================================
+
+async function revisarStockBajo() {
+  // Crear/actualizar alertas para productos con stock bajo
+  const [productosStockBajo] = await db.query<RowDataPacket[]>(
+    `SELECT id, nombre, stock FROM productos WHERE activo = TRUE AND stock < ?`,
+    [UMBRAL_STOCK_BAJO]
+  );
+
+  for (const p of productosStockBajo) {
+    await db.query(
+      `INSERT INTO notificaciones_sistema (tipo, titulo, mensaje, prioridad, entidad_tabla, entidad_id, resuelta, resuelta_en)
+       VALUES ('stock_bajo', ?, ?, ?, 'productos', ?, 0, NULL)
+       ON DUPLICATE KEY UPDATE
+         titulo = VALUES(titulo),
+         mensaje = VALUES(mensaje),
+         prioridad = VALUES(prioridad),
+         resuelta = 0,
+         resuelta_en = NULL`,
+      [
+        `Stock bajo: ${p.nombre}`,
+        `Quedan ${p.stock} unidad${p.stock === 1 ? '' : 'es'} — revisar reposición`,
+        p.stock === 0 ? 'critica' : 'advertencia',
+        p.id,
+      ]
+    );
+  }
+
+  // Resolver automáticamente las que ya no aplican (el stock se repuso)
+  await db.query(
+    `UPDATE notificaciones_sistema n
+     JOIN productos p ON p.id = n.entidad_id AND n.entidad_tabla = 'productos'
+     SET n.resuelta = 1, n.resuelta_en = NOW()
+     WHERE n.tipo = 'stock_bajo' AND n.resuelta = 0 AND p.stock >= ?`,
+    [UMBRAL_STOCK_BAJO]
+  );
+}
+
+async function revisarTodo() {
+  await revisarStockBajo();
+  // futuro: await revisarPagosPorVencer();
+  // futuro: await revisarChecklistsPendientes();
+  // futuro: await revisarLavanderia();
+  // futuro: await revisarAlmacen();
+}
+
+// GET /api/notificaciones — lista las activas (no resueltas), más recientes primero
+notificacionesRouter.get(
+  '/',
+  asyncHandler(async (_req, res) => {
+    await revisarTodo();
+
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT * FROM notificaciones_sistema
+       WHERE resuelta = 0
+       ORDER BY
+         FIELD(prioridad, 'critica', 'advertencia', 'info'),
+         creado_en DESC
+       LIMIT 100`
+    );
+    res.json(rows);
+  })
+);
+
+// POST /api/notificaciones/:id/resolver — marcar una como resuelta manualmente
+// (útil para tipos que no se auto-resuelven solos, ej. "revisar checklist")
+notificacionesRouter.post(
+  '/:id/resolver',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    await db.query<ResultSetHeader>(
+      `UPDATE notificaciones_sistema SET resuelta = 1, resuelta_en = NOW() WHERE id = ?`,
+      [id]
+    );
+    res.json({ ok: true });
+  })
+);

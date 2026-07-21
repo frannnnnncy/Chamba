@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Tipos espejo del backend.
  * Si cambias algo aquí, asegúrate de cambiarlo también en backend/src/types/index.ts
  */
@@ -377,6 +377,9 @@ export interface Producto {
   unidad_medida: string;
   categoria: string;
   activo: number;
+  categoria_pos?: string;
+  contenido?: string | null;
+  precio_compra?: string | null;
 }
 
 export interface ProductoCreatePayload {

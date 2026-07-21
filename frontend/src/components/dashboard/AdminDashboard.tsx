@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import {
   BedDouble,
   CheckCircle2,
@@ -9,13 +9,16 @@ import {
   Bookmark,
   Wrench,
   Clock,
+  PackageX,
 } from 'lucide-react';
 import { useApi } from '../../hooks/useApi';
+import { useStockBajoCount } from '../../hooks/useStockBajoCount';
 import { api } from '../../services/api';
 import { StatCard } from './StatCard';
 import { RoomsByFloor } from './RoomsByFloor';
 import { RoomLegend } from './RoomTile';
 import { CobroRapidoCard } from './CobroRapidoCard';
+import { TiendaCard } from './TiendaCard';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import type { Habitacion, DashboardStats } from '../../types';
 import { useNavigate } from 'react-router-dom';
@@ -37,6 +40,7 @@ export function AdminDashboard() {
   const navigate = useNavigate();
   const stats = useApi<DashboardStats>(() => api.get('/habitaciones/dashboard'));
   const habs = useApi<Habitacion[]>(() => api.get('/habitaciones'));
+  const stockBajo = useStockBajoCount();
 
   const [pasadasDeHora, setPasadasDeHora] = useState<ReservaPasada[]>([]);
 
@@ -175,10 +179,20 @@ export function AdminDashboard() {
           tone="default"
           loading={stats.loading}
         />
+        <StatCard
+          label="Stock bajo"
+          onClick={() => navigate('/productos')}
+          value={stockBajo.cantidad}
+          icon={PackageX}
+          tone={stockBajo.cantidad > 0 ? 'danger' : 'default'}
+          loading={stockBajo.cargando}
+          hint="Productos con menos de 5 unidades"
+        />
       </div>
 
       {/* Card de Cobro Rápido */}
       <CobroRapidoCard />
+      <TiendaCard />
 
       {/* Mapa de habitaciones */}
       <Card>

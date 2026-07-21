@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState, useMemo, useEffect } from 'react';
 import { toast } from 'sonner';
 import {
   Package,
@@ -10,6 +10,7 @@ import {
   AlertCircle,
   Smartphone,
   Ban,
+  Tags,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
@@ -18,6 +19,7 @@ import { Header } from '../components/layout/Header';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { ProductoFormModal } from '../components/productos/ProductoFormModal';
+import { CategoriasTiendaModal } from '../components/productos/CategoriasTiendaModal';
 import { VentaFormModal } from '../components/productos/VentaFormModal';
 import { CobroRapidoModal } from '../components/cobros/CobroRapidoModal';
 import { TIPO_COBRO_LABEL } from '../types';
@@ -39,6 +41,7 @@ export default function ProductosPage() {
   const [creandoProducto, setCreandoProducto] = useState(false);
   const [registrandoVenta, setRegistrandoVenta] = useState(false);
   const [registrandoCobro, setRegistrandoCobro] = useState(false);
+  const [gestionandoCategorias, setGestionandoCategorias] = useState(false);
 
   const esAdmin = user?.rol === 'admin';
 
@@ -66,10 +69,16 @@ export default function ProductosPage() {
         Nuevo cobro
       </Button>
     ) : esAdmin ? (
-      <Button onClick={() => setCreandoProducto(true)}>
-        <Plus className="size-4" />
-        Nuevo producto
-      </Button>
+      <div className="flex gap-2">
+        <Button variant="outline" onClick={() => setGestionandoCategorias(true)}>
+          <Tags className="size-4" />
+          Categorías
+        </Button>
+        <Button onClick={() => setCreandoProducto(true)}>
+          <Plus className="size-4" />
+          Nuevo producto
+        </Button>
+      </div>
     ) : undefined;
 
   return (
@@ -159,6 +168,11 @@ export default function ProductosPage() {
         onClose={() => setRegistrandoCobro(false)}
         onSaved={handleCobroCreado}
       />
+      <CategoriasTiendaModal
+        open={gestionandoCategorias}
+        onClose={() => setGestionandoCategorias(false)}
+        onCambio={() => productos.refetch()}
+      />
     </>
   );
 }
@@ -210,6 +224,28 @@ function ProductosTab({
   onEdit: (p: Producto) => void;
   onCrear: () => void;
 }) {
+  const [filtroCategoria, setFiltroCategoria] = useState<string>('todas');
+  const [busquedaProducto, setBusquedaProducto] = useState('');
+  const [soloStockBajo, setSoloStockBajo] = useState(false);
+  const [paginaActual, setPaginaActual] = useState(1);
+  const PRODUCTOS_POR_PAGINA = 30;
+
+  const [categoriasApi, setCategoriasApi] = useState<{ value: string; label: string }[]>([]);
+
+  useEffect(() => {
+    api.get('/categorias-tienda')
+      .then((res: any) => {
+        const lista = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+        setCategoriasApi(lista.map((c: any) => ({ value: c.value, label: c.label })));
+      })
+      .catch(() => setCategoriasApi([]));
+  }, []);
+
+  const CATEGORIAS_POS: { value: string; label: string }[] = [
+    { value: 'todas', label: 'Todas las categorías' },
+    ...categoriasApi,
+  ];
+
   if (loading) {
     return (
       <div className="flex justify-center py-12">
@@ -243,16 +279,61 @@ function ProductosTab({
     );
   }
 
+  const productosFiltrados = useMemo(() => {
+    const q = busquedaProducto.trim().toLowerCase();
+    let base = filtroCategoria === 'todas'
+      ? [...productos].sort((a, b) => (a.categoria_pos ?? '').localeCompare(b.categoria_pos ?? '') || (a.stock - b.stock))
+      : [...productos].filter((p) => p.categoria_pos === filtroCategoria).sort((a, b) => a.stock - b.stock);
+    if (q) {
+      base = base.filter((p) => p.nombre.toLowerCase().includes(q));
+    }
+    if (soloStockBajo) {
+      base = base.filter((p) => p.stock < 5).sort((a, b) => a.stock - b.stock);
+    }
+    return base;
+  }, [productos, filtroCategoria, busquedaProducto, soloStockBajo]);
+
+  useEffect(() => {
+    setPaginaActual(1);
+  }, [filtroCategoria, busquedaProducto]);
+
   return (
     <>
       {esAdmin && (
         <p className="text-sm text-text-secondary mb-3">
-          {productos.length} producto{productos.length !== 1 ? 's' : ''} en el
+          {productosFiltrados.length} producto{productosFiltrados.length !== 1 ? 's' : ''} en el
           catálogo · Click en lápiz para editar
         </p>
       )}
+      <div className="mb-4 flex flex-col sm:flex-row gap-2">
+        <input
+          type="text"
+          value={busquedaProducto}
+          onChange={(e) => setBusquedaProducto(e.target.value)}
+          placeholder="Buscar producto por nombre..."
+          className="flex-1 rounded-lg border border-border-color bg-bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+        />
+        <select
+          value={filtroCategoria}
+          onChange={(e) => setFiltroCategoria(e.target.value)}
+          className="rounded-lg border border-border-color bg-bg-surface px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
+        >
+          {CATEGORIAS_POS.map((c) => (
+            <option key={c.value} value={c.value}>{c.label}</option>
+          ))}
+        </select>
+        <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border-color bg-bg-surface text-sm text-text-primary cursor-pointer whitespace-nowrap">
+          <input
+            type="checkbox"
+            checked={soloStockBajo}
+            onChange={(e) => setSoloStockBajo(e.target.checked)}
+            className="accent-accent"
+          />
+          Solo stock bajo
+        </label>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {productos.map((p) => {
+        {productosFiltrados.slice((paginaActual - 1) * PRODUCTOS_POR_PAGINA, paginaActual * PRODUCTOS_POR_PAGINA).map((p) => {
           const stockBajo = p.stock < 5;
           const sinStock = p.stock === 0;
           return (
@@ -276,7 +357,7 @@ function ProductosTab({
                       </p>
                     )}
                     <p className="text-xs text-text-muted mt-1">
-                      Categoría: {p.categoria}
+                      Categoría: {CATEGORIAS_POS.find((c) => c.value === p.categoria_pos)?.label ?? p.categoria}
                     </p>
                   </div>
                   {esAdmin && (
@@ -313,6 +394,39 @@ function ProductosTab({
           );
         })}
       </div>
+
+      {productosFiltrados.length > PRODUCTOS_POR_PAGINA && (
+        <div className="flex items-center justify-center gap-1 mt-6 flex-wrap">
+          <button
+            onClick={() => setPaginaActual((p) => Math.max(1, p - 1))}
+            disabled={paginaActual === 1}
+            className="px-3 py-1.5 text-sm text-text-secondary hover:text-accent disabled:opacity-30 disabled:hover:text-text-secondary"
+          >
+            Anterior
+          </button>
+          {Array.from({ length: Math.ceil(productosFiltrados.length / PRODUCTOS_POR_PAGINA) }, (_, i) => i + 1).map((n) => (
+            <button
+              key={n}
+              onClick={() => setPaginaActual(n)}
+              className={cn(
+                'size-8 rounded-md text-sm',
+                n === paginaActual
+                  ? 'bg-accent text-text-inverse font-medium'
+                  : 'text-text-secondary hover:bg-bg-elevated'
+              )}
+            >
+              {n}
+            </button>
+          ))}
+          <button
+            onClick={() => setPaginaActual((p) => Math.min(Math.ceil(productosFiltrados.length / PRODUCTOS_POR_PAGINA), p + 1))}
+            disabled={paginaActual === Math.ceil(productosFiltrados.length / PRODUCTOS_POR_PAGINA)}
+            className="px-3 py-1.5 text-sm text-text-secondary hover:text-accent disabled:opacity-30 disabled:hover:text-text-secondary"
+          >
+            Siguiente
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -364,9 +478,17 @@ function VentasTab({
     return acc;
   }, {});
 
+  // Más reciente primero: días descendente, y dentro de cada día, hora descendente
+  const diasOrdenados = Object.entries(porDia)
+    .sort(([fechaA], [fechaB]) => fechaB.localeCompare(fechaA))
+    .map(([fecha, items]) => [
+      fecha,
+      [...items].sort((a, b) => b.fecha.localeCompare(a.fecha)),
+    ] as [string, Venta[]]);
+
   return (
     <div className="space-y-4">
-      {Object.entries(porDia).map(([fecha, items]) => {
+      {diasOrdenados.map(([fecha, items]) => {
         const totalDia = items.reduce((sum, v) => sum + Number(v.subtotal), 0);
         return (
           <div key={fecha}>

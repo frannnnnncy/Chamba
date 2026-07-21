@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+﻿import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { Modal } from '../dialogs/Modal';
 import { Input } from '../ui/Input';
@@ -21,6 +21,8 @@ interface FormState {
   stock: number;
   unidad_medida: string;
   categoria: string;
+  categoria_pos: string;
+  contenido: string;
 }
 
 const empty: FormState = {
@@ -30,7 +32,21 @@ const empty: FormState = {
   stock: 0,
   unidad_medida: 'unidad',
   categoria: 'general',
+  categoria_pos: 'otros',
+  contenido: '',
 };
+
+const CATEGORIAS_POS: { value: string; label: string }[] = [
+  { value: 'cafeteria_autoservicio', label: 'Cafetería' },
+  { value: 'bebidas', label: 'Bebidas' },
+  { value: 'licores', label: 'Licores' },
+  { value: 'galletas', label: 'Galletas' },
+  { value: 'chocolates', label: 'Chocolates' },
+  { value: 'papas_lays', label: 'Papas Lays' },
+  { value: 'utiles_aseo', label: 'Útiles de aseo' },
+  { value: 'electronica', label: 'Electrónica' },
+  { value: 'otros', label: 'Otros' },
+];
 
 const SUGERENCIAS_CATEGORIA = [
   'general',
@@ -62,6 +78,8 @@ export function ProductoFormModal({
         stock: producto.stock,
         unidad_medida: producto.unidad_medida,
         categoria: producto.categoria,
+        categoria_pos: producto.categoria_pos ?? 'otros',
+        contenido: producto.contenido ?? '',
       });
     } else if (open) {
       setForm(empty);
@@ -169,19 +187,47 @@ export function ProductoFormModal({
             />
           </div>
           <div>
-            <Label htmlFor="categoria">Categoría</Label>
-            <Input
+            <Label htmlFor="categoria">Categoría (interna)</Label>
+            <select
               id="categoria"
               value={form.categoria}
               onChange={(e) => update('categoria', e.target.value)}
-              list="categorias-sugeridas"
+              className="w-full mt-1 px-3 py-2 rounded-md bg-bg-elevated border border-border-color text-text-primary focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+            >
+              <option value="surtido">Surtido</option>
+              <option value="consumible">Consumible</option>
+              <option value="alquiler">Alquiler</option>
+              <option value="servicio">Servicio</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+        </div>
+
+
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <Label htmlFor="categoria_pos">Categoría (tienda) *</Label>
+            <select
+              id="categoria_pos"
+              value={form.categoria_pos}
+              onChange={(e) => update('categoria_pos', e.target.value)}
+              className="w-full mt-1 px-3 py-2 rounded-md bg-bg-elevated border border-border-color text-text-primary focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+            >
+              {CATEGORIAS_POS.map((c) => (
+                <option key={c.value} value={c.value}>{c.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label htmlFor="contenido">Contenido (ml, g, etc.)</Label>
+            <Input
+              id="contenido"
+              value={form.contenido}
+              onChange={(e) => update('contenido', e.target.value)}
+              placeholder="600ml, 100g..."
               className="mt-1"
             />
-            <datalist id="categorias-sugeridas">
-              {SUGERENCIAS_CATEGORIA.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
           </div>
         </div>
 

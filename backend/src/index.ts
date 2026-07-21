@@ -1,4 +1,4 @@
-import express from 'express';
+﻿import express from 'express';
 import cors from 'cors';
 import { createServer } from 'http';
 import { env } from './config/env.js';
@@ -14,6 +14,8 @@ import { tarifasRouter } from './routes/tarifas.routes.js';
 import { reservasRouter } from './routes/reservas.routes.js';
 import { personalRouter } from './routes/personal.routes.js';
 import { productosRouter } from './routes/productos.routes.js';
+import { categoriasTiendaRouter } from './routes/categoriasTienda.routes.js';
+import { notificacionesRouter } from './routes/notificaciones.routes.js';
 import { reportesRouter } from './routes/reportes.routes.js';
 import { configuracionRouter } from './routes/configuracion.routes.js';
 import { cobrosRouter } from './routes/cobros.routes.js';
@@ -57,6 +59,8 @@ async function main() {
   app.use('/api/reservas', reservasRouter);
   app.use('/api/personal', personalRouter);
   app.use('/api/productos', productosRouter);
+  app.use('/api/categorias-tienda', categoriasTiendaRouter);
+  app.use('/api/notificaciones', notificacionesRouter);
   app.use('/api/reportes', reportesRouter);
   app.use('/api/configuracion', configuracionRouter);
   app.use('/api/cobros', cobrosRouter);

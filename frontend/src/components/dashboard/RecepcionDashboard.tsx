@@ -1,9 +1,10 @@
-import {
+﻿import {
   BedDouble,
   CheckCircle2,
   Calendar,
   AlertTriangle,
   Bookmark,
+  ShoppingBag,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApi } from '../../hooks/useApi';
@@ -12,6 +13,7 @@ import { StatCard } from './StatCard';
 import { RoomsByFloor } from './RoomsByFloor';
 import { RoomLegend } from './RoomTile';
 import { CobroRapidoCard } from './CobroRapidoCard';
+import { TiendaCard } from './TiendaCard';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
 import type { Habitacion, DashboardStats } from '../../types';
@@ -79,6 +81,7 @@ export function RecepcionDashboard() {
 
       {/* ⭐ NUEVO: Card de Cobro Rápido */}
       <CobroRapidoCard />
+      <TiendaCard />
 
       {/* Acciones rápidas */}
       <div className="grid sm:grid-cols-2 gap-4">
@@ -92,6 +95,21 @@ export function RecepcionDashboard() {
                 <p className="font-medium text-text-primary">Nueva reserva</p>
                 <p className="text-sm text-text-secondary">
                   Registrar el ingreso de un huésped
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+        <Link to="/tiendita">
+          <Card className="hover:border-accent/50 transition cursor-pointer h-full">
+            <CardContent className="p-5 flex items-center gap-4">
+              <div className="size-12 rounded-lg bg-accent/10 border border-accent/30 flex items-center justify-center">
+                <ShoppingBag className="size-6 text-accent" />
+              </div>
+              <div>
+                <p className="font-medium text-text-primary">Tiendita</p>
+                <p className="text-sm text-text-secondary">
+                  Vender productos o cargar a la cuenta de un huésped
                 </p>
               </div>
             </CardContent>
@@ -151,3 +169,4 @@ export function RecepcionDashboard() {
     </div>
   );
 }
+
