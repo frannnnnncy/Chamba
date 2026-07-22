@@ -16,6 +16,8 @@ import { personalRouter } from './routes/personal.routes.js';
 import { productosRouter } from './routes/productos.routes.js';
 import { categoriasTiendaRouter } from './routes/categoriasTienda.routes.js';
 import { notificacionesRouter } from './routes/notificaciones.routes.js';
+import { lavanderiaRouter } from './routes/lavanderia.routes.js';
+import { almacenRouter } from './routes/almacen.routes.js';
 import { reportesRouter } from './routes/reportes.routes.js';
 import { configuracionRouter } from './routes/configuracion.routes.js';
 import { cobrosRouter } from './routes/cobros.routes.js';
@@ -61,6 +63,8 @@ async function main() {
   app.use('/api/productos', productosRouter);
   app.use('/api/categorias-tienda', categoriasTiendaRouter);
   app.use('/api/notificaciones', notificacionesRouter);
+  app.use('/api/lavanderia', lavanderiaRouter);
+  app.use('/api/almacen', almacenRouter);
   app.use('/api/reportes', reportesRouter);
   app.use('/api/configuracion', configuracionRouter);
   app.use('/api/cobros', cobrosRouter);

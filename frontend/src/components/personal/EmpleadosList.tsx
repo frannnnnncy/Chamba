@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Plus, User, Loader2, Pencil, Power, PowerOff, Star, Sparkles, BedDouble } from 'lucide-react';
+import { Plus, User, Loader2, Pencil, Power, PowerOff, Star, Sparkles, BedDouble, Droplets } from 'lucide-react';
 import { api, ApiError } from '../../services/api';
 import { Card, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -13,12 +13,14 @@ const ROL_COLOR: Record<Rol, string> = {
   admin: 'bg-accent/15 text-accent border-accent/40',
   recepcionista: 'bg-info/15 text-info border-info/40',
   limpieza: 'bg-success/15 text-success border-success/40',
+  lavanderia: 'bg-info/15 text-info border-info/40',
 };
 
 const ROL_ICON: Record<Rol, typeof User> = {
   admin: Star,
   recepcionista: BedDouble,
   limpieza: Sparkles,
+  lavanderia: Droplets,
 };
 
 export function EmpleadosList() {

@@ -3,7 +3,7 @@
  * Si cambias algo aquí, asegúrate de cambiarlo también en backend/src/types/index.ts
  */
 
-export type Rol = 'admin' | 'recepcionista' | 'limpieza';
+export type Rol = 'admin' | 'recepcionista' | 'limpieza' | 'lavanderia';
 
 export interface Usuario {
   id: number;
@@ -362,6 +362,7 @@ export const ROL_LABEL: Record<Rol, string> = {
   admin: 'Administrador',
   recepcionista: 'Recepcionista',
   limpieza: 'Limpieza',
+  lavanderia: 'Lavandería',
 };
 
 // ============================================================================

@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { Users, BarChart3 } from 'lucide-react';
+﻿import { useState } from 'react';
+import { Users, BarChart3, Clock } from 'lucide-react';
 import { Header } from '../components/layout/Header';
 import { EmpleadosList } from '../components/personal/EmpleadosList';
 import { ProductividadLimpieza } from '../components/personal/ProductividadLimpieza';
+import { TurnosYBloqueos } from '../components/personal/TurnosYBloqueos';
 import { cn } from '../lib/cn';
 
-type Tab = 'empleados' | 'productividad';
+type Tab = 'empleados' | 'productividad' | 'turnos';
 
 export default function PersonalPage() {
   const [tab, setTab] = useState<Tab>('empleados');
@@ -32,12 +33,19 @@ export default function PersonalPage() {
             icon={BarChart3}
             label="Productividad de limpieza"
           />
+          <TabButton
+            active={tab === 'turnos'}
+            onClick={() => setTab('turnos')}
+            icon={Clock}
+            label="Turnos y bloqueos"
+          />
         </div>
 
         {/* Contenido */}
         <div className="pt-2">
           {tab === 'empleados' && <EmpleadosList />}
           {tab === 'productividad' && <ProductividadLimpieza />}
+          {tab === 'turnos' && <TurnosYBloqueos />}
         </div>
       </div>
     </>

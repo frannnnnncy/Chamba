@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../config/db.js';
 import type { RowDataPacket } from 'mysql2';
@@ -40,6 +40,80 @@ personalRouter.get(
 // ----------------------------------------------------------------------------
 // GET /api/personal/:id
 // ----------------------------------------------------------------------------
+personalRouter.get(
+  '/turnos',
+  asyncHandler(async (_req, res) => {
+    const [turnos] = await db.query<RowDataPacket[]>(
+      'SELECT * FROM turnos ORDER BY area, orden'
+    );
+    const [asignaciones] = await db.query<RowDataPacket[]>(
+      `SELECT pat.turno_id, pat.dia_semana, pat.es_titular, pat.observaciones,
+              u.id AS usuario_id, CONCAT(u.nombres, ' ', u.apellidos) AS usuario_nombre
+       FROM personal_asignacion_turno pat
+       JOIN usuarios u ON u.id = pat.usuario_id`
+    );
+
+    const resultado = turnos.map((t) => ({
+      ...t,
+      asignados: asignaciones.filter((a) => a.turno_id === t.id),
+    }));
+
+    res.json(resultado);
+  })
+);
+
+personalRouter.get(
+  '/bloqueos',
+  asyncHandler(async (_req, res) => {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT b.*, t.area, t.nombre AS turno_nombre
+       FROM bloqueos_sistema b
+       JOIN turnos t ON t.id = b.turno_id
+       ORDER BY b.hora_bloqueo`
+    );
+    res.json(rows);
+  })
+);
+
+// PUT /api/personal/bloqueos/:id — editar la hora o descripción de un bloqueo existente
+const bloqueoUpdateSchema = z.object({
+  hora_bloqueo: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Formato de hora inválido (HH:MM)'),
+  descripcion: z.string().max(255).nullable().optional(),
+});
+
+personalRouter.put(
+  '/bloqueos/:id',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const data = bloqueoUpdateSchema.parse(req.body);
+    const [result] = await db.query<any>(
+      'UPDATE bloqueos_sistema SET hora_bloqueo = ?, descripcion = ? WHERE id = ?',
+      [data.hora_bloqueo, data.descripcion ?? null, id]
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Bloqueo no encontrado');
+    res.json({ ok: true });
+  })
+);
+
+// POST /api/personal/bloqueos — crear un bloqueo nuevo
+const bloqueoCreateSchema = z.object({
+  turno_id: z.number().int().positive(),
+  hora_bloqueo: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Formato de hora inválido (HH:MM)'),
+  descripcion: z.string().max(255).nullable().optional(),
+});
+
+personalRouter.post(
+  '/bloqueos',
+  asyncHandler(async (req, res) => {
+    const data = bloqueoCreateSchema.parse(req.body);
+    const [result] = await db.query<any>(
+      'INSERT INTO bloqueos_sistema (turno_id, hora_bloqueo, descripcion) VALUES (?, ?, ?)',
+      [data.turno_id, data.hora_bloqueo, data.descripcion ?? null]
+    );
+    res.status(201).json({ id: result.insertId, ok: true });
+  })
+);
+
 personalRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
@@ -289,3 +363,4 @@ personalRouter.get(
     res.json(rows);
   })
 );
+
