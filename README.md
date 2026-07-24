@@ -6,7 +6,7 @@ Sistema integral de gestión hotelera con 3 roles diferenciados (Administrador, 
 
 - ✅ **Fase 1** — Base de datos MySQL con datos reales del cliente
 - ✅ **Fase 2** — Backend Node.js + Express + Socket.IO
-- 🚧 **Fase 3** — Frontend React (setup base + login funcional)
+- ✅ **Fase 3** — Frontend React con páginas, navegación y módulo de mantenimiento
 
 ## 🏗️ Arquitectura
 
@@ -78,7 +78,7 @@ hotel-system/
 
 ### 1. Clonar y instalar dependencias
 ```bash
-git clone <repo-url>
+git clone https://github.com/frannnnnncy/Chamba.git hotel-system
 cd hotel-system
 
 # Backend

@@ -1,4 +1,4 @@
-// ============================================================================
+﻿// ============================================================================
 // mantenimiento.routes.ts — RF-32: Mantenimiento mensual/anual por habitación
 // UBICACIÓN: backend/src/routes/mantenimiento.routes.ts
 // Regístralo en index.ts:
@@ -92,6 +92,52 @@ mantenimientoRouter.post(
       [data.habitacion_id, data.tarea_id, fecha, fecha, meses, req.user!.userId, data.notas ?? null]
     );
 
+    // Si había una asignación pendiente para esta misma habitación/tarea, la cerramos
+    await db.query(
+      `UPDATE mantenimiento_asignaciones SET completada = 1
+       WHERE habitacion_id = ? AND tarea_id = ? AND completada = 0`,
+      [data.habitacion_id, data.tarea_id]
+    );
+
     res.status(201).json({ id: result.insertId, ok: true });
+  })
+);
+
+// POST /api/mantenimiento/asignar — asignar una tarea a un trabajador
+const asignarSchema = z.object({
+  habitacion_id: z.number().int().positive(),
+  tarea_id: z.number().int().positive(),
+  asignado_a: z.number().int().positive(),
+  notas: z.string().max(255).nullable().optional(),
+});
+
+mantenimientoRouter.post(
+  '/asignar',
+  asyncHandler(async (req, res) => {
+    const data = asignarSchema.parse(req.body);
+    const [result] = await db.query<ResultSetHeader>(
+      `INSERT INTO mantenimiento_asignaciones (habitacion_id, tarea_id, asignado_a, asignado_por, notas)
+       VALUES (?, ?, ?, ?, ?)`,
+      [data.habitacion_id, data.tarea_id, data.asignado_a, req.user!.userId, data.notas ?? null]
+    );
+    res.status(201).json({ id: result.insertId, ok: true });
+  })
+);
+
+// GET /api/mantenimiento/asignaciones-pendientes — asignaciones sin completar
+mantenimientoRouter.get(
+  '/asignaciones-pendientes',
+  asyncHandler(async (_req, res) => {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT ma.*, h.numero AS habitacion_numero, t.nombre AS tarea_nombre,
+              CONCAT(u.nombres, ' ', u.apellidos) AS asignado_a_nombre
+       FROM mantenimiento_asignaciones ma
+       JOIN habitaciones h ON h.id = ma.habitacion_id
+       JOIN mantenimiento_tareas t ON t.id = ma.tarea_id
+       JOIN usuarios u ON u.id = ma.asignado_a
+       WHERE ma.completada = 0
+       ORDER BY ma.fecha_asignada DESC`
+    );
+    res.json(rows);
   })
 );
