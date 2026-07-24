@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../config/db.js';
 import type { RowDataPacket, ResultSetHeader } from 'mysql2';
@@ -122,6 +122,29 @@ cobrosRouter.post(
   asyncHandler(async (req, res) => {
     const data = createCobroSchema.parse(req.body);
 
+    // RF-01: tope de boleta diario, editable desde Configuración (clave 'tope_boleta_diario')
+    const [configRows] = await db.query<RowDataPacket[]>(
+      `SELECT valor FROM configuracion_hotel WHERE clave = 'tope_boleta_diario'`
+    );
+    const topeBoletaDiario = Number(configRows[0]?.valor) || 250;
+    const UMBRAL_ALERTA = 0.9;
+
+    const [acumuladoRows] = await db.query<RowDataPacket[]>(
+      `SELECT COALESCE(SUM(monto), 0) AS total
+       FROM cobros
+       WHERE recepcionista_id = ? AND DATE(fecha) = CURDATE() AND anulado = FALSE`,
+      [req.user!.userId]
+    );
+    const acumuladoHoy = Number(acumuladoRows[0].total) || 0;
+    const totalConEsteCobro = acumuladoHoy + data.monto;
+
+    if (totalConEsteCobro > topeBoletaDiario) {
+      throw new BadRequestError(
+        `Este cobro superaría el tope diario de S/${topeBoletaDiario.toFixed(2)}. ` +
+        `Llevas S/${acumuladoHoy.toFixed(2)} hoy — quedan S/${(topeBoletaDiario - acumuladoHoy).toFixed(2)} disponibles.`
+      );
+    }
+
     const [result] = await db.query<ResultSetHeader>(
       `INSERT INTO cobros (
         concepto, tipo_cobro, monto, metodo_pago,
@@ -161,7 +184,7 @@ cobrosRouter.post(
     // 🔔 Emitir notificación SOLO al room del admin
     try {
       const io = getIO();
-      io.to('admins').emit('cobro:nuevo', {
+      io.to('recepcion').emit('cobro:nuevo', {
         id: cobroCreado.id,
         codigo: cobroCreado.codigo,
         concepto: cobroCreado.concepto,
@@ -175,7 +198,12 @@ cobrosRouter.post(
       console.warn('[cobros] No se pudo emitir cobro:nuevo', err);
     }
 
-    res.status(201).json(cobroCreado);
+    res.status(201).json({
+      ...cobroCreado,
+      acumulado_dia: totalConEsteCobro,
+      tope_dia: topeBoletaDiario,
+      alerta_tope: totalConEsteCobro >= topeBoletaDiario * UMBRAL_ALERTA,
+    });
   })
 );
 
@@ -250,6 +278,32 @@ cobrosRouter.get(
         num: Number(r.num_por_metodo) || 0,
         total: Number(r.monto_por_metodo) || 0,
       })),
+    });
+  })
+);
+
+// RF-01: resumen del tope diario para el recepcionista que hizo login
+cobrosRouter.get(
+  '/resumen/hoy/mio',
+  asyncHandler(async (req, res) => {
+    const [configRows] = await db.query<RowDataPacket[]>(
+      `SELECT valor FROM configuracion_hotel WHERE clave = 'tope_boleta_diario'`
+    );
+    const tope = Number(configRows[0]?.valor) || 250;
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT COALESCE(SUM(monto), 0) AS total, COUNT(*) AS num_cobros
+       FROM cobros
+       WHERE recepcionista_id = ? AND DATE(fecha) = CURDATE() AND anulado = FALSE`,
+      [req.user!.userId]
+    );
+    const total = Number(rows[0].total) || 0;
+    res.json({
+      total_hoy: total,
+      num_cobros: Number(rows[0].num_cobros) || 0,
+      tope,
+      restante: Math.max(0, tope - total),
+      porcentaje: Math.min(100, (total / tope) * 100),
+      alerta: total >= tope * 0.9,
     });
   })
 );

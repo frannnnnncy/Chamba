@@ -13,6 +13,7 @@ import { StatCard } from './StatCard';
 import { RoomsByFloor } from './RoomsByFloor';
 import { RoomLegend } from './RoomTile';
 import { CobroRapidoCard } from './CobroRapidoCard';
+import { AperturaCajaCard } from './AperturaCajaCard';
 import { TiendaCard } from './TiendaCard';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -80,6 +81,7 @@ export function RecepcionDashboard() {
       </div>
 
       {/* ⭐ NUEVO: Card de Cobro Rápido */}
+      <AperturaCajaCard />
       <CobroRapidoCard />
       <TiendaCard />
 

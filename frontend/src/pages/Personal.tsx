@@ -1,12 +1,13 @@
 ﻿import { useState } from 'react';
-import { Users, BarChart3, Clock } from 'lucide-react';
+import { Users, BarChart3, Clock, AlertOctagon } from 'lucide-react';
 import { Header } from '../components/layout/Header';
 import { EmpleadosList } from '../components/personal/EmpleadosList';
 import { ProductividadLimpieza } from '../components/personal/ProductividadLimpieza';
 import { TurnosYBloqueos } from '../components/personal/TurnosYBloqueos';
+import { Cuadro2 } from '../components/personal/Cuadro2';
 import { cn } from '../lib/cn';
 
-type Tab = 'empleados' | 'productividad' | 'turnos';
+type Tab = 'empleados' | 'productividad' | 'turnos' | 'cuadro2';
 
 export default function PersonalPage() {
   const [tab, setTab] = useState<Tab>('empleados');
@@ -39,6 +40,12 @@ export default function PersonalPage() {
             icon={Clock}
             label="Turnos y bloqueos"
           />
+          <TabButton
+            active={tab === 'cuadro2'}
+            onClick={() => setTab('cuadro2')}
+            icon={AlertOctagon}
+            label="Cuota de limpieza"
+          />
         </div>
 
         {/* Contenido */}
@@ -46,6 +53,7 @@ export default function PersonalPage() {
           {tab === 'empleados' && <EmpleadosList />}
           {tab === 'productividad' && <ProductividadLimpieza />}
           {tab === 'turnos' && <TurnosYBloqueos />}
+          {tab === 'cuadro2' && <Cuadro2 />}
         </div>
       </div>
     </>

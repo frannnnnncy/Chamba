@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../config/db.js';
 import type {
@@ -64,6 +64,7 @@ reservasRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
+    if (Number.isNaN(id)) throw new BadRequestError('ID de reserva inválido');
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT
          r.*,
@@ -143,6 +144,18 @@ reservasRouter.post(
         data.origen, data.notas ?? null,
       ]
     );
+
+    if (data.monto_pagado > 0) {
+      try {
+        await db.query(
+          `INSERT INTO cobros (reserva_id, concepto, tipo_cobro, monto, metodo_pago, recepcionista_id)
+           VALUES (?, ?, 'anticipo_reserva', ?, ?, ?)`,
+          [result.insertId, `Pago inicial - Reserva ${codigo}`, data.monto_pagado, data.metodo_pago ?? 'efectivo', req.user!.userId]
+        );
+      } catch (e) {
+        console.warn('[reservas] no se pudo registrar el pago inicial en cobros:', e);
+      }
+    }
 
     if (data.fecha_check_in) {
       const checkIn = new Date(data.fecha_check_in);
@@ -291,6 +304,14 @@ reservasRouter.post(
       );
       const reservaId = resRes.insertId;
 
+      if (data.precio_total > 0) {
+        await conn.query(
+          `INSERT INTO cobros (reserva_id, concepto, tipo_cobro, monto, metodo_pago, recepcionista_id)
+           VALUES (?, ?, 'anticipo_reserva', ?, ?, ?)`,
+          [reservaId, `Recepción Express - Reserva ${codigo}`, data.precio_total, data.metodo_pago, req.user!.userId]
+        );
+      }
+
       await conn.query(`UPDATE habitaciones SET estado_ocupacion = 'ocupada' WHERE id = ?`, [data.habitacion_id]);
       await conn.query(
         `UPDATE clientes SET total_estancias = total_estancias + 1, monto_total_gastado = monto_total_gastado + ?, fecha_ultima_estancia = NOW() WHERE id = ?`,
@@ -301,7 +322,7 @@ reservasRouter.post(
 
       try {
         const io = getIO();
-        io.to('admins').emit('cobro:nuevo', {
+        io.to('recepcion').emit('cobro:nuevo', {
           id: reservaId, codigo,
           concepto: `Recepción Express - Hab. ${hab.numero}`,
           monto: data.precio_total, metodo_pago: data.metodo_pago,

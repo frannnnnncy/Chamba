@@ -1,4 +1,5 @@
-import { useState } from 'react';
+﻿import { useState, useEffect } from 'react';
+import { useSocket } from '../../context/SocketContext';
 import { Receipt, Plus, TrendingUp, Smartphone } from 'lucide-react';
 import { useApi } from '../../hooks/useApi';
 import { api } from '../../services/api';
@@ -20,6 +21,16 @@ export function CobroRapidoCard() {
   const [open, setOpen] = useState(false);
   const habitaciones = useApi<Habitacion[]>(() => api.get('/habitaciones'));
   const resumen = useApi<CobroResumenHoy>(() => api.get('/cobros/resumen/hoy'));
+  const { socket } = useSocket();
+
+  // Refrescar automáticamente cuando llega un cobro nuevo por cualquier vía
+  // (Cobro Rápido, Recepción Express, cobrar saldo, extensiones, etc.)
+  useEffect(() => {
+    if (!socket) return;
+    const handler = () => resumen.refetch();
+    socket.on('cobro:nuevo', handler);
+    return () => { socket.off('cobro:nuevo', handler); };
+  }, [socket]);
 
   // Refrescar al cerrar el modal
   const handleSaved = () => {

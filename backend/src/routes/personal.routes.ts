@@ -114,6 +114,115 @@ personalRouter.post(
   })
 );
 
+
+// GET /api/personal/cuota-limpieza — cuotas configuradas por turno
+personalRouter.get(
+  '/cuota-limpieza',
+  asyncHandler(async (_req, res) => {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT cl.*, t.nombre AS turno_nombre
+       FROM cuota_limpieza cl
+       JOIN turnos t ON t.id = cl.turno_id
+       ORDER BY t.orden`
+    );
+    res.json(rows);
+  })
+);
+
+const cuotaUpdateSchema = z.object({
+  cantidad_objetivo: z.number().int().positive(),
+  hora_reporte_limite: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Formato de hora invalido'),
+});
+
+personalRouter.put(
+  '/cuota-limpieza/:id',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const data = cuotaUpdateSchema.parse(req.body);
+    const [result] = await db.query<any>(
+      'UPDATE cuota_limpieza SET cantidad_objetivo = ?, hora_reporte_limite = ? WHERE id = ?',
+      [data.cantidad_objetivo, data.hora_reporte_limite, id]
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Cuota no encontrada');
+    res.json({ ok: true });
+  })
+);
+
+personalRouter.get(
+  '/cuadro2',
+  asyncHandler(async (_req, res) => {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT c2.*, t.nombre AS turno_nombre
+       FROM cuadro2_activaciones c2
+       JOIN turnos t ON t.id = c2.turno_id
+       ORDER BY c2.fecha DESC, c2.creado_en DESC
+       LIMIT 100`
+    );
+    res.json(rows);
+  })
+);
+
+const resolverSchema = z.object({
+  observaciones: z.string().max(500).nullable().optional(),
+});
+
+personalRouter.post(
+  '/cuadro2/:id/resolver',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const data = resolverSchema.parse(req.body);
+    const [result] = await db.query<any>(
+      'UPDATE cuadro2_activaciones SET resuelto = 1, resuelto_en = NOW(), observaciones = ? WHERE id = ?',
+      [data.observaciones ?? null, id]
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Activacion no encontrada');
+    res.json({ ok: true });
+  })
+);
+
+
+personalRouter.get(
+  '/cuota-limpieza/progreso-hoy',
+  asyncHandler(async (_req, res) => {
+    const [cuotas] = await db.query<RowDataPacket[]>(
+      `SELECT cl.turno_id, cl.cantidad_objetivo, cl.hora_reporte_limite, t.nombre AS turno_nombre
+       FROM cuota_limpieza cl
+       JOIN turnos t ON t.id = cl.turno_id`
+    );
+
+    const resultado = [];
+    for (const cuota of cuotas) {
+      const [conteoRows] = await db.query<RowDataPacket[]>(
+        `SELECT COUNT(DISTINCT lr.habitacion_id) AS total
+         FROM limpieza_registros lr
+         JOIN personal_asignacion_turno pat ON pat.usuario_id = lr.empleado_limpieza_id AND pat.turno_id = ?
+         WHERE lr.estado IN ('completada_por_limpieza', 'validada_por_recepcion')
+           AND DATE(lr.fecha_fin_limpieza) = CURDATE()`,
+        [cuota.turno_id]
+      );
+      const cantidadLimpiadas = Number(conteoRows[0].total) || 0;
+
+      const [horaRows] = await db.query<RowDataPacket[]>(
+        `SELECT TIME(NOW()) >= ? AS ya_paso`,
+        [cuota.hora_reporte_limite]
+      );
+      const yaPasoLaHora = !!horaRows[0].ya_paso;
+
+      resultado.push({
+        turno_id: cuota.turno_id,
+        turno_nombre: cuota.turno_nombre,
+        cantidad_objetivo: cuota.cantidad_objetivo,
+        hora_reporte_limite: cuota.hora_reporte_limite,
+        cantidad_limpiadas: cantidadLimpiadas,
+        ya_paso_la_hora: yaPasoLaHora,
+        cumplido: cantidadLimpiadas >= cuota.cantidad_objetivo,
+      });
+    }
+
+    res.json(resultado);
+  })
+);
+
 personalRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {

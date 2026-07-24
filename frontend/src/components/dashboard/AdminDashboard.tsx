@@ -18,6 +18,7 @@ import { StatCard } from './StatCard';
 import { RoomsByFloor } from './RoomsByFloor';
 import { RoomLegend } from './RoomTile';
 import { CobroRapidoCard } from './CobroRapidoCard';
+import { AperturaCajaCard } from './AperturaCajaCard';
 import { TiendaCard } from './TiendaCard';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import type { Habitacion, DashboardStats } from '../../types';
@@ -191,6 +192,7 @@ export function AdminDashboard() {
       </div>
 
       {/* Card de Cobro Rápido */}
+      <AperturaCajaCard />
       <CobroRapidoCard />
       <TiendaCard />
 

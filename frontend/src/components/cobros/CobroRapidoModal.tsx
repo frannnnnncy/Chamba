@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+﻿import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { Search, Receipt, CheckCircle, Package, X } from 'lucide-react';
+import { Search, Receipt, CheckCircle, Package, X, AlertTriangle } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
 import { Input } from '../ui/Input';
 import { Label } from '../ui/Label';
@@ -86,6 +86,13 @@ export function CobroRapidoModal({
   const [pagoConfirmado, setPagoConfirmado] = useState(false);
   const [notas, setNotas] = useState('');
   const [busy, setBusy] = useState(false);
+  const [resumenTope, setResumenTope] = useState<{ total_hoy: number; tope: number; restante: number; porcentaje: number; alerta: boolean } | null>(null);
+
+  function cargarResumenTope() {
+    api.get('/cobros/resumen/hoy/mio')
+      .then((data: any) => setResumenTope(data))
+      .catch(() => setResumenTope(null));
+  }
 
   // Cargar productos al abrir
   useEffect(() => {
@@ -93,6 +100,8 @@ export function CobroRapidoModal({
       api.get<Producto[]>('/productos')
         .then(data => setProductos(data.filter(p => p.activo)))
         .catch(() => setProductos([]));
+
+      cargarResumenTope();
 
       setCliente(clienteInicial ?? null);
       setNombreLibre('');
@@ -178,6 +187,7 @@ export function CobroRapidoModal({
 
       const resp = await api.post<{ codigo: string; monto: number }>('/cobros', payload);
       toast.success(`✓ Cobro ${resp.codigo} registrado · S/ ${Number(resp.monto).toFixed(2)}`);
+      cargarResumenTope();
       onSaved();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Error');
@@ -376,6 +386,35 @@ export function CobroRapidoModal({
             className="w-full mt-1 px-3 py-2 rounded-md bg-bg-elevated border border-border-color text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent resize-none"
           />
         </div>
+
+        {/* RF-01: Tope de boleta diario */}
+        {resumenTope && (
+          <div className={cn(
+            'rounded-md border p-3',
+            resumenTope.alerta ? 'bg-warning/10 border-warning/40' : 'bg-bg-elevated border-border-color'
+          )}>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs text-text-secondary flex items-center gap-1.5">
+                {resumenTope.alerta && <AlertTriangle className="size-3.5 text-warning" />}
+                Boletas de hoy
+              </span>
+              <span className={cn('text-xs font-medium tabular-nums', resumenTope.alerta ? 'text-warning' : 'text-text-primary')}>
+                S/ {resumenTope.total_hoy.toFixed(2)} / S/ {resumenTope.tope.toFixed(2)}
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-bg-base overflow-hidden">
+              <div
+                className={cn('h-full rounded-full transition-all', resumenTope.alerta ? 'bg-warning' : 'bg-accent')}
+                style={{ width: `${resumenTope.porcentaje}%` }}
+              />
+            </div>
+            {resumenTope.alerta && (
+              <p className="text-xs text-warning mt-1.5">
+                Quedan S/ {resumenTope.restante.toFixed(2)} disponibles antes del tope diario.
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Total */}
         {monto > 0 && (

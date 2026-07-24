@@ -1,4 +1,4 @@
-// ============================================================================
+﻿// ============================================================================
 // notificaciones.routes.ts — Sistema de notificaciones genérico
 // UBICACIÓN SUGERIDA: backend/src/routes/notificaciones.routes.ts
 // Regístralo junto a los demás:
@@ -67,10 +67,63 @@ async function revisarStockBajo() {
   );
 }
 
+
+async function revisarCuotaLimpieza() {
+  const [cuotas] = await db.query<RowDataPacket[]>(
+    `SELECT cl.turno_id, cl.cantidad_objetivo, cl.hora_reporte_limite, t.nombre AS turno_nombre
+     FROM cuota_limpieza cl
+     JOIN turnos t ON t.id = cl.turno_id`
+  );
+
+  for (const cuota of cuotas) {
+    const [horaActualRows] = await db.query<RowDataPacket[]>(
+      `SELECT TIME(NOW()) >= ? AS ya_paso`,
+      [cuota.hora_reporte_limite]
+    );
+    if (!horaActualRows[0].ya_paso) continue;
+
+    const [conteoRows] = await db.query<RowDataPacket[]>(
+      `SELECT COUNT(DISTINCT lr.habitacion_id) AS total
+       FROM limpieza_registros lr
+       JOIN personal_asignacion_turno pat ON pat.usuario_id = lr.empleado_limpieza_id AND pat.turno_id = ?
+       WHERE lr.estado IN ('completada_por_limpieza', 'validada_por_recepcion')
+         AND DATE(lr.fecha_fin_limpieza) = CURDATE()`,
+      [cuota.turno_id]
+    );
+    const cantidadLimpiadas = Number(conteoRows[0].total) || 0;
+
+    if (cantidadLimpiadas < cuota.cantidad_objetivo) {
+      try {
+        await db.query(
+          `INSERT INTO cuadro2_activaciones (turno_id, fecha, cantidad_limpiadas, cantidad_objetivo)
+           VALUES (?, CURDATE(), ?, ?)`,
+          [cuota.turno_id, cantidadLimpiadas, cuota.cantidad_objetivo]
+        );
+      } catch (e: any) {
+        if (e.code !== 'ER_DUP_ENTRY') throw e;
+      }
+
+      await db.query(
+        `INSERT INTO notificaciones_sistema (tipo, titulo, mensaje, prioridad, entidad_tabla, entidad_id, resuelta, resuelta_en)
+         VALUES ('checklist_pendiente', ?, ?, 'critica', 'turnos', ?, 0, NULL)
+         ON DUPLICATE KEY UPDATE
+           titulo = VALUES(titulo),
+           mensaje = VALUES(mensaje),
+           resuelta = 0,
+           resuelta_en = NULL`,
+        [
+          `Cuadro 2 activado: ${cuota.turno_nombre}`,
+          `Solo ${cantidadLimpiadas} de ${cuota.cantidad_objetivo} habitaciones limpiadas antes de las ${String(cuota.hora_reporte_limite).slice(0, 5)}`,
+          cuota.turno_id,
+        ]
+      );
+    }
+  }
+}
 async function revisarTodo() {
   await revisarStockBajo();
   // futuro: await revisarPagosPorVencer();
-  // futuro: await revisarChecklistsPendientes();
+  await revisarCuotaLimpieza();
   // futuro: await revisarLavanderia();
   // futuro: await revisarAlmacen();
 }
