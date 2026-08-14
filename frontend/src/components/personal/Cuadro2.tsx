@@ -5,7 +5,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Target, AlertOctagon, Check, Clock } from 'lucide-react';
+import { Loader2, Target, AlertOctagon, Check, Clock, Sparkles } from 'lucide-react';
 import { useApi } from '../../hooks/useApi';
 import { api, ApiError } from '../../services/api';
 import { Card, CardContent } from '../ui/Card';
@@ -23,16 +23,21 @@ interface CuotaLimpieza {
 interface ProgresoHoy {
   turno_id: number;
   turno_nombre: string;
+  hora_inicio: string;
+  hora_fin: string;
   cantidad_objetivo: number;
   hora_reporte_limite: string;
   cantidad_limpiadas: number;
   ya_paso_la_hora: boolean;
   cumplido: boolean;
+  objetivo_fijo: boolean;
 }
 
 interface Cuadro2Activacion {
   id: number;
   turno_nombre: string;
+  hora_inicio: string;
+  hora_fin: string;
   fecha: string;
   cantidad_limpiadas: number;
   cantidad_objetivo: number;
@@ -40,23 +45,37 @@ interface Cuadro2Activacion {
   resuelto: number;
 }
 
+function formatHora(hora: string): string {
+  const [h, m] = hora.split(':').map(Number);
+  const periodo = h < 12 ? 'am' : 'pm';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return m === 0 ? `${h12} ${periodo}` : `${h12}:${String(m).padStart(2, '0')} ${periodo}`;
+}
+
+function formatHorario(horaInicio: string, horaFin: string): string {
+  return `${formatHora(horaInicio)} – ${formatHora(horaFin)}`;
+}
+
 export function Cuadro2() {
   const cuotas = useApi<CuotaLimpieza[]>(() => api.get('/personal/cuota-limpieza'));
   const progreso = useApi<ProgresoHoy[]>(() => api.get('/personal/cuota-limpieza/progreso-hoy'));
   const activaciones = useApi<Cuadro2Activacion[]>(() => api.get('/personal/cuadro2'));
 
-  const [editandoId, setEditandoId] = useState<number | null>(null);
+  const [editandoTurnoId, setEditandoTurnoId] = useState<number | null>(null);
   const [cantidadEditada, setCantidadEditada] = useState('');
   const [horaEditada, setHoraEditada] = useState('');
 
-  async function guardarCuota(c: CuotaLimpieza) {
+  async function guardarCuota(turnoId: number) {
+    const cuotaExistente = (cuotas.data ?? []).find((c) => c.turno_id === turnoId);
     try {
-      await api.put(`/personal/cuota-limpieza/${c.id}`, {
-        cantidad_objetivo: Number(cantidadEditada),
-        hora_reporte_limite: horaEditada,
-      });
-      toast.success('Cuota actualizada');
-      setEditandoId(null);
+      if (cuotaExistente) {
+        await api.put(`/personal/cuota-limpieza/${cuotaExistente.id}`, {
+          cantidad_objetivo: Number(cantidadEditada),
+          hora_reporte_limite: horaEditada,
+        });
+      }
+      toast.success('Meta actualizada');
+      setEditandoTurnoId(null);
       cuotas.refetch();
       progreso.refetch();
     } catch (err) {
@@ -78,7 +97,7 @@ export function Cuadro2() {
     return <div className="flex justify-center py-12"><Loader2 className="size-6 text-accent animate-spin" /></div>;
   }
 
-  const progresoPorTurno = new Map((progreso.data ?? []).map((p) => [p.turno_id, p]));
+  const cuotaIdPorTurno = new Map((cuotas.data ?? []).map((c) => [c.turno_id, c.id]));
 
   return (
     <div className="space-y-8">
@@ -89,22 +108,26 @@ export function Cuadro2() {
           Meta de limpieza por turno
         </h3>
         <p className="text-xs text-text-muted mb-3">
-          Cuántas habitaciones debe dejar limpias cada turno antes de su hora tope. Si no se
-          alcanza a tiempo, el sistema avisa solo a Administración (esto es lo que en el hotel
-          se conoce como "Cuadro 2").
+          Cuántas habitaciones debe dejar limpias cada turno antes de su hora tope. Mañana 1 y
+          Mañana 2 tienen una meta fija confirmada por Gerencia. Tarde 1, Tarde 2 y Nochero se
+          calculan solos cada día, según cuántas habitaciones se van desocupando (esto es lo que
+          en el hotel se conoce como "Cuadro 2").
         </p>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {(cuotas.data ?? []).map((c) => {
-            const p = progresoPorTurno.get(c.turno_id);
-            const porcentaje = p ? Math.min(100, (p.cantidad_limpiadas / p.cantidad_objetivo) * 100) : 0;
-            const colorBarra = !p ? 'bg-text-muted' : p.cumplido ? 'bg-success' : p.ya_paso_la_hora ? 'bg-danger' : 'bg-accent';
+          {(progreso.data ?? []).map((p) => {
+            const porcentaje = p.cantidad_objetivo > 0 ? Math.min(100, (p.cantidad_limpiadas / p.cantidad_objetivo) * 100) : 100;
+            const colorBarra = p.cumplido ? 'bg-success' : p.ya_paso_la_hora ? 'bg-danger' : 'bg-accent';
+            const cuotaId = cuotaIdPorTurno.get(p.turno_id);
 
             return (
-              <Card key={c.id}>
+              <Card key={p.turno_id}>
                 <CardContent className="p-4">
-                  <p className="text-sm font-medium text-text-primary mb-2">{c.turno_nombre}</p>
+                  <div className="flex items-baseline justify-between mb-2">
+                    <p className="text-sm font-medium text-text-primary">{p.turno_nombre}</p>
+                    <span className="text-xs text-text-muted">{formatHorario(p.hora_inicio, p.hora_fin)}</span>
+                  </div>
 
-                  {editandoId === c.id ? (
+                  {editandoTurnoId === p.turno_id ? (
                     <div className="space-y-2">
                       <input
                         type="number"
@@ -120,52 +143,65 @@ export function Cuadro2() {
                         onChange={(e) => setHoraEditada(e.target.value)}
                         className="w-full rounded-md border border-border-color bg-bg-elevated px-2 py-1 text-sm text-text-primary"
                       />
-                      <button
-                        onClick={() => guardarCuota(c)}
-                        className="w-full flex items-center justify-center gap-1 rounded-md bg-success/15 text-success py-1 text-xs"
-                      >
-                        <Check className="size-3.5" /> Guardar
-                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => guardarCuota(p.turno_id)}
+                          className="flex-1 flex items-center justify-center gap-1 rounded-md bg-success/15 text-success py-1 text-xs"
+                        >
+                          <Check className="size-3.5" /> Guardar
+                        </button>
+                        <button
+                          onClick={() => setEditandoTurnoId(null)}
+                          className="flex-1 rounded-md bg-bg-elevated text-text-secondary py-1 text-xs"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
                     </div>
                   ) : (
                     <>
-                      {p && (
-                        <div className="mb-3">
-                          <div className="flex items-baseline justify-between mb-1">
-                            <span className="text-2xl font-semibold tabular-nums text-text-primary">
-                              {p.cantidad_limpiadas}
-                              <span className="text-sm text-text-muted"> / {p.cantidad_objetivo}</span>
+                      <div className="mb-3">
+                        <div className="flex items-baseline justify-between mb-1">
+                          <span className="text-2xl font-semibold tabular-nums text-text-primary">
+                            {p.cantidad_limpiadas}
+                            <span className="text-sm text-text-muted"> / {p.cantidad_objetivo}</span>
+                          </span>
+                          {p.cumplido ? (
+                            <span className="text-xs text-success flex items-center gap-1">
+                              <Check className="size-3.5" /> Meta cumplida
                             </span>
-                            {p.cumplido ? (
-                              <span className="text-xs text-success flex items-center gap-1">
-                                <Check className="size-3.5" /> Meta cumplida
-                              </span>
-                            ) : p.ya_paso_la_hora ? (
-                              <span className="text-xs text-danger flex items-center gap-1">
-                                <AlertOctagon className="size-3.5" /> No se cumplió a tiempo
-                              </span>
-                            ) : (
-                              <span className="text-xs text-text-muted flex items-center gap-1">
-                                <Clock className="size-3.5" /> En curso
-                              </span>
-                            )}
-                          </div>
-                          <div className="h-1.5 rounded-full bg-bg-base overflow-hidden">
-                            <div className={cn('h-full rounded-full transition-all', colorBarra)} style={{ width: `${porcentaje}%` }} />
-                          </div>
+                          ) : p.ya_paso_la_hora ? (
+                            <span className="text-xs text-danger flex items-center gap-1">
+                              <AlertOctagon className="size-3.5" /> No se cumplió a tiempo
+                            </span>
+                          ) : (
+                            <span className="text-xs text-text-muted flex items-center gap-1">
+                              <Clock className="size-3.5" /> En curso
+                            </span>
+                          )}
                         </div>
-                      )}
+                        <div className="h-1.5 rounded-full bg-bg-base overflow-hidden">
+                          <div className={cn('h-full rounded-full transition-all', colorBarra)} style={{ width: `${porcentaje}%` }} />
+                        </div>
+                      </div>
 
-                      <button
-                        onClick={() => {
-                          setEditandoId(c.id);
-                          setCantidadEditada(String(c.cantidad_objetivo));
-                          setHoraEditada(c.hora_reporte_limite.slice(0, 5));
-                        }}
-                        className="text-xs text-text-muted hover:text-accent underline decoration-dotted"
-                      >
-                        Meta: {c.cantidad_objetivo} habitaciones antes de las {c.hora_reporte_limite.slice(0, 5)} — editar
-                      </button>
+                      {p.objetivo_fijo && cuotaId ? (
+                        <button
+                          onClick={() => {
+                            setEditandoTurnoId(p.turno_id);
+                            setCantidadEditada(String(p.cantidad_objetivo));
+                            setHoraEditada(p.hora_reporte_limite.slice(0, 5));
+                          }}
+                          className="text-xs text-text-muted hover:text-accent underline decoration-dotted"
+                        >
+                          Meta: {p.cantidad_objetivo} habitaciones antes de las {formatHora(p.hora_reporte_limite)} — editar
+                        </button>
+                      ) : (
+                        <p className="text-xs text-text-muted flex items-center gap-1">
+                          <Sparkles className="size-3 shrink-0" />
+                          Calculado automáticamente según lo que se ensució hoy en este turno
+                        </p>
+                      )}
                     </>
                   )}
                 </CardContent>
@@ -195,7 +231,9 @@ export function Cuadro2() {
                 <CardContent className="p-4 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-medium text-text-primary">
-                      {a.turno_nombre} — {formatFechaRelativa(a.fecha)}
+                      {a.turno_nombre}{' '}
+                      <span className="text-text-muted font-normal">({formatHorario(a.hora_inicio, a.hora_fin)})</span>
+                      {' — '}{formatFechaRelativa(a.fecha)}
                     </p>
                     <p className="text-xs text-text-secondary">
                       Se limpiaron {a.cantidad_limpiadas} de {a.cantidad_objetivo} habitaciones

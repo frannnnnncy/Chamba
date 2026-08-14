@@ -1,4 +1,4 @@
-﻿import express from 'express';
+import express from 'express';
 import cors from 'cors';
 import { createServer } from 'http';
 import { env } from './config/env.js';
@@ -24,6 +24,9 @@ import { reportesRouter } from './routes/reportes.routes.js';
 import { configuracionRouter } from './routes/configuracion.routes.js';
 import { cobrosRouter } from './routes/cobros.routes.js';
 import { cajaRouter } from './routes/caja.routes.js';
+import { comprasInsumosRouter } from './routes/comprasInsumos.routes.js';
+import { presupuestoRouter } from './routes/presupuesto.routes.js';
+import { cuotaLimpiezaRouter } from './routes/cuotaLimpieza.routes.js';
 
 async function main() {
   await testDbConnection();
@@ -73,6 +76,9 @@ async function main() {
   app.use('/api/configuracion', configuracionRouter);
   app.use('/api/cobros', cobrosRouter);
   app.use('/api/caja', cajaRouter);
+  app.use('/api/compras-insumos', comprasInsumosRouter);
+  app.use('/api/presupuesto', presupuestoRouter);
+  app.use('/api/cuota-limpieza', cuotaLimpiezaRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
@@ -96,6 +102,9 @@ async function main() {
     console.log('  /api/personal, /api/productos');
     console.log('  /api/reportes, /api/configuracion');
     console.log('  /api/cobros, /api/caja ⭐');
+    console.log('  /api/compras-insumos ⭐');
+    console.log('  /api/presupuesto ⭐');
+    console.log('  /api/cuota-limpieza ⭐');
     console.log('');
   });
 

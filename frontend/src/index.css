@@ -1,4 +1,4 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 
 /* ============================================================================
    TEMA: Hotel Dark Elegante
@@ -7,10 +7,10 @@
 
 @theme {
   /* Colores base del fondo */
-  --color-bg-base: #0a0e1a;
-  --color-bg-surface: #111827;
-  --color-bg-surface-2: #1a2238;
-  --color-bg-elevated: #1f2937;
+  --color-bg-base: #151b2c;
+  --color-bg-surface: #1c2438;
+  --color-bg-surface-2: #242e48;
+  --color-bg-elevated: #2a3550;
 
   /* Bordes */
   --color-border-color: #2a3447;

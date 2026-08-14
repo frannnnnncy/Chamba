@@ -1,4 +1,4 @@
-﻿import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Sparkles,
@@ -14,14 +14,19 @@ import {
   Wrench,
   BarChart3,
   Wallet,
+  CreditCard,
+  PiggyBank,
   FileText,
   Settings,
   LogOut,
   Hotel,
   X,
   KeyRound,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../hooks/useTheme';
 import { cn } from '../../lib/cn';
 import type { Rol } from '../../types';
 
@@ -49,6 +54,8 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/personal', label: 'Personal', icon: UsersRound, roles: ['admin'] },
   { to: '/cuentas', label: 'Cuentas de Usuario', icon: KeyRound, roles: ['admin'] },
   { to: '/caja', label: 'Caja Contable', icon: Wallet, roles: ['admin'] },
+  { to: '/compras-insumos', label: 'Compras e Insumos', icon: CreditCard, roles: ['admin'] },
+  { to: '/presupuesto', label: 'Presupuesto', icon: PiggyBank, roles: ['admin'] },
   { to: '/facturacion', label: 'Facturación', icon: FileText, roles: ['admin', 'recepcionista'] },
   { to: '/configuracion', label: 'Configuración', icon: Settings, roles: ['admin'] },
 ];
@@ -60,6 +67,7 @@ interface SidebarProps {
 export function Sidebar({ onClose }: SidebarProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { theme, toggleTheme } = useTheme();
 
   if (!user) return null;
 
@@ -121,6 +129,18 @@ export function Sidebar({ onClose }: SidebarProps) {
           </NavLink>
         ))}
       </nav>
+
+      {/* Cambiar tema */}
+      <div className="px-3">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-sm text-text-secondary hover:bg-bg-elevated hover:text-text-primary transition"
+        >
+          {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+          {theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
+        </button>
+      </div>
 
       {/* Usuario / Logout */}
       <div className="p-3 border-t border-border-color">

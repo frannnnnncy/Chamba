@@ -1,4 +1,4 @@
-﻿import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
@@ -22,6 +22,8 @@ import TiendaPage from './pages/TiendaPOS';
 import LavanderiaPage from './pages/Lavanderia';
 import AlmacenPage from './pages/Almacen';
 import MantenimientoPage from './pages/Mantenimiento';
+import CompraseInsumosPage from './pages/CompraseInsumos';
+import PresupuestoPage from './pages/Presupuesto';
 import { Hotel } from 'lucide-react';
 import type { Rol } from './types';
 
@@ -95,6 +97,8 @@ export default function App() {
               <Route path="/lavanderia" element={<RoleRoute roles={['admin', 'lavanderia']}><LavanderiaPage /></RoleRoute>} />
               <Route path="/almacen" element={<RoleRoute roles={['admin']}><AlmacenPage /></RoleRoute>} />
               <Route path="/mantenimiento" element={<RoleRoute roles={['admin', 'limpieza']}><MantenimientoPage /></RoleRoute>} />
+              <Route path="/compras-insumos" element={<RoleRoute roles={['admin']}><CompraseInsumosPage /></RoleRoute>} />
+              <Route path="/presupuesto" element={<RoleRoute roles={['admin']}><PresupuestoPage /></RoleRoute>} />
             </Route>
 
             <Route path="/" element={<Navigate to="/dashboard" replace />} />

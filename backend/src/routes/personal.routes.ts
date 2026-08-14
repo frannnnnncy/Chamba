@@ -1,4 +1,4 @@
-﻿import { Router } from 'express';
+import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../config/db.js';
 import type { RowDataPacket } from 'mysql2';
@@ -152,7 +152,7 @@ personalRouter.get(
   '/cuadro2',
   asyncHandler(async (_req, res) => {
     const [rows] = await db.query<RowDataPacket[]>(
-      `SELECT c2.*, t.nombre AS turno_nombre
+      `SELECT c2.*, t.nombre AS turno_nombre, t.hora_inicio, t.hora_fin
        FROM cuadro2_activaciones c2
        JOIN turnos t ON t.id = c2.turno_id
        ORDER BY c2.fecha DESC, c2.creado_en DESC
@@ -180,44 +180,69 @@ personalRouter.post(
   })
 );
 
-
+// ============================================================================
+// GET /api/personal/cuota-limpieza/progreso-hoy
+// Progreso EN VIVO de los 5 turnos de limpieza (Mañana 1, Mañana 2, Tarde 1,
+// Tarde 2, Nochero).
+//
+// Mañana 1 y 2 usan su cuota FIJA (13 y 12, ya confirmada por Gerencia).
+// Tarde 1, Tarde 2 y Nochero NO tienen número fijo (varía según el flujo de
+// clientes del día) — su objetivo se calcula SOLO, contando cuántas
+// habitaciones se ensuciaron dentro de la ventana horaria exacta de ese
+// turno hoy. El Nochero cruza medianoche, se maneja aparte.
+// ============================================================================
 personalRouter.get(
   '/cuota-limpieza/progreso-hoy',
   asyncHandler(async (_req, res) => {
-    const [cuotas] = await db.query<RowDataPacket[]>(
-      `SELECT cl.turno_id, cl.cantidad_objetivo, cl.hora_reporte_limite, t.nombre AS turno_nombre
-       FROM cuota_limpieza cl
-       JOIN turnos t ON t.id = cl.turno_id`
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT
+         t.id AS turno_id,
+         t.nombre AS turno_nombre,
+         COALESCE(cl.cantidad_objetivo, COUNT(lr.id)) AS cantidad_objetivo,
+         COALESCE(cl.hora_reporte_limite, t.hora_fin) AS hora_reporte_limite,
+         SUM(CASE WHEN lr.estado IN ('completada_por_limpieza','validada_por_recepcion') THEN 1 ELSE 0 END) AS cantidad_limpiadas,
+         t.hora_inicio,
+         t.hora_fin,
+         (cl.id IS NOT NULL) AS tiene_cuota_fija
+       FROM turnos t
+       LEFT JOIN cuota_limpieza cl ON cl.turno_id = t.id
+       LEFT JOIN limpieza_registros lr
+         ON DATE(lr.fecha_creacion) = CURDATE()
+         AND (
+           (t.hora_inicio < t.hora_fin AND TIME(lr.fecha_creacion) BETWEEN t.hora_inicio AND t.hora_fin)
+           OR
+           (t.hora_inicio > t.hora_fin AND (TIME(lr.fecha_creacion) >= t.hora_inicio OR TIME(lr.fecha_creacion) <= t.hora_fin))
+         )
+       WHERE t.area = 'limpieza'
+       GROUP BY t.id, t.nombre, t.hora_inicio, t.hora_fin, t.orden, cl.id, cl.cantidad_objetivo, cl.hora_reporte_limite
+       ORDER BY t.orden`
     );
 
-    const resultado = [];
-    for (const cuota of cuotas) {
-      const [conteoRows] = await db.query<RowDataPacket[]>(
-        `SELECT COUNT(DISTINCT lr.habitacion_id) AS total
-         FROM limpieza_registros lr
-         JOIN personal_asignacion_turno pat ON pat.usuario_id = lr.empleado_limpieza_id AND pat.turno_id = ?
-         WHERE lr.estado IN ('completada_por_limpieza', 'validada_por_recepcion')
-           AND DATE(lr.fecha_fin_limpieza) = CURDATE()`,
-        [cuota.turno_id]
-      );
-      const cantidadLimpiadas = Number(conteoRows[0].total) || 0;
+    const [horaActualRows] = await db.query<RowDataPacket[]>(`SELECT TIME(NOW()) AS ahora`);
+    const horaActual: string = horaActualRows[0].ahora;
 
-      const [horaRows] = await db.query<RowDataPacket[]>(
-        `SELECT TIME(NOW()) >= ? AS ya_paso`,
-        [cuota.hora_reporte_limite]
-      );
-      const yaPasoLaHora = !!horaRows[0].ya_paso;
+    const resultado = rows.map((r) => {
+      const cruzaMedianoche = r.hora_inicio > r.hora_fin;
+      const yaPasoLaHora = cruzaMedianoche
+        ? horaActual >= r.hora_reporte_limite && horaActual < r.hora_inicio
+        : horaActual >= r.hora_reporte_limite;
 
-      resultado.push({
-        turno_id: cuota.turno_id,
-        turno_nombre: cuota.turno_nombre,
-        cantidad_objetivo: cuota.cantidad_objetivo,
-        hora_reporte_limite: cuota.hora_reporte_limite,
+      const cantidadLimpiadas = Number(r.cantidad_limpiadas) || 0;
+      const cantidadObjetivo = Number(r.cantidad_objetivo) || 0;
+
+      return {
+        turno_id: r.turno_id,
+        turno_nombre: r.turno_nombre,
+        hora_inicio: r.hora_inicio,
+        hora_fin: r.hora_fin,
+        cantidad_objetivo: cantidadObjetivo,
+        hora_reporte_limite: r.hora_reporte_limite,
         cantidad_limpiadas: cantidadLimpiadas,
         ya_paso_la_hora: yaPasoLaHora,
-        cumplido: cantidadLimpiadas >= cuota.cantidad_objetivo,
-      });
-    }
+        cumplido: cantidadObjetivo === 0 ? true : cantidadLimpiadas >= cantidadObjetivo,
+        objetivo_fijo: !!r.tiene_cuota_fija,
+      };
+    });
 
     res.json(resultado);
   })
@@ -472,4 +497,3 @@ personalRouter.get(
     res.json(rows);
   })
 );
-
