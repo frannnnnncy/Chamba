@@ -62,6 +62,29 @@ personalRouter.get(
   })
 );
 
+const turnoUpdateSchema = z.object({
+  nombre: z.string().min(1).max(50).optional(),
+  hora_inicio: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Formato de hora inválido (HH:MM)').optional(),
+  hora_fin: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Formato de hora inválido (HH:MM)').optional(),
+});
+
+personalRouter.put(
+  '/turnos/:id',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const data = turnoUpdateSchema.parse(req.body);
+    const campos = Object.keys(data);
+    if (campos.length === 0) return res.json({ ok: true });
+    const sets = campos.map((c) => `${c} = ?`).join(', ');
+    const [result] = await db.query<any>(
+      `UPDATE turnos SET ${sets} WHERE id = ?`,
+      [...campos.map((c) => (data as any)[c]), id]
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Turno no encontrado');
+    res.json({ ok: true });
+  })
+);
+
 personalRouter.get(
   '/bloqueos',
   asyncHandler(async (_req, res) => {

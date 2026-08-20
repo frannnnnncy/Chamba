@@ -87,3 +87,26 @@ button, a, input, select {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
+
+/* ============================================================================
+   MODO CLARO - activado con html data-theme="light"
+   ============================================================================ */
+[data-theme='light'] {
+  --color-bg-base: #ffffff;
+  --color-bg-surface: #f8f9fb;
+  --color-bg-surface-2: #f1f3f7;
+  --color-bg-elevated: #eef0f4;
+  --color-border-color: #e2e5eb;
+  --color-border-hover: #cbd2dc;
+  --color-text-primary: #1a2233;
+  --color-text-secondary: #4b5563;
+  --color-text-muted: #6b7280;
+  --color-text-inverse: #ffffff;
+  --color-accent: #a97a3f;
+  --color-accent-hover: #8a6230;
+  --color-accent-muted: #8a6c4d;
+  --color-success: #047857;
+  --color-warning: #b45309;
+  --color-danger: #dc2626;
+  --color-info: #1d4ed8;
+}

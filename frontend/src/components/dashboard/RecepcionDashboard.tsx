@@ -1,4 +1,4 @@
-﻿import {
+import {
   BedDouble,
   CheckCircle2,
   Calendar,
@@ -15,6 +15,7 @@ import { RoomLegend } from './RoomTile';
 import { CobroRapidoCard } from './CobroRapidoCard';
 import { AperturaCajaCard } from './AperturaCajaCard';
 import { TiendaCard } from './TiendaCard';
+import { ChecklistTurnoActual } from './ChecklistTurnoActual';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
 import type { Habitacion, DashboardStats } from '../../types';
@@ -46,6 +47,9 @@ export function RecepcionDashboard() {
           </Link>
         </div>
       )}
+
+      {/* Checklist del turno actual — solo el que corresponde ahora mismo */}
+      <ChecklistTurnoActual />
 
       {/* Stats operativos */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -80,7 +84,7 @@ export function RecepcionDashboard() {
         />
       </div>
 
-      {/* ⭐ NUEVO: Card de Cobro Rápido */}
+      {/* ⭐ Card de Cobro Rápido */}
       <AperturaCajaCard />
       <CobroRapidoCard />
       <TiendaCard />
@@ -111,7 +115,7 @@ export function RecepcionDashboard() {
               <div>
                 <p className="font-medium text-text-primary">Tiendita</p>
                 <p className="text-sm text-text-secondary">
-                  Vender productos o cargar a la cuenta de un huésped
+                  Vender productos o cargar ala cuenta de un huésped
                 </p>
               </div>
             </CardContent>
@@ -171,4 +175,3 @@ export function RecepcionDashboard() {
     </div>
   );
 }
-

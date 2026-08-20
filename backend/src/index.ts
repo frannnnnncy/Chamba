@@ -27,6 +27,11 @@ import { cajaRouter } from './routes/caja.routes.js';
 import { comprasInsumosRouter } from './routes/comprasInsumos.routes.js';
 import { presupuestoRouter } from './routes/presupuesto.routes.js';
 import { cuotaLimpiezaRouter } from './routes/cuotaLimpieza.routes.js';
+import { recepcionRouter } from './routes/recepcion.routes.js';
+import { turnosRouter } from './routes/turnos.routes.js';
+import { calendarioRouter } from './routes/calendario.routes.js';
+import { lavanderiaChecklistRouter } from './routes/lavanderiaChecklist.routes.js';
+import { observacionesRouter } from './routes/observaciones.routes.js';
 
 async function main() {
   await testDbConnection();
@@ -79,6 +84,11 @@ async function main() {
   app.use('/api/compras-insumos', comprasInsumosRouter);
   app.use('/api/presupuesto', presupuestoRouter);
   app.use('/api/cuota-limpieza', cuotaLimpiezaRouter);
+  app.use('/api/recepcion', recepcionRouter);
+  app.use('/api/turnos', turnosRouter);
+  app.use('/api/calendario', calendarioRouter);
+  app.use('/api/lavanderia-checklist', lavanderiaChecklistRouter);
+  app.use('/api/observaciones', observacionesRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
@@ -105,6 +115,11 @@ async function main() {
     console.log('  /api/compras-insumos ⭐');
     console.log('  /api/presupuesto ⭐');
     console.log('  /api/cuota-limpieza ⭐');
+    console.log('  /api/recepcion ⭐');
+    console.log('  /api/turnos ⭐');
+    console.log('  /api/calendario ⭐');
+    console.log('  /api/lavanderia-checklist ⭐');
+    console.log('  /api/observaciones ⭐');
     console.log('');
   });
 

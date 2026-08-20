@@ -24,6 +24,9 @@ import AlmacenPage from './pages/Almacen';
 import MantenimientoPage from './pages/Mantenimiento';
 import CompraseInsumosPage from './pages/CompraseInsumos';
 import PresupuestoPage from './pages/Presupuesto';
+import RecepcionChecklistPage from './pages/RecepcionChecklist';
+import MiTurnoPage from './pages/MiTurno';
+import AdministracionGeneralPage from './pages/AdministracionGeneral';
 import { Hotel } from 'lucide-react';
 import type { Rol } from './types';
 
@@ -99,6 +102,9 @@ export default function App() {
               <Route path="/mantenimiento" element={<RoleRoute roles={['admin', 'limpieza']}><MantenimientoPage /></RoleRoute>} />
               <Route path="/compras-insumos" element={<RoleRoute roles={['admin']}><CompraseInsumosPage /></RoleRoute>} />
               <Route path="/presupuesto" element={<RoleRoute roles={['admin']}><PresupuestoPage /></RoleRoute>} />
+              <Route path="/recepcion-checklist" element={<RoleRoute roles={['admin', 'recepcionista']}><RecepcionChecklistPage /></RoleRoute>} />
+              <Route path="/mi-turno" element={<RoleRoute roles={['admin', 'recepcionista', 'limpieza', 'lavanderia']}><MiTurnoPage /></RoleRoute>} />
+              <Route path="/administracion-general" element={<RoleRoute roles={['admin']}><AdministracionGeneralPage /></RoleRoute>} />
             </Route>
 
             <Route path="/" element={<Navigate to="/dashboard" replace />} />

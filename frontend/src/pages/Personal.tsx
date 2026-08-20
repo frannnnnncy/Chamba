@@ -1,13 +1,14 @@
-﻿import { useState } from 'react';
-import { Users, BarChart3, Clock, AlertOctagon } from 'lucide-react';
+import { useState } from 'react';
+import { Users, BarChart3, Clock, AlertOctagon, ClipboardList } from 'lucide-react';
 import { Header } from '../components/layout/Header';
 import { EmpleadosList } from '../components/personal/EmpleadosList';
 import { ProductividadLimpieza } from '../components/personal/ProductividadLimpieza';
 import { TurnosYBloqueos } from '../components/personal/TurnosYBloqueos';
 import { Cuadro2 } from '../components/personal/Cuadro2';
+import { ReportesRecepcion } from '../components/personal/ReportesRecepcion';
 import { cn } from '../lib/cn';
 
-type Tab = 'empleados' | 'productividad' | 'turnos' | 'cuadro2';
+type Tab = 'empleados' | 'productividad' | 'turnos' | 'cuadro2' | 'reportes_recepcion';
 
 export default function PersonalPage() {
   const [tab, setTab] = useState<Tab>('empleados');
@@ -21,7 +22,7 @@ export default function PersonalPage() {
 
       <div className="flex-1 p-4 md:p-8 space-y-4">
         {/* Tabs */}
-        <div className="flex gap-1 border-b border-border-color">
+        <div className="flex gap-1 border-b border-border-color flex-wrap">
           <TabButton
             active={tab === 'empleados'}
             onClick={() => setTab('empleados')}
@@ -46,6 +47,12 @@ export default function PersonalPage() {
             icon={AlertOctagon}
             label="Cuota de limpieza"
           />
+          <TabButton
+            active={tab === 'reportes_recepcion'}
+            onClick={() => setTab('reportes_recepcion')}
+            icon={ClipboardList}
+            label="Reportes recepción"
+          />
         </div>
 
         {/* Contenido */}
@@ -54,6 +61,7 @@ export default function PersonalPage() {
           {tab === 'productividad' && <ProductividadLimpieza />}
           {tab === 'turnos' && <TurnosYBloqueos />}
           {tab === 'cuadro2' && <Cuadro2 />}
+          {tab === 'reportes_recepcion' && <ReportesRecepcion />}
         </div>
       </div>
     </>

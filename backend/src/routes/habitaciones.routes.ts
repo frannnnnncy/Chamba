@@ -12,6 +12,9 @@ habitacionesRouter.use(requireAuth);
 
 // ============================================================================
 // GET /api/habitaciones - listar todas (admin ve también las inactivas)
+// Ahora también trae el huésped actual (si la habitación está ocupada o
+// reservada) vía LEFT JOIN a la reserva activa + cliente — sin esto el
+// mapa de habitaciones no puede mostrar nombre/entrada/salida/saldo.
 // ============================================================================
 habitacionesRouter.get(
   '/',
@@ -19,10 +22,22 @@ habitacionesRouter.get(
     const esAdmin = req.user!.rol === 'admin';
     const incluirInactivas = req.query.todas === '1' || esAdmin;
 
-    const whereClause = incluirInactivas ? '' : 'WHERE activo = TRUE';
+    const whereClause = incluirInactivas ? '' : 'WHERE h.activo = TRUE';
 
     const [habs] = await db.query<RowDataPacket[]>(
-      `SELECT * FROM habitaciones ${whereClause} ORDER BY piso, numero`
+      `SELECT
+         h.*,
+         r.id AS reserva_id,
+         CONCAT(c.nombres, ' ', c.apellidos) AS huesped_nombre,
+         r.fecha_check_in,
+         r.fecha_check_out,
+         (r.precio_total - r.monto_pagado) AS monto_pendiente
+       FROM habitaciones h
+       LEFT JOIN reservas r
+         ON r.habitacion_id = h.id AND r.estado IN ('activa', 'fecha_abierta')
+       LEFT JOIN clientes c ON c.id = r.cliente_id
+       ${whereClause}
+       ORDER BY h.piso, h.numero`
     );
 
     // Traer camas para cada habitación
@@ -191,7 +206,6 @@ const createHabSchema = z.object({
   precio_base_noche: z.number().min(0).default(0),
   notas: z.string().nullable().optional(),
   imagen_url: z.string().nullable().optional(),
-  // Estado inicial puede ser fuera_de_servicio si está en construcción
   estado_ocupacion: z
     .enum(['disponible', 'fuera_de_servicio'])
     .default('disponible'),
@@ -204,7 +218,6 @@ habitacionesRouter.post(
   asyncHandler(async (req, res) => {
     const data = createHabSchema.parse(req.body);
 
-    // Verificar que el número no exista
     const [existe] = await db.query<RowDataPacket[]>(
       'SELECT id FROM habitaciones WHERE numero = ?',
       [data.numero]
@@ -251,7 +264,6 @@ habitacionesRouter.post(
       );
       const habId = result.insertId;
 
-      // Insertar camas
       for (const cama of data.camas) {
         await conn.query(
           `INSERT INTO camas_habitacion (habitacion_id, tipo_cama, cantidad)
@@ -322,7 +334,6 @@ habitacionesRouter.put(
     );
     if (exist.length === 0) throw new NotFoundError('Habitación no encontrada');
 
-    // Si cambia numero, verificar que no exista en otra hab
     if (data.numero) {
       const [dup] = await db.query<RowDataPacket[]>(
         'SELECT id FROM habitaciones WHERE numero = ? AND id <> ?',
@@ -337,7 +348,6 @@ habitacionesRouter.put(
     try {
       await conn.beginTransaction();
 
-      // Actualizar campos
       const fields: string[] = [];
       const values: unknown[] = [];
       const { camas, ...habFields } = data;
@@ -355,7 +365,6 @@ habitacionesRouter.put(
         );
       }
 
-      // Si se enviaron camas, reemplazar todas
       if (camas !== undefined) {
         await conn.query('DELETE FROM camas_habitacion WHERE habitacion_id = ?', [
           id,
@@ -400,7 +409,6 @@ habitacionesRouter.patch(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
 
-    // Verificar que no esté ocupada
     const [hab] = await db.query<RowDataPacket[]>(
       'SELECT estado_ocupacion, numero FROM habitaciones WHERE id = ?',
       [id]

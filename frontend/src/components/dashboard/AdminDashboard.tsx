@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BedDouble,
   CheckCircle2,
@@ -10,6 +10,10 @@ import {
   Wrench,
   Clock,
   PackageX,
+  Home,
+  ShoppingCart,
+  ArrowDownCircle,
+  ArrowUpCircle,
 } from 'lucide-react';
 import { useApi } from '../../hooks/useApi';
 import { useStockBajoCount } from '../../hooks/useStockBajoCount';
@@ -20,6 +24,7 @@ import { RoomLegend } from './RoomTile';
 import { CobroRapidoCard } from './CobroRapidoCard';
 import { AperturaCajaCard } from './AperturaCajaCard';
 import { TiendaCard } from './TiendaCard';
+import { GraficosPorTurno } from './GraficosPorTurno';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import type { Habitacion, DashboardStats } from '../../types';
 import { useNavigate } from 'react-router-dom';
@@ -37,15 +42,33 @@ interface ReservaPasada {
   minutos_pasados: number;
 }
 
+interface CobrosResumenHoy {
+  total: { total_cobros: number; total_monto: number };
+}
+
+interface VentasResumenHoy {
+  total_monto: number;
+  total_ventas: number;
+}
+
+interface GastoDelDia {
+  fecha: string;
+  monto: number;
+}
+
 export function AdminDashboard() {
   const navigate = useNavigate();
   const stats = useApi<DashboardStats>(() => api.get('/habitaciones/dashboard'));
   const habs = useApi<Habitacion[]>(() => api.get('/habitaciones'));
   const stockBajo = useStockBajoCount();
 
+  const cobrosHoy = useApi<CobrosResumenHoy>(() => api.get('/cobros/resumen/hoy'));
+  const ventasHoy = useApi<VentasResumenHoy>(() => api.get('/productos/ventas/resumen/hoy'));
+  const mesActual = new Date().toISOString().slice(0, 7);
+  const gastosMes = useApi<GastoDelDia[]>(() => api.get(`/presupuesto/gastos?mes=${mesActual}`));
+
   const [pasadasDeHora, setPasadasDeHora] = useState<ReservaPasada[]>([]);
 
-  // Cargar reservas pasadas de hora cada 60 segundos
   useEffect(() => {
     function cargar() {
       api.get<ReservaPasada[]>('/reservas/pasadas-de-hora')
@@ -64,9 +87,16 @@ export function AdminDashboard() {
     return m > 0 ? `${h}h ${m}min` : `${h}h`;
   }
 
+  const hoyISO = new Date().toISOString().slice(0, 10);
+  const hospedajeHoy = cobrosHoy.data?.total.total_monto ?? 0;
+  const tiendaHoy = ventasHoy.data?.total_monto ?? 0;
+  const gastosHoy = (gastosMes.data ?? [])
+    .filter((g) => g.fecha === hoyISO)
+    .reduce((sum, g) => sum + Number(g.monto), 0);
+  const balanceHoy = hospedajeHoy + tiendaHoy - gastosHoy;
+
   return (
     <div className="space-y-6">
-      {/* ── Banner alertas: clientes pasados de hora ── */}
       {pasadasDeHora.length > 0 && (
         <div className="bg-danger/10 border-2 border-danger/40 rounded-lg p-4 space-y-3">
           <div className="flex items-center gap-2">
@@ -85,7 +115,6 @@ export function AdminDashboard() {
                 onClick={() => {
                   const hab = habs.data?.find(h => h.id === r.habitacion_id);
                   if (hab) {
-                    // Scroll al mapa y resaltar
                     document.getElementById(`hab-tile-${r.habitacion_id}`)?.scrollIntoView({ behavior: 'smooth' });
                   }
                 }}
@@ -113,7 +142,80 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Cards de stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <IngresoCard
+          label="Hospedaje"
+          hint="Hoy"
+          value={hospedajeHoy}
+          icon={Home}
+          tone="info"
+          loading={cobrosHoy.loading}
+        />
+        <IngresoCard
+          label="Tienda"
+          hint="Hoy"
+          value={tiendaHoy}
+          icon={ShoppingCart}
+          tone="warning"
+          loading={ventasHoy.loading}
+        />
+        <IngresoCard
+          label="Gastos"
+          hint="Hoy"
+          value={gastosHoy}
+          icon={ArrowDownCircle}
+          tone="danger"
+          loading={gastosMes.loading}
+        />
+        <IngresoCard
+          label="Balance"
+          hint="Hoy"
+          value={balanceHoy}
+          icon={ArrowUpCircle}
+          tone="success"
+          loading={cobrosHoy.loading || ventasHoy.loading || gastosMes.loading}
+        />
+      </div>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <CardTitle>Mapa de habitaciones</CardTitle>
+              <p className="text-sm text-text-secondary mt-1">
+                Vista general de las {habs.data?.length ?? 25} habitaciones del hotel
+              </p>
+            </div>
+            <RoomLegend />
+          </div>
+        </CardHeader>
+        <CardContent>
+          {habs.loading && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+              {Array.from({ length: 25 }).map((_, i) => (
+                <div key={i} className="h-32 rounded-xl bg-bg-elevated animate-pulse" />
+              ))}
+            </div>
+          )}
+          {habs.error && (
+            <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">
+              Error cargando habitaciones: {habs.error}
+            </div>
+          )}
+          {habs.data && habs.data.length > 0 && (
+            <RoomsByFloor
+              habitaciones={habs.data}
+              onChange={() => {
+                habs.refetch();
+                stats.refetch();
+              }}
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      <GraficosPorTurno />
+
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
         <StatCard
           label="Disponibles"
@@ -191,48 +293,53 @@ export function AdminDashboard() {
         />
       </div>
 
-      {/* Card de Cobro Rápido */}
       <AperturaCajaCard />
       <CobroRapidoCard />
       <TiendaCard />
-
-      {/* Mapa de habitaciones */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div>
-              <CardTitle>Mapa de habitaciones</CardTitle>
-              <p className="text-sm text-text-secondary mt-1">
-                Vista general de las {habs.data?.length ?? 25} habitaciones del hotel
-              </p>
-            </div>
-            <RoomLegend />
-          </div>
-        </CardHeader>
-        <CardContent>
-          {habs.loading && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
-              {Array.from({ length: 25 }).map((_, i) => (
-                <div key={i} className="h-22 rounded-lg bg-bg-elevated animate-pulse" />
-              ))}
-            </div>
-          )}
-          {habs.error && (
-            <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">
-              Error cargando habitaciones: {habs.error}
-            </div>
-          )}
-          {habs.data && habs.data.length > 0 && (
-            <RoomsByFloor
-              habitaciones={habs.data}
-              onChange={() => {
-                habs.refetch();
-                stats.refetch();
-              }}
-            />
-          )}
-        </CardContent>
-      </Card>
     </div>
+  );
+}
+
+function IngresoCard({
+  label,
+  hint,
+  value,
+  icon: Icon,
+  tone,
+  loading,
+}: {
+  label: string;
+  hint: string;
+  value: number;
+  icon: typeof Home;
+  tone: 'info' | 'warning' | 'danger' | 'success';
+  loading: boolean;
+}) {
+  const toneStyles = {
+    info: { bg: 'bg-info/10', border: 'border-info/20', iconBg: 'bg-info/15', text: 'text-info' },
+    warning: { bg: 'bg-warning/10', border: 'border-warning/20', iconBg: 'bg-warning/15', text: 'text-warning' },
+    danger: { bg: 'bg-danger/10', border: 'border-danger/20', iconBg: 'bg-danger/15', text: 'text-danger' },
+    success: { bg: 'bg-success/10', border: 'border-success/20', iconBg: 'bg-success/15', text: 'text-success' },
+  }[tone];
+
+  return (
+    <Card className={`border ${toneStyles.border} ${toneStyles.bg}`}>
+      <CardContent className="p-4">
+        <div className="flex items-center justify-between mb-2">
+          <div className={`size-9 rounded-lg ${toneStyles.iconBg} flex items-center justify-center`}>
+            <Icon className={`size-4 ${toneStyles.text}`} />
+          </div>
+          <span className="text-[10px] font-semibold uppercase text-text-muted tracking-wide">{hint}</span>
+        </div>
+        <p className="text-xs font-medium text-text-secondary mb-0.5">{label}</p>
+        {loading ? (
+          <div className="h-7 w-24 rounded bg-bg-elevated animate-pulse" />
+        ) : (
+          <p className={`text-2xl font-bold tabular-nums ${toneStyles.text}`}>
+            S/ {value.toFixed(0)}
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 }
