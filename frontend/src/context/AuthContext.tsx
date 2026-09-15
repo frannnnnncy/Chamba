@@ -1,4 +1,4 @@
-import {
+﻿import {
   createContext,
   useCallback,
   useContext,
@@ -25,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Usuario | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Al iniciar, intenta restaurar la sesión desde localStorage y verificarla
+  // Al iniciar, intenta restaurar la sesiÃ³n desde localStorage y verificarla
   useEffect(() => {
     const stored = tokenStorage.getUser<Usuario>();
     if (!stored) {
@@ -33,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // Verifica que el token siga siendo válido pidiendo /me
+    // Verifica que el token siga siendo vÃ¡lido pidiendo /me
     api
       .get<Usuario>('/auth/me')
       .then((u) => {
@@ -56,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tokenStorage.set(data.accessToken, data.refreshToken, data.user);
     setUser(data.user);
     connectSocket();
+    api.post('/reportes-personal/registrar-sesion', {}).catch(() => {});
   }, []);
 
   const logout = useCallback(() => {
@@ -82,3 +83,4 @@ export function useAuth(): AuthState {
   if (!ctx) throw new Error('useAuth debe usarse dentro de <AuthProvider>');
   return ctx;
 }
+

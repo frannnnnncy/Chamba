@@ -25,6 +25,7 @@ import { CobroRapidoCard } from './CobroRapidoCard';
 import { AperturaCajaCard } from './AperturaCajaCard';
 import { TiendaCard } from './TiendaCard';
 import { GraficosPorTurno } from './GraficosPorTurno';
+import { CobroHoraExtraModal } from './CobroHoraExtraModal';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import type { Habitacion, DashboardStats } from '../../types';
 import { useNavigate } from 'react-router-dom';
@@ -68,6 +69,7 @@ export function AdminDashboard() {
   const gastosMes = useApi<GastoDelDia[]>(() => api.get(`/presupuesto/gastos?mes=${mesActual}`));
 
   const [pasadasDeHora, setPasadasDeHora] = useState<ReservaPasada[]>([]);
+  const [modalCobroExtra, setModalCobroExtra] = useState<ReservaPasada | null>(null);
 
   useEffect(() => {
     function cargar() {
@@ -130,11 +132,22 @@ export function AdminDashboard() {
                     </p>
                   </div>
                 </div>
-                <div className="text-right">
-                  <p className="text-sm font-semibold text-danger tabular-nums">
-                    +{formatMinutos(Number(r.minutos_pasados))}
-                  </p>
-                  <p className="text-xs text-text-muted">pasado del horario</p>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setModalCobroExtra(r);
+                    }}
+                    className="text-xs font-medium px-2.5 py-1 rounded-md bg-danger/15 text-danger hover:bg-danger/25 transition-colors shrink-0"
+                  >
+                    Registrar cobro
+                  </button>
+                  <div className="text-right">
+                    <p className="text-sm font-semibold text-danger tabular-nums">
+                      +{formatMinutos(Number(r.minutos_pasados))}
+                    </p>
+                    <p className="text-xs text-text-muted">pasado del horario</p>
+                  </div>
                 </div>
               </div>
             ))}
@@ -296,6 +309,20 @@ export function AdminDashboard() {
       <AperturaCajaCard />
       <CobroRapidoCard />
       <TiendaCard />
+
+      {modalCobroExtra && (
+        <CobroHoraExtraModal
+          reservaId={modalCobroExtra.id}
+          clienteNombre={modalCobroExtra.cliente_nombre}
+          habitacionNumero={modalCobroExtra.habitacion_numero}
+          onClose={() => setModalCobroExtra(null)}
+          onGuardado={() => {
+            api.get<ReservaPasada[]>('/reservas/pasadas-de-hora')
+              .then(data => setPasadasDeHora(data))
+              .catch(() => {});
+          }}
+        />
+      )}
     </div>
   );
 }

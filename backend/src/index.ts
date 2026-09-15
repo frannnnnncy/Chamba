@@ -32,6 +32,9 @@ import { turnosRouter } from './routes/turnos.routes.js';
 import { calendarioRouter } from './routes/calendario.routes.js';
 import { lavanderiaChecklistRouter } from './routes/lavanderiaChecklist.routes.js';
 import { observacionesRouter } from './routes/observaciones.routes.js';
+import { reportesPersonalRouter } from './routes/reportesPersonal.routes.js';
+import { tarifasHorasSalidaRouter } from './routes/tarifasHorasSalida.routes.js';
+import { cobrosHoraExtraRouter } from './routes/cobrosHoraExtra.routes.js';
 
 async function main() {
   await testDbConnection();
@@ -89,6 +92,9 @@ async function main() {
   app.use('/api/calendario', calendarioRouter);
   app.use('/api/lavanderia-checklist', lavanderiaChecklistRouter);
   app.use('/api/observaciones', observacionesRouter);
+  app.use('/api/reportes-personal', reportesPersonalRouter);
+  app.use('/api/tarifas-horas-salida', tarifasHorasSalidaRouter);
+  app.use('/api/cobros-hora-extra', cobrosHoraExtraRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
@@ -120,6 +126,9 @@ async function main() {
     console.log('  /api/calendario ⭐');
     console.log('  /api/lavanderia-checklist ⭐');
     console.log('  /api/observaciones ⭐');
+    console.log('  /api/reportes-personal ⭐');
+    console.log('  /api/tarifas-horas-salida ⭐');
+    console.log('  /api/cobros-hora-extra ⭐');
     console.log('');
   });
 

@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import {
   BedDouble,
   CheckCircle2,
@@ -5,6 +6,7 @@ import {
   AlertTriangle,
   Bookmark,
   ShoppingBag,
+  Clock,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApi } from '../../hooks/useApi';
@@ -16,18 +18,96 @@ import { CobroRapidoCard } from './CobroRapidoCard';
 import { AperturaCajaCard } from './AperturaCajaCard';
 import { TiendaCard } from './TiendaCard';
 import { ChecklistTurnoActual } from './ChecklistTurnoActual';
+import { CobroHoraExtraModal } from './CobroHoraExtraModal';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
 import type { Habitacion, DashboardStats } from '../../types';
+
+interface ReservaPasada {
+  id: number;
+  horas: number;
+  habitacion_numero: string;
+  habitacion_piso: number;
+  habitacion_id: number;
+  cliente_nombre: string;
+  minutos_pasados: number;
+}
+
+function formatMinutos(min: number): string {
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m > 0 ? `${h}h ${m}min` : `${h}h`;
+}
 
 export function RecepcionDashboard() {
   const stats = useApi<DashboardStats>(() => api.get('/habitaciones/dashboard'));
   const habs = useApi<Habitacion[]>(() => api.get('/habitaciones'));
 
+  const [pasadasDeHora, setPasadasDeHora] = useState<ReservaPasada[]>([]);
+  const [modalCobroExtra, setModalCobroExtra] = useState<ReservaPasada | null>(null);
+
+  useEffect(() => {
+    function cargar() {
+      api.get<ReservaPasada[]>('/reservas/pasadas-de-hora')
+        .then(data => setPasadasDeHora(data))
+        .catch(() => {});
+    }
+    cargar();
+    const interval = setInterval(cargar, 60000);
+    return () => clearInterval(interval);
+  }, []);
+
   const haypendientesValidacion = (stats.data?.hab_pendiente_validacion ?? 0) > 0;
 
   return (
     <div className="space-y-6">
+      {/* Alerta destacada si hay clientes pasados de hora */}
+      {pasadasDeHora.length > 0 && (
+        <div className="bg-danger/10 border-2 border-danger/40 rounded-lg p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <Clock className="size-5 text-danger shrink-0" />
+            <div>
+              <p className="text-text-primary font-semibold">
+                {pasadasDeHora.length} habitación{pasadasDeHora.length !== 1 ? 'es' : ''} con cliente{pasadasDeHora.length !== 1 ? 's' : ''} pasado{pasadasDeHora.length !== 1 ? 's' : ''} de hora
+              </p>
+              <p className="text-xs text-text-secondary">Requieren atención — extender, cobrar hora extra, o hacer check-out</p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {pasadasDeHora.map(r => (
+              <div key={r.id} className="flex items-center justify-between bg-bg-elevated rounded-md px-3 py-2">
+                <div className="flex items-center gap-3">
+                  <div className="size-9 rounded-md bg-danger/15 flex items-center justify-center">
+                    <span className="text-sm font-bold text-danger">{r.habitacion_numero}</span>
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-text-primary">{r.cliente_nombre}</p>
+                    <p className="text-xs text-text-secondary">
+                      Piso {r.habitacion_piso} · {r.horas}h contratada{r.horas !== 1 ? 's' : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setModalCobroExtra(r)}
+                    className="text-xs font-medium px-2.5 py-1 rounded-md bg-danger/15 text-danger hover:bg-danger/25 transition-colors shrink-0"
+                  >
+                    Registrar cobro
+                  </button>
+                  <div className="text-right">
+                    <p className="text-sm font-semibold text-danger tabular-nums">
+                      +{formatMinutos(Number(r.minutos_pasados))}
+                    </p>
+                    <p className="text-xs text-text-muted">pasado del horario</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Alerta destacada si hay limpiezas pendientes */}
       {haypendientesValidacion && (
         <div className="bg-accent/10 border border-accent/40 rounded-lg p-4 flex items-center justify-between gap-4 flex-wrap">
@@ -172,6 +252,20 @@ export function RecepcionDashboard() {
           )}
         </CardContent>
       </Card>
+
+      {modalCobroExtra && (
+        <CobroHoraExtraModal
+          reservaId={modalCobroExtra.id}
+          clienteNombre={modalCobroExtra.cliente_nombre}
+          habitacionNumero={modalCobroExtra.habitacion_numero}
+          onClose={() => setModalCobroExtra(null)}
+          onGuardado={() => {
+            api.get<ReservaPasada[]>('/reservas/pasadas-de-hora')
+              .then(data => setPasadasDeHora(data))
+              .catch(() => {});
+          }}
+        />
+      )}
     </div>
   );
 }
