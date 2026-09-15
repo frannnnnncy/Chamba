@@ -4,13 +4,17 @@
 // ============================================================================
 
 import { useState } from 'react';
-import { CreditCard, ShoppingBag, AlertOctagon, ChevronLeft, ChevronRight, Loader2, CalendarDays, CheckSquare, Check, ListTodo, Users2, ExternalLink } from 'lucide-react';
+import { CreditCard, ShoppingBag, AlertOctagon, ChevronLeft, ChevronRight, Loader2, CalendarDays, CheckSquare, Check, ListTodo, Users2, ExternalLink, Megaphone, Plus, Pencil, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 import { useApi } from '../hooks/useApi';
-import { api } from '../services/api';
+import { api, ApiError } from '../services/api';
 import { Header } from '../components/layout/Header';
 import { Card, CardContent } from '../components/ui/Card';
+import { Button } from '../components/ui/Button';
+import { ComunicadoFormModal } from '../components/dashboard/ComunicadoFormModal';
 import { cn } from '../lib/cn';
+import type { Comunicado, RolDestinoComunicado } from '../types';
 
 interface EventoCalendario {
   id: number;
@@ -44,7 +48,7 @@ function primerDiaSemana(anio: number, mesIndex0: number): number {
 }
 
 export default function AdministracionGeneralPage() {
-  const [tab, setTab] = useState<'calendario' | 'actividades' | 'personal'>('calendario');
+  const [tab, setTab] = useState<'calendario' | 'actividades' | 'personal' | 'comunicados'>('calendario');
 
   return (
     <div className="flex-1 flex flex-col">
@@ -61,11 +65,15 @@ export default function AdministracionGeneralPage() {
           <TabButton active={tab === 'personal'} onClick={() => setTab('personal')} icon={Users2}>
             Personal
           </TabButton>
+          <TabButton active={tab === 'comunicados'} onClick={() => setTab('comunicados')} icon={Megaphone}>
+            Comunicados
+          </TabButton>
         </div>
 
         {tab === 'calendario' && <CalendarioNotificaciones />}
         {tab === 'actividades' && <ChecklistAdmin />}
         {tab === 'personal' && <ResumenPersonal />}
+        {tab === 'comunicados' && <ComunicadosAdmin />}
       </div>
     </div>
   );
@@ -416,6 +424,116 @@ function ResumenPersonal() {
         turnos={data?.lavanderia ?? []}
         enlace="/lavanderia"
       />
+    </div>
+  );
+}
+
+const ROL_DESTINO_LABEL: Record<RolDestinoComunicado, string> = {
+  admin: 'Admin',
+  todos: 'Todos',
+  recepcionista: 'Recepción',
+  limpieza: 'Limpieza',
+  lavanderia: 'Lavandería',
+};
+
+function ComunicadosAdmin() {
+  const { data, loading, refetch } = useApi<Comunicado[]>(() => api.get('/comunicados'));
+  const [modalAbierto, setModalAbierto] = useState(false);
+  const [editando, setEditando] = useState<Comunicado | null>(null);
+
+  async function cancelar(c: Comunicado) {
+    if (!confirm(`¿Cancelar el comunicado "${c.titulo}"?`)) return;
+    try {
+      await api.delete(`/comunicados/${c.id}`);
+      toast.success('Comunicado cancelado');
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'No se pudo cancelar');
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-16">
+        <Loader2 className="size-6 text-accent animate-spin" />
+      </div>
+    );
+  }
+
+  const comunicados = data ?? [];
+  const ahora = new Date();
+
+  function estadoDe(c: Comunicado): { label: string; tone: string } {
+    if (!c.activo) return { label: 'Cancelado', tone: 'bg-danger/15 text-danger' };
+    if (new Date(c.fecha_desde) > ahora) return { label: 'Programado', tone: 'bg-info/15 text-info' };
+    if (c.fecha_hasta && new Date(c.fecha_hasta) < ahora) return { label: 'Expirado', tone: 'bg-text-muted/15 text-text-muted' };
+    return { label: 'Activo', tone: 'bg-success/15 text-success' };
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <Button onClick={() => { setEditando(null); setModalAbierto(true); }}>
+          <Plus className="size-4" />
+          Nuevo comunicado
+        </Button>
+      </div>
+
+      <div className="grid gap-3">
+        {comunicados.map((c) => {
+          const estado = estadoDe(c);
+          return (
+            <Card key={c.id}>
+              <CardContent className="p-4 flex items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap mb-1">
+                    <p className="text-sm font-semibold text-text-primary">{c.titulo}</p>
+                    <span className={cn('text-[11px] font-medium px-2 py-0.5 rounded-full', estado.tone)}>
+                      {estado.label}
+                    </span>
+                  </div>
+                  <p className="text-sm text-text-secondary whitespace-pre-wrap">{c.mensaje}</p>
+                  <div className="flex items-center gap-2 flex-wrap mt-2 text-xs text-text-muted">
+                    <span>Desde {new Date(c.fecha_desde).toLocaleString('es-PE')}</span>
+                    {c.fecha_hasta && <span>· Hasta {new Date(c.fecha_hasta).toLocaleString('es-PE')}</span>}
+                    <span>· Para: {c.roles.map((r) => ROL_DESTINO_LABEL[r]).join(', ')}</span>
+                  </div>
+                </div>
+                {c.activo === 1 && (
+                  <div className="flex gap-1 shrink-0">
+                    <button
+                      onClick={() => { setEditando(c); setModalAbierto(true); }}
+                      className="p-2 rounded-md hover:bg-bg-elevated text-text-muted hover:text-accent"
+                      title="Editar"
+                    >
+                      <Pencil className="size-4" />
+                    </button>
+                    <button
+                      onClick={() => cancelar(c)}
+                      className="p-2 rounded-md hover:bg-bg-elevated text-text-muted hover:text-danger"
+                      title="Cancelar"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })}
+
+        {comunicados.length === 0 && (
+          <p className="text-sm text-text-muted text-center py-8">No hay comunicados creados todavía.</p>
+        )}
+      </div>
+
+      {modalAbierto && (
+        <ComunicadoFormModal
+          comunicado={editando}
+          onClose={() => setModalAbierto(false)}
+          onGuardado={refetch}
+        />
+      )}
     </div>
   );
 }

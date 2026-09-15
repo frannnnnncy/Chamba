@@ -13,6 +13,7 @@ import { Header } from '../components/layout/Header';
 import { Card, CardContent } from '../components/ui/Card';
 import { ChecklistLavanderia } from '../components/dashboard/ChecklistLavanderia';
 import { ObservacionTurno } from '../components/shared/ObservacionTurno';
+import { ComunicadosPanel } from '../components/shared/ComunicadosPanel';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/cn';
 
@@ -82,6 +83,8 @@ export default function MiTurnoPage() {
 
         {!loading && !error && (
           <div className="grid gap-6">
+            <ComunicadosPanel />
+
             {user?.rol === 'lavanderia' && <ChecklistLavanderia />}
 
             {user?.rol === 'limpieza' && (() => {

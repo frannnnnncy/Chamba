@@ -542,3 +542,32 @@ export const TIPO_COBRO_LABEL: Record<TipoCobro, string> = {
   consumo_minibar: 'Consumo minibar',
   otro: 'Otro',
 };
+
+// ============================================================================
+// COMUNICADOS
+// ============================================================================
+
+export type RolDestinoComunicado = Rol | 'todos';
+
+export interface ComunicadoActivo {
+  id: number;
+  titulo: string;
+  mensaje: string;
+  fecha_desde: string;
+  fecha_hasta: string | null;
+}
+
+export interface Comunicado extends ComunicadoActivo {
+  activo: number;
+  creado_en: string;
+  creado_por_nombre: string;
+  roles: RolDestinoComunicado[];
+}
+
+export interface ComunicadoPayload {
+  titulo: string;
+  mensaje: string;
+  fecha_desde: string;
+  fecha_hasta?: string | null;
+  roles: RolDestinoComunicado[];
+}
