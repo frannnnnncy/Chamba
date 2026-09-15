@@ -10,7 +10,7 @@
 
 import type {
   TipoHabitacion,
-  TarifaFranja,
+  TarifaHoraSalida,
   TemporadaConTarifas,
   TipoEstancia,
   Cliente,
@@ -22,8 +22,8 @@ interface CalcularPrecioParams {
   fechaCheckIn: string;       // ISO string "2026-05-02T14:00"
   fechaCheckOut?: string | null;
   noches?: number | null;
-  horas?: number | null;
-  tarifas: TarifaFranja[];
+  /** Fila exacta de tarifas_horas_salida ya seleccionada (entrada + salida). */
+  tarifaHoraSalida?: TarifaHoraSalida | null;
   temporadas: TemporadaConTarifas[];
   cliente?: Cliente | null;
   /** Precio base de la habitación (fallback si no hay tarifas) */
@@ -48,18 +48,18 @@ export function calcularPrecio(p: CalcularPrecioParams): PrecioCalculado {
   let detalle = '';
   let temporadaUsada: string | undefined;
 
-  if (p.tipoEstancia === 'por_horas' && p.horas && p.horas > 0) {
-    // ── Cálculo por horas ──
-    const horaInicio = extractHora(p.fechaCheckIn);
-    const tarifa = encontrarFranja(horaInicio, p.tipoHabitacion, p.tarifas);
-
-    if (tarifa && tarifa.precio !== null) {
-      const precioFranja = Number(tarifa.precio);
-      subtotal = precioFranja;
-      detalle = `Franja "${tarifa.nombre}": S/ ${precioFranja.toFixed(2)}`;
+  if (p.tipoEstancia === 'por_horas') {
+    // ── Cálculo por horas: precio exacto según hora de entrada + hora de salida ──
+    if (p.tarifaHoraSalida) {
+      const entradaFmt = p.tarifaHoraSalida.hora_entrada.slice(0, 5);
+      const salidaFmt = p.tarifaHoraSalida.hora_salida.slice(0, 5);
+      subtotal = Number(p.tarifaHoraSalida.precio);
+      detalle = `Entrada ${entradaFmt} → Salida ${salidaFmt}${
+        p.tarifaHoraSalida.cruza_dia ? ' (día siguiente)' : ''
+      }: S/ ${subtotal.toFixed(2)}`;
     } else {
-      subtotal = (p.precioBase ?? 0) * (p.horas / 8); // estimado proporcional
-      detalle = 'Sin tarifa específica · estimado proporcional';
+      subtotal = 0;
+      detalle = 'Selecciona hora de entrada y hora de salida';
     }
   } else if (p.tipoEstancia === 'por_noche' && p.noches && p.noches > 0) {
     // ── Cálculo por noches ──
@@ -111,40 +111,7 @@ export function calcularPrecio(p: CalcularPrecioParams): PrecioCalculado {
   return result;
 }
 
-function extractHora(isoString: string): string {
-  // De "2026-05-02T14:30" extrae "14:30"
-  const match = isoString.match(/T(\d{2}:\d{2})/);
-  return match ? match[1] + ':00' : '12:00:00';
-}
-
-function encontrarFranja(
-  hora: string,
-  tipo: TipoHabitacion,
-  tarifas: TarifaFranja[]
-): TarifaFranja | undefined {
-  // Convertir HH:MM:SS a minutos para comparación
-  const m = horaToMinutos(hora);
-  const candidatas = tarifas.filter(
-    (t) =>
-      (t.tipo_habitacion === tipo || t.tipo_habitacion === 'todas') &&
-      t.activo
-  );
-
-  for (const t of candidatas) {
-    const ini = horaToMinutos(t.hora_inicio);
-    const fin = horaToMinutos(t.hora_fin);
-    // Casos: rango normal o que cruza medianoche
-    if (ini < fin) {
-      if (m >= ini && m < fin) return t;
-    } else {
-      // Cruza medianoche
-      if (m >= ini || m < fin) return t;
-    }
-  }
-  return undefined;
-}
-
-function horaToMinutos(hora: string): number {
+export function horaToMinutos(hora: string): number {
   const [h, m] = hora.split(':');
   return Number(h) * 60 + Number(m);
 }

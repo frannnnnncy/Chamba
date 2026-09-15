@@ -17,14 +17,14 @@ import { Input } from '../ui/Input';
 import { Label } from '../ui/Label';
 import { useDebounce } from '../../hooks/useDebounce';
 import { api, ApiError } from '../../services/api';
-import { calcularPrecio } from '../../lib/calcularPrecio';
+import { calcularPrecio, horaToMinutos } from '../../lib/calcularPrecio';
 import { TIPO_HABITACION_LABEL } from '../../types';
 import { cn } from '../../lib/cn';
 import type {
   Cliente,
   Habitacion,
   TipoEstancia,
-  TarifaFranja,
+  TarifaHoraSalida,
   TemporadaConTarifas,
   MetodoPago,
 } from '../../types';
@@ -51,13 +51,14 @@ export function NuevaReservaModal({
   const [tipoEstancia, setTipoEstancia] = useState<TipoEstancia>('por_noche');
   const [fechaCheckIn, setFechaCheckIn] = useState(getDefaultCheckIn());
   const [fechaCheckOut, setFechaCheckOut] = useState(getDefaultCheckOut());
-  const [horas, setHoras] = useState(3);
+  const [horaEntradaSel, setHoraEntradaSel] = useState('');
+  const [salidaSel, setSalidaSel] = useState<TarifaHoraSalida | null>(null);
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('efectivo');
   const [montoPagado, setMontoPagado] = useState(0);
   const [notas, setNotas] = useState('');
 
   // Datos cargados del backend
-  const [tarifas, setTarifas] = useState<TarifaFranja[]>([]);
+  const [tarifasHorasSalida, setTarifasHorasSalida] = useState<TarifaHoraSalida[]>([]);
   const [temporadas, setTemporadas] = useState<TemporadaConTarifas[]>([]);
 
   useEffect(() => {
@@ -69,20 +70,48 @@ export function NuevaReservaModal({
     setTipoEstancia('por_noche');
     setFechaCheckIn(getDefaultCheckIn());
     setFechaCheckOut(getDefaultCheckOut());
-    setHoras(3);
+    setHoraEntradaSel('');
+    setSalidaSel(null);
     setMetodoPago('efectivo');
     setMontoPagado(0);
     setNotas('');
 
-    // Cargar tarifas y temporadas en background
+    // Cargar tarifas por hora de salida y temporadas en background
     Promise.all([
-      api.get<TarifaFranja[]>('/tarifas/franjas').catch(() => []),
+      api.get<TarifaHoraSalida[]>('/tarifas-horas-salida').catch(() => []),
       api.get<TemporadaConTarifas[]>('/tarifas/temporadas').catch(() => []),
     ]).then(([t, te]) => {
-      setTarifas(t);
+      setTarifasHorasSalida(t);
       setTemporadas(te);
     });
   }, [open]);
+
+  // Al cambiar de habitación o hora de entrada, la selección de salida ya no es válida
+  useEffect(() => {
+    setHoraEntradaSel('');
+    setSalidaSel(null);
+  }, [habitacion?.id]);
+
+  useEffect(() => {
+    setSalidaSel(null);
+  }, [horaEntradaSel]);
+
+  const entradasDisponibles = useMemo(() => {
+    if (!habitacion) return [];
+    const set = new Set(
+      tarifasHorasSalida
+        .filter((t) => t.tipo_habitacion === habitacion.tipo)
+        .map((t) => t.hora_entrada)
+    );
+    return Array.from(set).sort();
+  }, [habitacion, tarifasHorasSalida]);
+
+  const salidasDisponibles = useMemo(() => {
+    if (!habitacion || !horaEntradaSel) return [];
+    return tarifasHorasSalida
+      .filter((t) => t.tipo_habitacion === habitacion.tipo && t.hora_entrada === horaEntradaSel)
+      .sort((a, b) => a.cruza_dia - b.cruza_dia || a.hora_salida.localeCompare(b.hora_salida));
+  }, [habitacion, horaEntradaSel, tarifasHorasSalida]);
 
   const noches = useMemo(() => {
     if (!fechaCheckIn || !fechaCheckOut) return 0;
@@ -92,21 +121,42 @@ export function NuevaReservaModal({
     return Math.max(0, Math.ceil(diff));
   }, [fechaCheckIn, fechaCheckOut]);
 
+  // ── Fechas y duración efectivas para "por horas" (fecha del check-in + hora elegida) ──
+  const fechaCheckInEfectiva = useMemo(() => {
+    if (tipoEstancia !== 'por_horas' || !horaEntradaSel) return fechaCheckIn;
+    return `${fechaCheckIn.slice(0, 10)}T${horaEntradaSel.slice(0, 5)}`;
+  }, [tipoEstancia, fechaCheckIn, horaEntradaSel]);
+
+  const fechaCheckOutEfectiva = useMemo(() => {
+    if (tipoEstancia !== 'por_horas' || !salidaSel) return fechaCheckOut;
+    const fecha = salidaSel.cruza_dia
+      ? sumarDias(fechaCheckIn.slice(0, 10), 1)
+      : fechaCheckIn.slice(0, 10);
+    return `${fecha}T${salidaSel.hora_salida.slice(0, 5)}`;
+  }, [tipoEstancia, fechaCheckIn, fechaCheckOut, salidaSel]);
+
+  const horasCalculadas = useMemo(() => {
+    if (tipoEstancia !== 'por_horas' || !horaEntradaSel || !salidaSel) return null;
+    const ini = horaToMinutos(horaEntradaSel);
+    let fin = horaToMinutos(salidaSel.hora_salida);
+    if (salidaSel.cruza_dia) fin += 24 * 60;
+    return Math.round((fin - ini) / 60);
+  }, [tipoEstancia, horaEntradaSel, salidaSel]);
+
   const precio = useMemo(() => {
     if (!habitacion) return null;
     return calcularPrecio({
       tipoHabitacion: habitacion.tipo,
       tipoEstancia,
-      fechaCheckIn,
-      fechaCheckOut,
+      fechaCheckIn: fechaCheckInEfectiva,
+      fechaCheckOut: fechaCheckOutEfectiva,
       noches: tipoEstancia === 'por_noche' ? noches : null,
-      horas: tipoEstancia === 'por_horas' ? horas : null,
-      tarifas,
+      tarifaHoraSalida: tipoEstancia === 'por_horas' ? salidaSel : null,
       temporadas,
       cliente,
       precioBase: Number(habitacion.precio_base_noche),
     });
-  }, [habitacion, tipoEstancia, fechaCheckIn, fechaCheckOut, noches, horas, tarifas, temporadas, cliente]);
+  }, [habitacion, tipoEstancia, fechaCheckInEfectiva, fechaCheckOutEfectiva, noches, salidaSel, temporadas, cliente]);
 
   // ── Submit final ──
   async function handleSubmit() {
@@ -116,10 +166,10 @@ export function NuevaReservaModal({
       await api.post('/reservas', {
         cliente_id: cliente.id,
         habitacion_id: habitacion.id,
-        fecha_check_in: fechaCheckIn,
-        fecha_check_out: tipoEstancia === 'fecha_abierta' ? null : fechaCheckOut,
+        fecha_check_in: fechaCheckInEfectiva,
+        fecha_check_out: tipoEstancia === 'fecha_abierta' ? null : fechaCheckOutEfectiva,
         noches: tipoEstancia === 'por_noche' ? noches : null,
-        horas: tipoEstancia === 'por_horas' ? horas : null,
+        horas: tipoEstancia === 'por_horas' ? horasCalculadas : null,
         tipo_estancia: tipoEstancia,
         precio_total: precio.total,
         monto_pagado: montoPagado,
@@ -142,7 +192,10 @@ export function NuevaReservaModal({
   const puedeAvanzar = (() => {
     if (paso === 1) return !!cliente;
     if (paso === 2) return !!habitacion;
-    if (paso === 3) return precio !== null && precio.total >= 0;
+    if (paso === 3) {
+      if (tipoEstancia === 'por_horas') return !!horaEntradaSel && !!salidaSel;
+      return precio !== null && precio.total >= 0;
+    }
     return false;
   })();
 
@@ -179,9 +232,13 @@ export function NuevaReservaModal({
             setFechaCheckIn={setFechaCheckIn}
             fechaCheckOut={fechaCheckOut}
             setFechaCheckOut={setFechaCheckOut}
-            horas={horas}
-            setHoras={setHoras}
             noches={noches}
+            horaEntradaSel={horaEntradaSel}
+            setHoraEntradaSel={setHoraEntradaSel}
+            entradasDisponibles={entradasDisponibles}
+            salidaSel={salidaSel}
+            setSalidaSel={setSalidaSel}
+            salidasDisponibles={salidasDisponibles}
           />
         )}
         {paso === 4 && cliente && habitacion && precio && (
@@ -189,10 +246,10 @@ export function NuevaReservaModal({
             cliente={cliente}
             habitacion={habitacion}
             tipoEstancia={tipoEstancia}
-            fechaCheckIn={fechaCheckIn}
-            fechaCheckOut={fechaCheckOut}
+            fechaCheckIn={fechaCheckInEfectiva}
+            fechaCheckOut={fechaCheckOutEfectiva}
             noches={noches}
-            horas={horas}
+            horas={horasCalculadas ?? 0}
             precio={precio}
             metodoPago={metodoPago}
             setMetodoPago={setMetodoPago}
@@ -497,9 +554,13 @@ function PasoEstancia({
   setFechaCheckIn,
   fechaCheckOut,
   setFechaCheckOut,
-  horas,
-  setHoras,
   noches,
+  horaEntradaSel,
+  setHoraEntradaSel,
+  entradasDisponibles,
+  salidaSel,
+  setSalidaSel,
+  salidasDisponibles,
 }: {
   tipoEstancia: TipoEstancia;
   setTipoEstancia: (t: TipoEstancia) => void;
@@ -507,9 +568,13 @@ function PasoEstancia({
   setFechaCheckIn: (s: string) => void;
   fechaCheckOut: string;
   setFechaCheckOut: (s: string) => void;
-  horas: number;
-  setHoras: (n: number) => void;
   noches: number;
+  horaEntradaSel: string;
+  setHoraEntradaSel: (s: string) => void;
+  entradasDisponibles: string[];
+  salidaSel: TarifaHoraSalida | null;
+  setSalidaSel: (t: TarifaHoraSalida | null) => void;
+  salidasDisponibles: TarifaHoraSalida[];
 }) {
   return (
     <div className="space-y-4">
@@ -541,14 +606,18 @@ function PasoEstancia({
         </div>
       </div>
 
-      {/* Check-in */}
+      {/* Check-in: fecha completa para noche/fecha abierta, solo día para por horas */}
       <div>
-        <Label htmlFor="checkin">Check-in</Label>
+        <Label htmlFor="checkin">{tipoEstancia === 'por_horas' ? 'Fecha de check-in' : 'Check-in'}</Label>
         <Input
           id="checkin"
-          type="datetime-local"
-          value={fechaCheckIn}
-          onChange={(e) => setFechaCheckIn(e.target.value)}
+          type={tipoEstancia === 'por_horas' ? 'date' : 'datetime-local'}
+          value={tipoEstancia === 'por_horas' ? fechaCheckIn.slice(0, 10) : fechaCheckIn}
+          onChange={(e) =>
+            setFechaCheckIn(
+              tipoEstancia === 'por_horas' ? `${e.target.value}T00:00` : e.target.value
+            )
+          }
           className="mt-1"
         />
       </div>
@@ -570,20 +639,52 @@ function PasoEstancia({
         </div>
       )}
 
-      {/* Por horas → cantidad */}
+      {/* Por horas → hora de entrada y hora de salida (precio exacto de la tarifa) */}
       {tipoEstancia === 'por_horas' && (
-        <div>
-          <Label htmlFor="horas">Horas</Label>
-          <Input
-            id="horas"
-            type="number"
-            min={1}
-            max={12}
-            value={horas}
-            onChange={(e) => setHoras(Number(e.target.value))}
-            className="mt-1"
-          />
-        </div>
+        <>
+          <div>
+            <Label htmlFor="hora-entrada">Hora de entrada</Label>
+            <select
+              id="hora-entrada"
+              value={horaEntradaSel}
+              onChange={(e) => setHoraEntradaSel(e.target.value)}
+              className="mt-1 w-full h-10 px-3 rounded-md bg-bg-elevated border border-border-color text-text-primary"
+            >
+              <option value="">Selecciona...</option>
+              {entradasDisponibles.map((h) => (
+                <option key={h} value={h}>{h.slice(0, 5)}</option>
+              ))}
+            </select>
+            {entradasDisponibles.length === 0 && (
+              <p className="text-xs text-warning mt-1">
+                No hay tarifas por hora cargadas para este tipo de habitación.
+              </p>
+            )}
+          </div>
+
+          <div>
+            <Label htmlFor="hora-salida">Hora de salida</Label>
+            <select
+              id="hora-salida"
+              value={salidaSel ? `${salidaSel.hora_salida}_${salidaSel.cruza_dia}` : ''}
+              onChange={(e) => {
+                const encontrada = salidasDisponibles.find(
+                  (s) => `${s.hora_salida}_${s.cruza_dia}` === e.target.value
+                );
+                setSalidaSel(encontrada ?? null);
+              }}
+              disabled={!horaEntradaSel}
+              className="mt-1 w-full h-10 px-3 rounded-md bg-bg-elevated border border-border-color text-text-primary disabled:opacity-50"
+            >
+              <option value="">Selecciona...</option>
+              {salidasDisponibles.map((s) => (
+                <option key={`${s.hora_salida}_${s.cruza_dia}`} value={`${s.hora_salida}_${s.cruza_dia}`}>
+                  {s.hora_salida.slice(0, 5)}{s.cruza_dia ? ' (día siguiente)' : ''} — S/ {Number(s.precio).toFixed(2)}
+                </option>
+              ))}
+            </select>
+          </div>
+        </>
       )}
     </div>
   );
@@ -655,8 +756,11 @@ function PasoResumen({
           }
         />
         <SummaryRow label="Check-in" value={formatDateTime(fechaCheckIn)} />
-        {tipoEstancia === 'por_noche' && (
-          <SummaryRow label="Check-out" value={formatDateTime(fechaCheckOut)} />
+        {(tipoEstancia === 'por_noche' || tipoEstancia === 'por_horas') && (
+          <SummaryRow
+            label="Check-out"
+            value={fechaCheckOut ? formatDateTime(fechaCheckOut) : 'Selecciona hora de salida'}
+          />
         )}
       </div>
 
@@ -753,6 +857,13 @@ function getDefaultCheckOut(): string {
   d.setDate(d.getDate() + 1);
   d.setHours(11, 0, 0, 0); // 11am mañana
   return toLocalDateTimeString(d);
+}
+
+function sumarDias(fechaISO: string, dias: number): string {
+  const d = new Date(`${fechaISO}T00:00:00`);
+  d.setDate(d.getDate() + dias);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 function toLocalDateTimeString(d: Date): string {

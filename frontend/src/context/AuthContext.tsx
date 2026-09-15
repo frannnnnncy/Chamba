@@ -1,4 +1,4 @@
-﻿import {
+import {
   createContext,
   useCallback,
   useContext,
@@ -25,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Usuario | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Al iniciar, intenta restaurar la sesiÃ³n desde localStorage y verificarla
+  // Al iniciar, intenta restaurar la sesión desde localStorage y verificarla
   useEffect(() => {
     const stored = tokenStorage.getUser<Usuario>();
     if (!stored) {
@@ -33,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // Verifica que el token siga siendo vÃ¡lido pidiendo /me
+    // Verifica que el token siga siendo válido pidiendo /me
     api
       .get<Usuario>('/auth/me')
       .then((u) => {

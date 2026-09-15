@@ -248,6 +248,16 @@ export interface TarifaFranja {
   activo: number;
 }
 
+export interface TarifaHoraSalida {
+  id: number;
+  tipo_habitacion: TipoHabitacion;
+  hora_entrada: string;
+  hora_salida: string;
+  precio: string;
+  cruza_dia: number;
+  activo: number;
+}
+
 export interface TemporadaConTarifas {
   id: number;
   nombre: string;
