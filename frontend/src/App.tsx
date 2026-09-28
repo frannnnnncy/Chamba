@@ -19,6 +19,7 @@ import CajaPage from './pages/Caja';
 import FacturacionPage from './pages/Facturacion';
 import CuentasPage from './pages/Cuentas';
 import TiendaPage from './pages/TiendaPOS';
+import CafeteriaPage from './pages/CafeteriaPOS';
 import LavanderiaPage from './pages/Lavanderia';
 import AlmacenPage from './pages/Almacen';
 import MantenimientoPage from './pages/Mantenimiento';
@@ -99,6 +100,7 @@ export default function App() {
               <Route path="/configuracion" element={<RoleRoute roles={['admin']}><ConfiguracionPage /></RoleRoute>} />
               <Route path="/cuentas" element={<RoleRoute roles={['admin']}><CuentasPage /></RoleRoute>} />
               <Route path="/tiendita" element={<RoleRoute roles={['admin', 'recepcionista']}><TiendaPage /></RoleRoute>} />
+              <Route path="/cafeteria" element={<RoleRoute roles={['admin', 'recepcionista']}><CafeteriaPage /></RoleRoute>} />
               <Route path="/lavanderia" element={<RoleRoute roles={['admin', 'lavanderia']}><LavanderiaPage /></RoleRoute>} />
               <Route path="/almacen" element={<RoleRoute roles={['admin']}><AlmacenPage /></RoleRoute>} />
               <Route path="/mantenimiento" element={<RoleRoute roles={['admin', 'limpieza']}><MantenimientoPage /></RoleRoute>} />

@@ -14,6 +14,13 @@ import {
   Droplets,
   Save,
   Plus,
+  BedDouble,
+  Moon,
+  Snowflake,
+  Layers,
+  Shield,
+  Waves,
+  Clock,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
@@ -22,6 +29,7 @@ import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Label } from '../components/ui/Label';
 import { Input } from '../components/ui/Input';
+import { hoyLocal } from '../lib/fecha';
 
 type Tab = 'registro' | 'inventario' | 'entregas';
 
@@ -52,6 +60,16 @@ const CATEGORIA_LABEL: Record<string, string> = {
   cubrecolchon: 'Cubrecolchones',
   protector_almohada: 'Protectores de almohada',
   toalla: 'Toallas',
+};
+
+const CATEGORIA_ICON: Record<string, typeof BedDouble> = {
+  sabana: BedDouble,
+  almohada: Moon,
+  frazada: Snowflake,
+  colcha: Layers,
+  cubrecolchon: Shield,
+  protector_almohada: Shield,
+  toalla: Waves,
 };
 
 export default function LavanderiaPage() {
@@ -101,7 +119,7 @@ function TabButton({ active, onClick, icon: Icon, label }: {
 // ============================================================================
 
 function RegistroDiarioTab() {
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyLocal();
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [sabanas, setSabanas] = useState<number | ''>('');
@@ -154,7 +172,10 @@ function RegistroDiarioTab() {
     <Card className="max-w-xl">
       <CardContent className="p-5 space-y-4">
         <div>
-          <Label htmlFor="sabanas">Sábanas recibidas del nochero</Label>
+          <Label htmlFor="sabanas" className="flex items-center gap-1.5">
+            <BedDouble className="size-4 text-accent" />
+            Sábanas recibidas del nochero
+          </Label>
           <Input
             id="sabanas"
             type="number"
@@ -167,18 +188,23 @@ function RegistroDiarioTab() {
 
         <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer">
           <input type="checkbox" checked={tendido} onChange={(e) => setTendido(e.target.checked)} className="accent-accent size-4" />
+          <Moon className="size-4 text-accent shrink-0" />
           Tendido de almohadas completado (antes de las 11:00 am)
         </label>
 
         {tendido && (
           <div>
-            <Label htmlFor="hora-tendido">Hora del tendido</Label>
+            <Label htmlFor="hora-tendido" className="flex items-center gap-1.5">
+              <Clock className="size-4 text-accent" />
+              Hora del tendido
+            </Label>
             <Input id="hora-tendido" type="time" value={horaTendido} onChange={(e) => setHoraTendido(e.target.value)} className="mt-1" />
           </div>
         )}
 
         <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer">
           <input type="checkbox" checked={agua} onChange={(e) => setAgua(e.target.checked)} className="accent-accent size-4" />
+          <Droplets className="size-4 text-accent shrink-0" />
           Agua verificada
         </label>
 
@@ -235,16 +261,18 @@ function InventarioTab() {
   const totalGeneral = items.reduce((sum, it) => sum + it.cantidad, 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-h-[70vh] overflow-y-auto pr-1">
       <p className="text-sm text-text-secondary">
         {totalGeneral} unidades en total, en {items.length} ítems distintos
       </p>
       {Object.entries(porCategoria).map(([categoria, lista]) => {
         const subtotal = lista.reduce((sum, it) => sum + it.cantidad, 0);
+        const IconoCategoria = CATEGORIA_ICON[categoria] ?? Package;
         return (
           <div key={categoria}>
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-sm font-semibold text-text-primary">
+              <h3 className="text-sm font-semibold text-text-primary flex items-center gap-1.5">
+                <IconoCategoria className="size-4 text-accent" />
                 {CATEGORIA_LABEL[categoria] ?? categoria}
               </h3>
               <span className="text-xs text-text-muted">{subtotal} unidades</span>
@@ -345,7 +373,7 @@ function EntregasTab() {
 }
 
 function NuevaEntregaModal({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
-  const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(hoyLocal());
   const [detergente, setDetergente] = useState('3.5');
   const [jabon, setJabon] = useState('3');
   const [dawny, setDawny] = useState('2');
@@ -353,6 +381,21 @@ function NuevaEntregaModal({ open, onClose, onSaved }: { open: boolean; onClose:
   const [ayudin, setAyudin] = useState('650');
   const [entregadoA, setEntregadoA] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // El modal no se desmonta al cerrarse, así que sin este reset los campos
+  // (sobre todo "entregadoA") quedaban con los valores de la entrega anterior
+  // y parecía que la nueva entrega no se había registrado.
+  useEffect(() => {
+    if (open) {
+      setFecha(hoyLocal());
+      setDetergente('3.5');
+      setJabon('3');
+      setDawny('2');
+      setCloro('4');
+      setAyudin('650');
+      setEntregadoA('');
+    }
+  }, [open]);
 
   if (!open) return null;
 

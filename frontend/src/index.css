@@ -50,6 +50,13 @@
    GLOBAL
    ============================================================================ */
 
+html {
+  /* Aumenta el tamaño de letra en todos los módulos (~12.5% más grande que
+     el default de 16px) — como todo en Tailwind usa rem, esto escala texto
+     y espaciados juntos y proporcionalmente, sin romper los layouts. */
+  font-size: 112.5%;
+}
+
 html, body {
   background: var(--color-bg-base);
   color: var(--color-text-primary);

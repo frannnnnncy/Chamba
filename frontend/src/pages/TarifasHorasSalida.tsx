@@ -95,7 +95,7 @@ export default function TarifasHorasSalidaPage() {
 
   return (
     <div className="flex-1 flex flex-col">
-      <Header title="Tarifas por hora" subtitle="Precio según hora de entrada y hora de salida, por tipo de habitación" />
+      <Header title="Tarifas por hora" description="Precio según hora de entrada y hora de salida, por tipo de habitación" />
 
       <div className="p-4 md:p-6 grid gap-4 max-w-3xl">
         <Card>

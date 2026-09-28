@@ -11,6 +11,7 @@ import { api, ApiError } from '../../services/api';
 import { Card, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { cn } from '../../lib/cn';
+import { formatFechaLocal } from '../../lib/fecha';
 
 interface CuotaLimpieza {
   id: number;
@@ -266,8 +267,8 @@ function formatFechaRelativa(fecha: string): string {
   const ayer = new Date(hoy);
   ayer.setDate(hoy.getDate() - 1);
   const f = fecha;
-  const hoyStr = hoy.toISOString().slice(0, 10);
-  const ayerStr = ayer.toISOString().slice(0, 10);
+  const hoyStr = formatFechaLocal(hoy);
+  const ayerStr = formatFechaLocal(ayer);
   if (f === hoyStr) return 'Hoy';
   if (f === ayerStr) return 'Ayer';
   return new Date(f + 'T00:00:00').toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });

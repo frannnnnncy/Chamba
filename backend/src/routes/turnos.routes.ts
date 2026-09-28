@@ -37,12 +37,11 @@ turnosRouter.get(
       areas = ['limpieza', 'lavanderia', 'recepcion'];
     } else if (rol === 'recepcionista') {
       areas = ['limpieza', 'lavanderia'];
-    } else if (rol === 'limpieza' || rolSecundario === 'limpieza') {
-      areas = rolSecundario === 'lavanderia' || rol === 'lavanderia' ? ['limpieza', 'lavanderia'] : ['limpieza'];
-    } else if (rol === 'lavanderia' || rolSecundario === 'lavanderia') {
-      areas = ['lavanderia'];
     } else {
-      areas = [rol];
+      const areasSet = new Set<string>();
+      if (rol === 'limpieza' || rolSecundario === 'limpieza') areasSet.add('limpieza');
+      if (rol === 'lavanderia' || rolSecundario === 'lavanderia') areasSet.add('lavanderia');
+      areas = areasSet.size > 0 ? Array.from(areasSet) : [rol];
     }
 
     const placeholders = areas.map(() => '?').join(',');

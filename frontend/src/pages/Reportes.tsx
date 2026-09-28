@@ -23,6 +23,7 @@ import { Input } from '../components/ui/Input';
 import { Label } from '../components/ui/Label';
 import { Button } from '../components/ui/Button';
 import { METODO_PAGO_LABEL } from '../types';
+import { formatFechaLocal } from '../lib/fecha';
 import type { OcupacionDia, ReporteIngresos, ClienteTop, MetodoPago } from '../types';
 import { cn } from '../lib/cn';
 
@@ -79,7 +80,7 @@ export default function ReportesPage() {
 
   useEffect(() => {
     const today = new Date();
-    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    const fmt = formatFechaLocal;
     if (periodo === 'hoy') { setDesde(fmt(today)); setHasta(fmt(today)); }
     else if (periodo === 'semana') { const s = new Date(today); s.setDate(today.getDate() - 7); setDesde(fmt(s)); setHasta(fmt(today)); }
     else if (periodo === 'mes') { const s = new Date(today); s.setDate(today.getDate() - 30); setDesde(fmt(s)); setHasta(fmt(today)); }

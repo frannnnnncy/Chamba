@@ -17,6 +17,7 @@ import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth } from '../middleware/auth.js';
 import { NotFoundError } from '../utils/errors.js';
+import { hoyLocal } from '../utils/fecha.js';
 
 export const comprasInsumosRouter = Router();
 comprasInsumosRouter.use(requireAuth);
@@ -28,7 +29,7 @@ comprasInsumosRouter.use(requireAuth);
 comprasInsumosRouter.get(
   '/pagos',
   asyncHandler(async (_req, res) => {
-    const mesActual = new Date().toISOString().slice(0, 7);
+    const mesActual = hoyLocal().slice(0, 7);
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT p.*, r.fecha_pago, r.monto_pagado,
               CASE WHEN r.id IS NOT NULL THEN 1 ELSE 0 END AS pagado_este_mes
@@ -48,11 +49,53 @@ const registrarPagoSchema = z.object({
   monto_pagado: z.number().min(0).nullable().optional(),
 });
 
+const pagoUpsertSchema = z.object({
+  nombre: z.string().min(1).max(150),
+  dia_del_mes: z.number().int().min(1).max(31),
+  monto_estimado: z.number().min(0).nullable().optional(),
+  dias_antelacion_alerta: z.number().int().min(0).default(3),
+  notas: z.string().max(500).nullable().optional(),
+});
+
+// Nuevo servicio/pago recurrente (ej. luz, agua, internet)
+comprasInsumosRouter.post(
+  '/pagos',
+  asyncHandler(async (req, res) => {
+    const data = pagoUpsertSchema.parse(req.body);
+    const [result] = await db.query<ResultSetHeader>(
+      `INSERT INTO pagos_recurrentes (nombre, dia_del_mes, monto_estimado, dias_antelacion_alerta, notas, activo)
+       VALUES (?, ?, ?, ?, ?, 1)`,
+      [data.nombre, data.dia_del_mes, data.monto_estimado ?? null, data.dias_antelacion_alerta, data.notas ?? null]
+    );
+    res.status(201).json({ id: result.insertId, ok: true });
+  })
+);
+
+comprasInsumosRouter.put(
+  '/pagos/:id',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const data = pagoUpsertSchema.partial().parse(req.body);
+    const campos = Object.keys(data);
+    if (campos.length === 0) {
+      res.json({ ok: true });
+      return;
+    }
+    const sets = campos.map((c) => `${c} = ?`).join(', ');
+    const [result] = await db.query<ResultSetHeader>(
+      `UPDATE pagos_recurrentes SET ${sets} WHERE id = ?`,
+      [...campos.map((c) => (data as any)[c]), id]
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Servicio no encontrado');
+    res.json({ ok: true });
+  })
+);
+
 comprasInsumosRouter.post(
   '/pagos/registrar',
   asyncHandler(async (req, res) => {
     const data = registrarPagoSchema.parse(req.body);
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = hoyLocal();
     const mesActual = hoy.slice(0, 7);
     try {
       await db.query<ResultSetHeader>(

@@ -5,6 +5,7 @@ import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { NotFoundError } from '../utils/errors.js';
+import { hoyLocal } from '../utils/fecha.js';
 
 export const tarifasRouter = Router();
 tarifasRouter.use(requireAuth);
@@ -24,7 +25,7 @@ function getFranjaActual(): 'hasta_12' | 'hasta_19' | 'hasta_22' | 'madrugada' {
 // HELPER: detectar período especial activo hoy
 // ─────────────────────────────────────────────────────────────────────────────
 async function getPeriodoActivoHoy(): Promise<RowDataPacket | null> {
-  const hoy = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const hoy = hoyLocal(); // YYYY-MM-DD
   const [rows] = await db.query<RowDataPacket[]>(
     `SELECT * FROM periodos_especiales
      WHERE activo = 1
@@ -264,6 +265,159 @@ tarifasRouter.delete(
       'DELETE FROM periodos_especiales WHERE id = ?', [id]
     );
     if (result.affectedRows === 0) throw new NotFoundError('Período no encontrado');
+    res.json({ ok: true });
+  })
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Temporadas por noche (matrimonial, simple, etc. con precio distinto en
+// fiestas patrias, año nuevo, etc.) — usado por "Nueva reserva" al calcular
+// el precio de una estancia por_noche vía calcularPrecio().
+// ─────────────────────────────────────────────────────────────────────────────
+
+const TIPOS_HABITACION = [
+  'matrimonial_privada_ducha',
+  'matrimonial_bano',
+  'tv_cable',
+  'simple',
+  'doble_privada',
+  'doble_tv_cable',
+] as const;
+
+// GET /api/tarifas/temporadas — con sus precios por tipo de habitación anidados
+tarifasRouter.get(
+  '/temporadas',
+  asyncHandler(async (_req, res) => {
+    const [temporadas] = await db.query<RowDataPacket[]>(
+      `SELECT * FROM temporadas ORDER BY fecha_inicio DESC`
+    );
+    const [tarifas] = await db.query<RowDataPacket[]>(
+      `SELECT * FROM tarifas_noche_temporada`
+    );
+    const porTemporada = new Map<number, RowDataPacket[]>();
+    for (const t of tarifas) {
+      const arr = porTemporada.get(t.temporada_id) ?? [];
+      arr.push(t);
+      porTemporada.set(t.temporada_id, arr);
+    }
+    res.json(temporadas.map((t) => ({ ...t, tarifas: porTemporada.get(t.id) ?? [] })));
+  })
+);
+
+const createTemporadaSchema = z.object({
+  nombre: z.string().min(1).max(80),
+  tipo: z.enum(['regular', 'fiestas_patrias', 'año_nuevo', 'semana_santa', 'temporada_alta', 'otro']).default('otro'),
+  fecha_inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  fecha_fin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  multiplicador_precio: z.number().min(0).optional(),
+  notas: z.string().max(2000).nullable().optional(),
+  activo: z.boolean().optional().default(true),
+});
+
+// POST /api/tarifas/temporadas (admin) — crea la temporada y le siembra un
+// precio inicial por cada tipo de habitación (el promedio actual de esa
+// habitación), editable de inmediato desde la tabla.
+tarifasRouter.post(
+  '/temporadas',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const data = createTemporadaSchema.parse(req.body);
+
+    const [result] = await db.query<ResultSetHeader>(
+      `INSERT INTO temporadas (nombre, tipo, fecha_inicio, fecha_fin, multiplicador_precio, notas, activo)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        data.nombre, data.tipo, data.fecha_inicio, data.fecha_fin,
+        data.multiplicador_precio ?? 1.0, data.notas ?? null, data.activo ? 1 : 0,
+      ]
+    );
+    const temporadaId = result.insertId;
+
+    const [precioBase] = await db.query<RowDataPacket[]>(
+      `SELECT tipo, AVG(precio_base_noche) AS promedio FROM habitaciones GROUP BY tipo`
+    );
+    const promedioPorTipo = new Map(precioBase.map((r) => [r.tipo, Number(r.promedio) || 0]));
+
+    for (const tipo of TIPOS_HABITACION) {
+      await db.query(
+        `INSERT INTO tarifas_noche_temporada (temporada_id, tipo_habitacion, precio) VALUES (?, ?, ?)`,
+        [temporadaId, tipo, promedioPorTipo.get(tipo) ?? 0]
+      );
+    }
+
+    const [tarifas] = await db.query<RowDataPacket[]>(
+      `SELECT * FROM tarifas_noche_temporada WHERE temporada_id = ?`,
+      [temporadaId]
+    );
+    const [temporadas] = await db.query<RowDataPacket[]>(
+      `SELECT * FROM temporadas WHERE id = ?`,
+      [temporadaId]
+    );
+    res.status(201).json({ ...temporadas[0], tarifas });
+  })
+);
+
+const updateTemporadaSchema = createTemporadaSchema.partial();
+
+// PUT /api/tarifas/temporadas/:id (admin) — edita nombre/fechas/activo/etc.
+tarifasRouter.put(
+  '/temporadas/:id',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const data = updateTemporadaSchema.parse(req.body);
+
+    const fields: string[] = [];
+    const values: unknown[] = [];
+    for (const [key, val] of Object.entries(data)) {
+      if (val === undefined) continue;
+      fields.push(`${key} = ?`);
+      values.push(key === 'activo' ? (val ? 1 : 0) : val);
+    }
+    if (fields.length === 0) { res.json({ ok: true }); return; }
+    values.push(id);
+
+    const [result] = await db.query<ResultSetHeader>(
+      `UPDATE temporadas SET ${fields.join(', ')} WHERE id = ?`,
+      values
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Temporada no encontrada');
+    res.json({ ok: true });
+  })
+);
+
+// DELETE /api/tarifas/temporadas/:id (admin)
+tarifasRouter.delete(
+  '/temporadas/:id',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const [result] = await db.query<ResultSetHeader>(
+      'DELETE FROM temporadas WHERE id = ?', [id]
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Temporada no encontrada');
+    res.json({ ok: true });
+  })
+);
+
+const precioTemporadaSchema = z.object({
+  precio: z.number().min(0),
+});
+
+// PUT /api/tarifas/temporadas/precios/:id (admin) — edita el precio de UN
+// tipo de habitación dentro de una temporada (:id es el id de la fila en
+// tarifas_noche_temporada, igual que /tarifas/horas/:id).
+tarifasRouter.put(
+  '/temporadas/precios/:id',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const data = precioTemporadaSchema.parse(req.body);
+    const [result] = await db.query<ResultSetHeader>(
+      'UPDATE tarifas_noche_temporada SET precio = ? WHERE id = ?',
+      [data.precio, id]
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Tarifa no encontrada');
     res.json({ ok: true });
   })
 );

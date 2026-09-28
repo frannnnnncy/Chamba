@@ -14,10 +14,14 @@ import {
   ShoppingCart,
   ArrowDownCircle,
   ArrowUpCircle,
+  CalendarCheck,
+  UserCheck,
+  UserX,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useApi } from '../../hooks/useApi';
 import { useStockBajoCount } from '../../hooks/useStockBajoCount';
-import { api } from '../../services/api';
+import { api, ApiError } from '../../services/api';
 import { StatCard } from './StatCard';
 import { RoomsByFloor } from './RoomsByFloor';
 import { RoomLegend } from './RoomTile';
@@ -29,6 +33,7 @@ import { CobroHoraExtraModal } from './CobroHoraExtraModal';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import type { Habitacion, DashboardStats } from '../../types';
 import { useNavigate } from 'react-router-dom';
+import { hoyLocal, formatFechaLocal } from '../../lib/fecha';
 
 interface ReservaPasada {
   id: number;
@@ -41,6 +46,18 @@ interface ReservaPasada {
   habitacion_id: number;
   cliente_nombre: string;
   minutos_pasados: number;
+}
+
+interface LlegadaHoy {
+  id: number;
+  codigo: string;
+  fecha_check_in: string;
+  tipo_estancia: string;
+  habitacion_id: number;
+  habitacion_numero: string;
+  habitacion_piso: number;
+  cliente_nombre: string;
+  cliente_telefono: string | null;
 }
 
 interface CobrosResumenHoy {
@@ -65,7 +82,7 @@ export function AdminDashboard() {
 
   const cobrosHoy = useApi<CobrosResumenHoy>(() => api.get('/cobros/resumen/hoy'));
   const ventasHoy = useApi<VentasResumenHoy>(() => api.get('/productos/ventas/resumen/hoy'));
-  const mesActual = new Date().toISOString().slice(0, 7);
+  const mesActual = formatFechaLocal(new Date()).slice(0, 7);
   const gastosMes = useApi<GastoDelDia[]>(() => api.get(`/presupuesto/gastos?mes=${mesActual}`));
 
   const [pasadasDeHora, setPasadasDeHora] = useState<ReservaPasada[]>([]);
@@ -82,6 +99,53 @@ export function AdminDashboard() {
     return () => clearInterval(interval);
   }, []);
 
+  // Reservas programadas cuyo día de llegada ya es hoy — hay que confirmar
+  // si el huésped se presentó o marcarlo como no-show.
+  const [llegadasHoy, setLlegadasHoy] = useState<LlegadaHoy[]>([]);
+  const [busyLlegada, setBusyLlegada] = useState<number | null>(null);
+
+  function cargarLlegadasHoy() {
+    api.get<LlegadaHoy[]>('/reservas/llegan-hoy')
+      .then(data => setLlegadasHoy(data))
+      .catch(() => {});
+  }
+
+  useEffect(() => {
+    cargarLlegadasHoy();
+    const interval = setInterval(cargarLlegadasHoy, 60000);
+    return () => clearInterval(interval);
+  }, []);
+
+  async function marcarLlegada(r: LlegadaHoy) {
+    setBusyLlegada(r.id);
+    try {
+      await api.post(`/reservas/${r.id}/marcar-llegada`, {});
+      toast.success(`✓ Check-in confirmado — Hab. ${r.habitacion_numero}`);
+      cargarLlegadasHoy();
+      habs.refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Error');
+    } finally {
+      setBusyLlegada(null);
+    }
+  }
+
+  async function marcarNoShow(r: LlegadaHoy) {
+    const motivo = prompt(`¿Por qué no llegó ${r.cliente_nombre} (Hab. ${r.habitacion_numero})?`);
+    if (motivo === null) return;
+    setBusyLlegada(r.id);
+    try {
+      await api.post(`/reservas/${r.id}/cancelar`, { motivo: motivo.trim() || 'No se presentó', no_show: true });
+      toast.success('Reserva marcada como no-show');
+      cargarLlegadasHoy();
+      habs.refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Error');
+    } finally {
+      setBusyLlegada(null);
+    }
+  }
+
   function formatMinutos(min: number): string {
     if (min < 60) return `${min} min`;
     const h = Math.floor(min / 60);
@@ -89,7 +153,7 @@ export function AdminDashboard() {
     return m > 0 ? `${h}h ${m}min` : `${h}h`;
   }
 
-  const hoyISO = new Date().toISOString().slice(0, 10);
+  const hoyISO = hoyLocal();
   const hospedajeHoy = cobrosHoy.data?.total.total_monto ?? 0;
   const tiendaHoy = ventasHoy.data?.total_monto ?? 0;
   const gastosHoy = (gastosMes.data ?? [])
@@ -99,6 +163,55 @@ export function AdminDashboard() {
 
   return (
     <div className="space-y-6">
+      {llegadasHoy.length > 0 && (
+        <div className="bg-info/10 border-2 border-info/40 rounded-lg p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <CalendarCheck className="size-5 text-info shrink-0" />
+            <div>
+              <p className="text-text-primary font-semibold">
+                {llegadasHoy.length} reserva{llegadasHoy.length !== 1 ? 's' : ''} programada{llegadasHoy.length !== 1 ? 's' : ''} para hoy
+              </p>
+              <p className="text-xs text-text-secondary">Confirma si el huésped llegó, o márcalo como no-show si no se presentó</p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {llegadasHoy.map(r => (
+              <div key={r.id} className="flex items-center justify-between bg-bg-elevated rounded-md px-3 py-2 flex-wrap gap-2">
+                <div className="flex items-center gap-3">
+                  <div className="size-9 rounded-md bg-info/15 flex items-center justify-center">
+                    <span className="text-sm font-bold text-info">{r.habitacion_numero}</span>
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-text-primary">{r.cliente_nombre}</p>
+                    <p className="text-xs text-text-secondary">
+                      Piso {r.habitacion_piso} · {r.codigo} · {new Date(r.fecha_check_in).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => marcarLlegada(r)}
+                    disabled={busyLlegada === r.id}
+                    className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md bg-success/15 text-success hover:bg-success/25 transition-colors shrink-0 disabled:opacity-50"
+                  >
+                    <UserCheck className="size-3.5" />
+                    Llegó
+                  </button>
+                  <button
+                    onClick={() => marcarNoShow(r)}
+                    disabled={busyLlegada === r.id}
+                    className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md bg-danger/15 text-danger hover:bg-danger/25 transition-colors shrink-0 disabled:opacity-50"
+                  >
+                    <UserX className="size-3.5" />
+                    No llegó
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {pasadasDeHora.length > 0 && (
         <div className="bg-danger/10 border-2 border-danger/40 rounded-lg p-4 space-y-3">
           <div className="flex items-center gap-2">

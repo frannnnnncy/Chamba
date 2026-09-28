@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { Link } from 'react-router-dom';
 import {
   Sparkles,
   Clock,
@@ -9,20 +10,17 @@ import {
   AlertTriangle,
   Loader2,
   History,
-  Filter,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import { Header } from '../components/layout/Header';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
+import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
-import { Label } from '../components/ui/Label';
 import { Modal } from '../components/dialogs/Modal';
 import { cn } from '../lib/cn';
-import type { LimpiezaRegistro } from '../types';
+import type { LimpiezaRegistro, Rol } from '../types';
 
 const ESTADOS_LIMPIEZA = {
   pendiente: { label: 'Por limpiar', color: 'warning', icon: Sparkles },
@@ -32,41 +30,9 @@ const ESTADOS_LIMPIEZA = {
   rechazada: { label: 'Rechazada', color: 'danger', icon: XCircle },
 } as const;
 
-const TURNO_LABEL: Record<string, string> = {
-  mañana: 'Mañana',
-  tarde: 'Tarde',
-  noche: 'Noche',
-};
-
-type Tab = 'pendientes' | 'historial';
-
-interface HistorialRegistro {
-  id: number;
-  estado: string;
-  turno: string | null;
-  fecha_creacion: string;
-  fecha_inicio_limpieza: string | null;
-  fecha_fin_limpieza: string | null;
-  fecha_validacion: string | null;
-  duracion_minutos: number | null;
-  habitacion_numero: string;
-  habitacion_piso: number;
-  empleado_nombre: string | null;
-  validador_nombre: string | null;
-  notas_limpieza: string | null;
-  notas_validacion: string | null;
-  motivo_rechazo: string | null;
-}
-
-interface EmpleadoLimpieza {
-  id: number;
-  nombre: string;
-}
-
 export default function LimpiezaPage() {
   const { user } = useAuth();
   const { on } = useSocket();
-  const [tab, setTab] = useState<Tab>('pendientes');
 
   const { data, loading, error, refetch } = useApi<LimpiezaRegistro[]>(() =>
     api.get('/limpieza/pendientes?_t=' + Date.now())
@@ -97,47 +63,6 @@ export default function LimpiezaPage() {
     return () => { off1(); off2(); off3(); off4(); off5(); off6(); };
   }, [on, refetch, user]);
 
-  // Historial
-  const [historial, setHistorial] = useState<HistorialRegistro[]>([]);
-  const [loadingHistorial, setLoadingHistorial] = useState(false);
-  const [empleados, setEmpleados] = useState<EmpleadoLimpieza[]>([]);
-  const [filtroDesde, setFiltroDesde] = useState('');
-  const [filtroHasta, setFiltroHasta] = useState('');
-  const [filtroTurno, setFiltroTurno] = useState('');
-  const [filtroEmpleado, setFiltroEmpleado] = useState('');
-
-  useEffect(() => {
-    if (tab === 'historial') {
-      cargarEmpleados();
-      cargarHistorial();
-    }
-  }, [tab]);
-
-  async function cargarEmpleados() {
-    try {
-      const data = await api.get<EmpleadoLimpieza[]>('/limpieza/empleados');
-      setEmpleados(data);
-    } catch { }
-  }
-
-  async function cargarHistorial() {
-    setLoadingHistorial(true);
-    try {
-      const params = new URLSearchParams();
-      if (filtroDesde) params.set('desde', filtroDesde);
-      if (filtroHasta) params.set('hasta', filtroHasta);
-      if (filtroTurno) params.set('turno', filtroTurno);
-      if (filtroEmpleado) params.set('empleado_id', filtroEmpleado);
-      const q = params.toString() ? '?' + params.toString() : '';
-      const data = await api.get<HistorialRegistro[]>('/limpieza/historial' + q);
-      setHistorial(data);
-    } catch (e) {
-      toast.error('Error cargando historial');
-    } finally {
-      setLoadingHistorial(false);
-    }
-  }
-
   const [modalRechazar, setModalRechazar] = useState<LimpiezaRegistro | null>(null);
 
   if (!user) return null;
@@ -153,193 +78,60 @@ export default function LimpiezaPage() {
       <Header
         title="Limpieza"
         description={esLimpieza ? 'Habitaciones que necesitan tu atención' : 'Flujo de limpieza y validación'}
+        actions={
+          <Link to="/reportes-personal" className="text-xs font-medium text-accent hover:underline flex items-center gap-1.5">
+            <History className="size-3.5" />Ver historial en Reportes de Personal
+          </Link>
+        }
       />
 
       <div className="flex-1 p-4 md:p-8 space-y-4">
-        {/* Tabs */}
-        <div className="flex gap-1 border-b border-border-color">
-          <button type="button" onClick={() => setTab('pendientes')}
-            className={cn('flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px transition',
-              tab === 'pendientes' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'
-            )}
-          >
-            <Sparkles className="size-4" />Pendientes
-            {registros.length > 0 && (
-              <span className="ml-1 px-1.5 py-0.5 rounded-full bg-accent/20 text-accent text-xs">{registros.length}</span>
-            )}
-          </button>
-          <button type="button" onClick={() => setTab('historial')}
-            className={cn('flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px transition',
-              tab === 'historial' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'
-            )}
-          >
-            <History className="size-4" />Historial
-          </button>
+        <div className="flex items-center gap-2">
+          <Sparkles className="size-4 text-accent" />
+          <p className="text-sm font-medium text-text-primary">Pendientes</p>
+          {registros.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-accent/20 text-accent text-xs">{registros.length}</span>
+          )}
         </div>
 
-        {/* ── TAB PENDIENTES ── */}
-        {tab === 'pendientes' && (
-          <>
-            {muestraBanner && (
-              <div className="bg-accent/10 border-2 border-accent/40 rounded-lg p-4 flex items-center gap-4">
-                <AlertTriangle className="size-6 text-accent shrink-0" />
-                <div>
-                  <p className="text-text-primary font-medium">{porValidar.length} habitación(es) lista(s) para validar</p>
-                  <p className="text-sm text-text-secondary">Revisa cada una y valida o rechaza la limpieza.</p>
-                </div>
-              </div>
-            )}
-
-            {loading && <div className="flex items-center justify-center py-12"><Loader2 className="size-6 text-accent animate-spin" /></div>}
-            {error && <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">Error: {error}</div>}
-
-            {!loading && !error && registros.length === 0 && (
-              <Card>
-                <CardContent className="p-12 text-center">
-                  <div className="size-16 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-3">
-                    <CheckCircle2 className="size-8 text-success" />
-                  </div>
-                  <p className="text-text-primary font-medium text-lg">¡Todo está limpio!</p>
-                  <p className="text-sm text-text-secondary mt-1">No hay habitaciones pendientes en este momento.</p>
-                </CardContent>
-              </Card>
-            )}
-
-            {!loading && registros.length > 0 && (
-              <div className="space-y-3">
-                {registros.map((r) => (
-                  <RegistroCard
-                    key={r.id}
-                    registro={r}
-                    userRol={user.rol}
-                    userRolSecundario={user.rol_secundario ?? null}
-                    userId={user.id}
-                    onActionDone={refetch}
-                    onRechazar={() => setModalRechazar(r)}
-                  />
-                ))}
-              </div>
-            )}
-          </>
+        {muestraBanner && (
+          <div className="bg-accent/10 border-2 border-accent/40 rounded-lg p-4 flex items-center gap-4">
+            <AlertTriangle className="size-6 text-accent shrink-0" />
+            <div>
+              <p className="text-text-primary font-medium">{porValidar.length} habitación(es) lista(s) para validar</p>
+              <p className="text-sm text-text-secondary">Revisa cada una y valida o rechaza la limpieza.</p>
+            </div>
+          </div>
         )}
 
-        {/* ── TAB HISTORIAL ── */}
-        {tab === 'historial' && (
-          <div className="space-y-4">
-            {/* Filtros */}
-            <Card>
-              <CardHeader><CardTitle className="flex items-center gap-2"><Filter className="size-4 text-accent" />Filtros</CardTitle></CardHeader>
-              <CardContent className="p-4">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div>
-                    <Label htmlFor="desde">Desde</Label>
-                    <Input id="desde" type="date" value={filtroDesde} onChange={e => setFiltroDesde(e.target.value)} className="mt-1" />
-                  </div>
-                  <div>
-                    <Label htmlFor="hasta">Hasta</Label>
-                    <Input id="hasta" type="date" value={filtroHasta} onChange={e => setFiltroHasta(e.target.value)} className="mt-1" />
-                  </div>
-                  <div>
-                    <Label htmlFor="turno">Turno</Label>
-                    <select id="turno" value={filtroTurno} onChange={e => setFiltroTurno(e.target.value)}
-                      className="w-full h-10 px-3 rounded-md bg-bg-elevated border border-border-color text-text-primary mt-1 text-sm"
-                    >
-                      <option value="">Todos</option>
-                      <option value="mañana">Mañana</option>
-                      <option value="tarde">Tarde</option>
-                      <option value="noche">Noche</option>
-                    </select>
-                  </div>
-                  <div>
-                    <Label htmlFor="empleado">Empleado</Label>
-                    <select id="empleado" value={filtroEmpleado} onChange={e => setFiltroEmpleado(e.target.value)}
-                      className="w-full h-10 px-3 rounded-md bg-bg-elevated border border-border-color text-text-primary mt-1 text-sm"
-                    >
-                      <option value="">Todos</option>
-                      {empleados.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-                    </select>
-                  </div>
-                </div>
-                <div className="flex justify-end mt-3">
-                  <Button size="sm" onClick={cargarHistorial} isLoading={loadingHistorial}>
-                    <Filter className="size-4" />Aplicar filtros
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+        {loading && <div className="flex items-center justify-center py-12"><Loader2 className="size-6 text-accent animate-spin" /></div>}
+        {error && <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">Error: {error}</div>}
 
-            {/* Resumen por turno */}
-            {historial.length > 0 && (
-              <div className="grid grid-cols-3 gap-3">
-                {['mañana', 'tarde', 'noche'].map(turno => {
-                  const delTurno = historial.filter(h => h.turno === turno);
-                  const validadas = delTurno.filter(h => h.estado === 'validada_por_recepcion').length;
-                  return (
-                    <Card key={turno}>
-                      <CardContent className="p-4">
-                        <p className="text-xs text-text-muted uppercase mb-1">{TURNO_LABEL[turno]}</p>
-                        <p className="text-2xl font-bold text-text-primary tabular-nums">{delTurno.length}</p>
-                        <p className="text-xs text-success mt-1">{validadas} validadas</p>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
+        {!loading && !error && registros.length === 0 && (
+          <Card>
+            <CardContent className="p-12 text-center">
+              <div className="size-16 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-3">
+                <CheckCircle2 className="size-8 text-success" />
               </div>
-            )}
+              <p className="text-text-primary font-medium text-lg">¡Todo está limpio!</p>
+              <p className="text-sm text-text-secondary mt-1">No hay habitaciones pendientes en este momento.</p>
+            </CardContent>
+          </Card>
+        )}
 
-            {/* Lista historial */}
-            {loadingHistorial && <div className="flex justify-center py-8"><Loader2 className="size-6 text-accent animate-spin" /></div>}
-
-            {!loadingHistorial && historial.length === 0 && (
-              <Card>
-                <CardContent className="p-12 text-center text-text-secondary">No hay registros para los filtros seleccionados.</CardContent>
-              </Card>
-            )}
-
-            {!loadingHistorial && historial.length > 0 && (
-              <div className="space-y-2">
-                {historial.map(h => {
-                  const meta = ESTADOS_LIMPIEZA[h.estado as keyof typeof ESTADOS_LIMPIEZA] ?? { label: h.estado, color: 'default', icon: Sparkles };
-                  const Icon = meta.icon;
-                  const colorText = {
-                    warning: 'text-warning', info: 'text-info', accent: 'text-accent',
-                    success: 'text-success', danger: 'text-danger', default: 'text-text-secondary',
-                  }[meta.color as string] ?? 'text-text-secondary';
-
-                  return (
-                    <Card key={h.id}>
-                      <CardContent className="p-4 flex items-center gap-4 flex-wrap">
-                        <div className="size-12 rounded-lg bg-bg-elevated border border-border-color flex items-center justify-center shrink-0">
-                          <span className="text-lg font-bold text-text-primary">{h.habitacion_numero}</span>
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <p className="font-medium text-text-primary">Hab. {h.habitacion_numero} · Piso {h.habitacion_piso}</p>
-                            <span className={cn('flex items-center gap-1 text-xs font-medium', colorText)}>
-                              <Icon className="size-3" />{meta.label}
-                            </span>
-                            {h.turno && (
-                              <span className="text-xs px-2 py-0.5 rounded-full bg-bg-elevated border border-border-color text-text-secondary">
-                                {TURNO_LABEL[h.turno] ?? h.turno}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-text-secondary mt-1 flex gap-3 flex-wrap">
-                            {h.empleado_nombre && <span>👤 {h.empleado_nombre}</span>}
-                            {h.duracion_minutos && <span>⏱ {h.duracion_minutos} min</span>}
-                            {h.validador_nombre && <span>✓ {h.validador_nombre}</span>}
-                            <span>{new Date(h.fecha_creacion).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-                          </div>
-                          {h.motivo_rechazo && (
-                            <p className="text-xs text-danger mt-1">Rechazada: {h.motivo_rechazo}</p>
-                          )}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
+        {!loading && registros.length > 0 && (
+          <div className="space-y-3">
+            {registros.map((r) => (
+              <RegistroCard
+                key={r.id}
+                registro={r}
+                userRol={user.rol}
+                userRolSecundario={user.rol_secundario ?? null}
+                userId={user.id}
+                onActionDone={refetch}
+                onRechazar={() => setModalRechazar(r)}
+              />
+            ))}
           </div>
         )}
       </div>
@@ -358,8 +150,8 @@ export default function LimpiezaPage() {
 // ============================================================================
 interface RegistroCardProps {
   registro: LimpiezaRegistro;
-  userRol: 'admin' | 'recepcionista' | 'limpieza';
-  userRolSecundario: 'recepcionista' | 'limpieza' | null;
+  userRol: Rol;
+  userRolSecundario: Rol | null;
   userId: number;
   onActionDone: () => void;
   onRechazar: () => void;

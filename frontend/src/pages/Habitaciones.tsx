@@ -13,6 +13,8 @@ import {
   Wifi,
   Flame,
   Wind,
+  Armchair,
+  Calendar,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
@@ -27,6 +29,16 @@ import { CobroRapidoModal } from '../components/cobros/CobroRapidoModal';
 import { TIPO_HABITACION_LABEL } from '../types';
 import { cn } from '../lib/cn';
 import type { Habitacion } from '../types';
+
+// El GET /habitaciones ya trae al huésped/reserva actual vía LEFT JOIN
+// (para el mapa del dashboard); acá reutilizamos esos mismos campos para
+// mostrar la fecha de check-in en la tarjeta de una habitación reservada.
+interface HabitacionConHuesped extends Habitacion {
+  huesped_nombre?: string | null;
+  fecha_check_in?: string | null;
+  fecha_check_out?: string | null;
+  monto_pendiente?: number | string | null;
+}
 
 type FiltroEstado = 'todas' | 'disponible' | 'ocupada' | 'reservada' | 'por_limpiar' | 'en_limpieza';
 
@@ -44,7 +56,7 @@ export default function HabitacionesPage() {
   const esAdmin = user?.rol === 'admin';
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const habs = useApi<Habitacion[]>(() => api.get('/habitaciones'));
+  const habs = useApi<HabitacionConHuesped[]>(() => api.get('/habitaciones'));
 
   const [creando, setCreando] = useState(false);
   const [editando, setEditando] = useState<Habitacion | null>(null);
@@ -117,7 +129,7 @@ export default function HabitacionesPage() {
     en_limpieza: habsActivas.filter(h => h.estado_limpieza === 'en_limpieza').length,
   };
 
-  const porPiso = habsFiltradas.reduce<Record<number, Habitacion[]>>((acc, h) => {
+  const porPiso = habsFiltradas.reduce<Record<number, HabitacionConHuesped[]>>((acc, h) => {
     if (!acc[h.piso]) acc[h.piso] = [];
     acc[h.piso].push(h);
     return acc;
@@ -231,7 +243,7 @@ export default function HabitacionesPage() {
 }
 
 function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
-  hab: Habitacion; esAdmin: boolean;
+  hab: HabitacionConHuesped; esAdmin: boolean;
   onClick: () => void;
   onEdit: (e: React.MouseEvent) => void;
   onDesactivar: (e: React.MouseEvent) => void;
@@ -240,26 +252,26 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
   const activa = !!hab.activo;
   const fueraServicio = hab.estado_ocupacion === 'fuera_de_servicio';
 
-  const estadoColor = {
-    disponible_limpia: 'border-success/40',
-    disponible_sucia: 'border-warning/40',
-    ocupada: 'border-info/40',
-    reservada: 'border-purple-500/40',
-    fuera_de_servicio: 'border-danger/40',
+  const estadoStyles = {
+    disponible_limpia: 'border-success bg-success/10',
+    disponible_sucia: 'border-warning bg-warning/10',
+    ocupada: 'border-info bg-info/10',
+    reservada: 'border-purple-500 bg-purple-500/10',
+    fuera_de_servicio: 'border-danger bg-danger/10',
   };
 
   const getEstadoKey = () => {
     if (hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'limpia') return 'disponible_limpia';
     if (hab.estado_ocupacion === 'disponible') return 'disponible_sucia';
-    return hab.estado_ocupacion as keyof typeof estadoColor;
+    return hab.estado_ocupacion as keyof typeof estadoStyles;
   };
 
   return (
     <Card
       className={cn(
-        'transition cursor-pointer hover:shadow-md hover:scale-[1.02]',
+        'transition cursor-pointer hover:shadow-md hover:scale-[1.02] border-2',
         !activa && 'opacity-60',
-        estadoColor[getEstadoKey()] || 'border-border-color'
+        estadoStyles[getEstadoKey()] || 'border-border-color'
       )}
       onClick={onClick}
     >
@@ -290,19 +302,27 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
 
         {/* Amenities */}
         <div className="flex flex-wrap gap-1.5">
-          {hab.bano_privado && <Amenity icon={Bath} label="Baño privado" />}
-          {hab.bano_con_jacuzzi && <Amenity icon={Bath} label="Jacuzzi" />}
-          {hab.tiene_tv && <Amenity icon={Tv} label="TV" />}
-          {hab.tiene_cable_tv && <Amenity icon={Tv} label="Cable" />}
-          {hab.tiene_wifi && <Amenity icon={Wifi} label="WiFi" />}
-          {hab.tiene_calefaccion && <Amenity icon={Flame} label="Calefacción" />}
-          {hab.tiene_balcon && <Amenity icon={Wind} label="Balcón" />}
+          {!!hab.bano_privado && <Amenity icon={Bath} label="Baño privado" />}
+          {!!hab.bano_con_jacuzzi && <Amenity icon={Bath} label="Jacuzzi" />}
+          {!!hab.tiene_tv && <Amenity icon={Tv} label="TV" />}
+          {!!hab.tiene_cable_tv && <Amenity icon={Tv} label="Cable" />}
+          {!!hab.tiene_wifi && <Amenity icon={Wifi} label="WiFi" />}
+          {!!hab.tiene_calefaccion && <Amenity icon={Flame} label="Calefacción" />}
+          {!!hab.tiene_balcon && <Amenity icon={Wind} label="Balcón" />}
         </div>
 
         {/* Camas */}
         {hab.camas && hab.camas.length > 0 && (
           <div className="text-xs text-text-secondary">
             {hab.camas.map(c => `${c.cantidad}× ${c.tipo_cama.replace(/_/g, ' ')}`).join(', ')}
+          </div>
+        )}
+
+        {/* Mobiliario con problemas */}
+        {hab.mobiliario && hab.mobiliario.some(m => m.estado !== 'bueno') && (
+          <div className="text-xs font-medium px-2 py-1 rounded-md bg-warning/10 text-warning border border-warning/30 flex items-center gap-1">
+            <Armchair className="size-3.5" />
+            Mobiliario: {hab.mobiliario.filter(m => m.estado !== 'bueno').length} ítem(s) por revisar
           </div>
         )}
 
@@ -327,6 +347,16 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
           </span>
           <span className="text-xs text-text-muted">Click para detalles →</span>
         </div>
+
+        {/* Fecha reservada */}
+        {hab.estado_ocupacion === 'reservada' && hab.fecha_check_in && (
+          <div className="text-xs font-medium px-2 py-1 rounded-md bg-purple-500/10 text-purple-400 border border-purple-500/30 flex items-center gap-1.5">
+            <Calendar className="size-3.5" />
+            Reservada para: {new Date(hab.fecha_check_in).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
+            {hab.fecha_check_in && ` · ${new Date(hab.fecha_check_in).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}`}
+            {hab.huesped_nombre && ` · ${hab.huesped_nombre}`}
+          </div>
+        )}
 
         {/* Precio */}
         <div className="pt-2 border-t border-border-color flex justify-between items-center">

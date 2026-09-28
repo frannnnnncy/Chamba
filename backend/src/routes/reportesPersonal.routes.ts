@@ -14,6 +14,7 @@ import { db } from '../config/db.js';
 import type { RowDataPacket } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { hoyLocal } from '../utils/fecha.js';
 
 export const reportesPersonalRouter = Router();
 reportesPersonalRouter.use(requireAuth);
@@ -27,7 +28,7 @@ reportesPersonalRouter.post(
     const ahora = new Date();
     const horaActual = ahora.toTimeString().slice(0, 8);
     const hoyDiaSemana = diasSemana[ahora.getDay()];
-    const hoy = ahora.toISOString().slice(0, 10);
+    const hoy = hoyLocal();
 
     const [turnos] = await db.query<RowDataPacket[]>(
       `SELECT p.turno_id, t.area, t.hora_inicio, t.hora_fin
@@ -66,7 +67,7 @@ reportesPersonalRouter.get(
   requireRole('admin'),
   asyncHandler(async (req, res) => {
     const fechaSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-    const fecha = fechaSchema.parse(req.query.fecha ?? new Date().toISOString().slice(0, 10));
+    const fecha = fechaSchema.parse(req.query.fecha ?? hoyLocal());
 
     const [sesiones] = await db.query<RowDataPacket[]>(
       `SELECT

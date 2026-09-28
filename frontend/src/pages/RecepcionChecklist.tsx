@@ -14,6 +14,7 @@ import { Button } from '../components/ui/Button';
 import { Label } from '../components/ui/Label';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/cn';
+import { formatFechaLocal } from '../lib/fecha';
 
 // ----------------------------------------------------------------------------
 // Tipos
@@ -73,7 +74,7 @@ function lunesDeEstaSemana(): string {
   const diff = dia === 0 ? -6 : 1 - dia;
   const lunes = new Date(hoy);
   lunes.setDate(hoy.getDate() + diff);
-  return lunes.toISOString().slice(0, 10);
+  return formatFechaLocal(lunes);
 }
 
 // ----------------------------------------------------------------------------
@@ -89,7 +90,7 @@ export default function RecepcionChecklistPage() {
 
   return (
     <div className="flex-1 flex flex-col">
-      <Header title="Recepción" subtitle="Checklist diario por turno y reportes semanales" />
+      <Header title="Recepción" description="Checklist diario por turno y reportes semanales" />
 
       <div className="p-4 md:p-6">
         <div className="flex gap-1 mb-5 border-b border-border-color">

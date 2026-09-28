@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { toast } from 'sonner';
 import {
   User,
@@ -10,6 +10,10 @@ import {
   ArrowRight,
   Loader2,
   Star,
+  Users,
+  Baby,
+  UserPlus,
+  X,
 } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
 import { Button } from '../ui/Button';
@@ -33,6 +37,15 @@ interface NuevaReservaModalProps {
   open: boolean;
   onClose: () => void;
   onCreated: () => void;
+  /** Pre-selecciona esta habitación (ej. al abrir desde "Reserva programable" de una habitación puntual) */
+  habitacionInicial?: Habitacion | null;
+}
+
+interface Acompanante {
+  nombres: string;
+  apellidos: string;
+  es_menor_edad: boolean;
+  edad: number | null;
 }
 
 type Paso = 1 | 2 | 3 | 4;
@@ -41,6 +54,7 @@ export function NuevaReservaModal({
   open,
   onClose,
   onCreated,
+  habitacionInicial,
 }: NuevaReservaModalProps) {
   const [paso, setPaso] = useState<Paso>(1);
   const [busy, setBusy] = useState(false);
@@ -57,6 +71,10 @@ export function NuevaReservaModal({
   const [montoPagado, setMontoPagado] = useState(0);
   const [notas, setNotas] = useState('');
 
+  // Acompañantes (además del titular): un menor de edad requiere nombre y
+  // edad sí o sí; un adulto acompañante es opcional de registrar.
+  const [acompanantes, setAcompanantes] = useState<Acompanante[]>([]);
+
   // Datos cargados del backend
   const [tarifasHorasSalida, setTarifasHorasSalida] = useState<TarifaHoraSalida[]>([]);
   const [temporadas, setTemporadas] = useState<TemporadaConTarifas[]>([]);
@@ -66,7 +84,7 @@ export function NuevaReservaModal({
     // Resetear todo al abrir
     setPaso(1);
     setCliente(null);
-    setHabitacion(null);
+    setHabitacion(habitacionInicial ?? null);
     setTipoEstancia('por_noche');
     setFechaCheckIn(getDefaultCheckIn());
     setFechaCheckOut(getDefaultCheckOut());
@@ -75,6 +93,7 @@ export function NuevaReservaModal({
     setMetodoPago('efectivo');
     setMontoPagado(0);
     setNotas('');
+    setAcompanantes([]);
 
     // Cargar tarifas por hora de salida y temporadas en background
     Promise.all([
@@ -84,7 +103,7 @@ export function NuevaReservaModal({
       setTarifasHorasSalida(t);
       setTemporadas(te);
     });
-  }, [open]);
+  }, [open, habitacionInicial]);
 
   // Al cambiar de habitación o hora de entrada, la selección de salida ya no es válida
   useEffect(() => {
@@ -163,7 +182,7 @@ export function NuevaReservaModal({
     if (!cliente || !habitacion || !precio) return;
     setBusy(true);
     try {
-      await api.post('/reservas', {
+      const reserva = await api.post<{ id: number; codigo: string }>('/reservas', {
         cliente_id: cliente.id,
         habitacion_id: habitacion.id,
         fecha_check_in: fechaCheckInEfectiva,
@@ -179,6 +198,16 @@ export function NuevaReservaModal({
         origen: 'presencial',
         notas: notas.trim() || null,
       });
+
+      if (acompanantes.length > 0) {
+        const resultados = await Promise.allSettled(
+          acompanantes.map((a) => api.post(`/reservas/${reserva.id}/acompanantes`, a))
+        );
+        if (resultados.some((r) => r.status === 'rejected')) {
+          toast.warning('La reserva se creó, pero algún acompañante no se pudo guardar');
+        }
+      }
+
       toast.success(`Reserva creada para ${cliente.nombres} ${cliente.apellidos}`);
       onCreated();
     } catch (err) {
@@ -222,7 +251,7 @@ export function NuevaReservaModal({
       <div className="min-h-[280px]">
         {paso === 1 && <PasoCliente cliente={cliente} onSelect={setCliente} />}
         {paso === 2 && (
-          <PasoHabitacion habitacion={habitacion} onSelect={setHabitacion} />
+          <PasoHabitacion habitacion={habitacion} onSelect={setHabitacion} incluirSiempre={habitacionInicial} />
         )}
         {paso === 3 && (
           <PasoEstancia
@@ -257,6 +286,8 @@ export function NuevaReservaModal({
             setMontoPagado={setMontoPagado}
             notas={notas}
             setNotas={setNotas}
+            acompanantes={acompanantes}
+            setAcompanantes={setAcompanantes}
           />
         )}
       </div>
@@ -437,9 +468,9 @@ function PasoCliente({
               <p className="text-xs text-text-secondary">
                 {c.tipo_documento}: {c.numero_documento}
                 {c.tipo_cliente === 'frecuente' &&
-                  Number(c.descuento_porcentaje) > 0 && (
+                  Number(c.descuento_monto) > 0 && (
                     <span className="text-accent ml-2">
-                      · {Number(c.descuento_porcentaje).toFixed(0)}% desc.
+                      · S/ {Number(c.descuento_monto).toFixed(2)} desc.
                     </span>
                   )}
               </p>
@@ -466,9 +497,12 @@ function PasoCliente({
 function PasoHabitacion({
   habitacion,
   onSelect,
+  incluirSiempre,
 }: {
   habitacion: Habitacion | null;
   onSelect: (h: Habitacion) => void;
+  /** Habitación que debe aparecer sí o sí (ej. reserva programable desde una habitación puntual), aunque ahora mismo no esté disponible/limpia */
+  incluirSiempre?: Habitacion | null;
 }) {
   const [habs, setHabs] = useState<Habitacion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -482,10 +516,13 @@ function PasoHabitacion({
           (h) =>
             h.estado_ocupacion === 'disponible' && h.estado_limpieza === 'limpia'
         );
+        if (incluirSiempre && !dispo.some((h) => h.id === incluirSiempre.id)) {
+          dispo.unshift(incluirSiempre);
+        }
         setHabs(dispo);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [incluirSiempre?.id]);
 
   if (loading) {
     return (
@@ -585,7 +622,7 @@ function PasoEstancia({
       {/* Tipo de estancia */}
       <div>
         <Label>Tipo de estancia</Label>
-        <div className="grid grid-cols-3 gap-2 mt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-1">
           {(['por_noche', 'por_horas', 'fecha_abierta'] as TipoEstancia[]).map((t) => (
             <button
               key={t}
@@ -709,6 +746,8 @@ function PasoResumen({
   setMontoPagado,
   notas,
   setNotas,
+  acompanantes,
+  setAcompanantes,
 }: {
   cliente: Cliente;
   habitacion: Habitacion;
@@ -724,7 +763,37 @@ function PasoResumen({
   setMontoPagado: (n: number) => void;
   notas: string;
   setNotas: (s: string) => void;
+  acompanantes: Acompanante[];
+  setAcompanantes: Dispatch<SetStateAction<Acompanante[]>>;
 }) {
+  const [nuevoNombres, setNuevoNombres] = useState('');
+  const [nuevoApellidos, setNuevoApellidos] = useState('');
+  const [nuevoEsMenor, setNuevoEsMenor] = useState(false);
+  const [nuevoEdad, setNuevoEdad] = useState('');
+
+  function agregarAcompanante() {
+    if (!nuevoNombres.trim() || !nuevoApellidos.trim()) {
+      toast.error('Falta el nombre o apellido del acompañante'); return;
+    }
+    if (nuevoEsMenor && !nuevoEdad.trim()) {
+      toast.error('La edad es obligatoria para un menor de edad'); return;
+    }
+    setAcompanantes((prev) => [
+      ...prev,
+      {
+        nombres: nuevoNombres.trim(),
+        apellidos: nuevoApellidos.trim(),
+        es_menor_edad: nuevoEsMenor,
+        edad: nuevoEdad.trim() ? Number(nuevoEdad) : null,
+      },
+    ]);
+    setNuevoNombres(''); setNuevoApellidos(''); setNuevoEsMenor(false); setNuevoEdad('');
+  }
+
+  function quitarAcompanante(index: number) {
+    setAcompanantes((prev) => prev.filter((_, i) => i !== index));
+  }
+
   return (
     <div className="space-y-4">
       <h3 className="text-base font-medium text-text-primary">
@@ -764,6 +833,54 @@ function PasoResumen({
         )}
       </div>
 
+      {/* Acompañantes (opcional para adultos, obligatorio nombre+edad si es menor) */}
+      <div>
+        <h4 className="text-sm font-semibold text-text-primary mb-2 flex items-center gap-1.5">
+          <Users className="size-4 text-accent" />
+          Acompañantes <span className="text-xs font-normal text-text-muted">(opcional; obligatorio si hay menores de edad)</span>
+        </h4>
+
+        {acompanantes.length > 0 && (
+          <div className="space-y-1.5 mb-2">
+            {acompanantes.map((a, i) => (
+              <div key={i} className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-bg-elevated border border-border-color">
+                <div className="flex items-center gap-2 min-w-0">
+                  {a.es_menor_edad && <Baby className="size-3.5 text-accent shrink-0" />}
+                  <span className="text-sm text-text-primary truncate">{a.nombres} {a.apellidos}</span>
+                  {a.es_menor_edad && <span className="text-xs text-accent shrink-0">Menor · {a.edad} años</span>}
+                  {!a.es_menor_edad && a.edad !== null && <span className="text-xs text-text-muted shrink-0">{a.edad} años</span>}
+                </div>
+                <button type="button" onClick={() => quitarAcompanante(i)} className="text-text-muted hover:text-danger shrink-0">
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="p-3 bg-bg-elevated rounded-md space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <Input value={nuevoNombres} onChange={(e) => setNuevoNombres(e.target.value)} placeholder="Nombres" className="h-9" />
+            <Input value={nuevoApellidos} onChange={(e) => setNuevoApellidos(e.target.value)} placeholder="Apellidos" className="h-9" />
+          </div>
+          <div className="flex items-center gap-3 flex-wrap">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={nuevoEsMenor}
+                onChange={(e) => setNuevoEsMenor(e.target.checked)}
+                className="size-4 rounded border-border-color bg-bg-surface text-accent" />
+              <span className="text-sm text-text-primary">Es menor de edad</span>
+            </label>
+            <Input type="number" min={0} max={120} value={nuevoEdad}
+              onChange={(e) => setNuevoEdad(e.target.value)}
+              placeholder={nuevoEsMenor ? 'Edad *' : 'Edad (opcional)'}
+              className="h-9 w-32" />
+            <Button type="button" variant="outline" size="sm" onClick={agregarAcompanante}>
+              <UserPlus className="size-3.5" />Agregar
+            </Button>
+          </div>
+        </div>
+      </div>
+
       {/* Cálculo de precio */}
       <div className="bg-accent/5 border border-accent/30 rounded-md p-4 space-y-1">
         <p className="text-xs text-text-muted">{precio.detalle}</p>
@@ -773,9 +890,7 @@ function PasoResumen({
         </div>
         {precio.descuento > 0 && (
           <div className="flex justify-between text-sm">
-            <span className="text-text-secondary">
-              Descuento {Number(cliente.descuento_porcentaje).toFixed(0)}%
-            </span>
+            <span className="text-text-secondary">Descuento cliente frecuente</span>
             <span className="text-success">- S/ {precio.descuento.toFixed(2)}</span>
           </div>
         )}

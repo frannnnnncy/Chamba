@@ -40,9 +40,12 @@ habitacionesRouter.get(
        ORDER BY h.piso, h.numero`
     );
 
-    // Traer camas para cada habitación
+    // Traer camas y mobiliario para cada habitación
     const [camas] = await db.query<RowDataPacket[]>(
       'SELECT * FROM camas_habitacion'
+    );
+    const [mobiliario] = await db.query<RowDataPacket[]>(
+      'SELECT * FROM mobiliario_habitacion'
     );
 
     const camasPorHab = new Map<number, RowDataPacket[]>();
@@ -51,11 +54,18 @@ habitacionesRouter.get(
       arr.push(c);
       camasPorHab.set(c.habitacion_id, arr);
     }
+    const mobiliarioPorHab = new Map<number, RowDataPacket[]>();
+    for (const m of mobiliario) {
+      const arr = mobiliarioPorHab.get(m.habitacion_id) ?? [];
+      arr.push(m);
+      mobiliarioPorHab.set(m.habitacion_id, arr);
+    }
 
     res.json(
       habs.map((h) => ({
         ...h,
         camas: camasPorHab.get(h.id) ?? [],
+        mobiliario: mobiliarioPorHab.get(h.id) ?? [],
       }))
     );
   })
@@ -107,7 +117,7 @@ habitacionesRouter.get(
 );
 
 // ============================================================================
-// GET /api/habitaciones/:id - una habitación con sus camas
+// GET /api/habitaciones/:id - una habitación con sus camas y mobiliario
 // ============================================================================
 habitacionesRouter.get(
   '/:id',
@@ -123,8 +133,12 @@ habitacionesRouter.get(
       'SELECT * FROM camas_habitacion WHERE habitacion_id = ?',
       [id]
     );
+    const [mobiliario] = await db.query<RowDataPacket[]>(
+      'SELECT * FROM mobiliario_habitacion WHERE habitacion_id = ?',
+      [id]
+    );
 
-    res.json({ ...habs[0], camas });
+    res.json({ ...habs[0], camas, mobiliario });
   })
 );
 
@@ -188,6 +202,41 @@ const camaSchema = z.object({
   cantidad: z.number().int().positive().default(1),
 });
 
+const tipoMobiliarioEnum = z.enum([
+  'tv',
+  'closet',
+  'mesa',
+  'silla',
+  'velador',
+  'escritorio',
+  'sofa',
+  'espejo',
+  'cortina',
+  'caja_fuerte',
+  'frigobar',
+  'lampara',
+  'colchon',
+  'sabanas',
+  'frazada',
+  'colcha',
+  'almohada',
+  'aforo',
+  'colgador',
+  'tacho_basura',
+  'alfombra',
+  'repisa',
+  'otro',
+]);
+
+const estadoMobiliarioEnum = z.enum(['bueno', 'danado', 'faltante']);
+
+const mobiliarioSchema = z.object({
+  tipo_item: tipoMobiliarioEnum,
+  cantidad: z.number().int().positive().default(1),
+  estado: estadoMobiliarioEnum.default('bueno'),
+  notas: z.string().max(255).nullable().optional(),
+});
+
 const createHabSchema = z.object({
   numero: z.string().min(1).max(10),
   piso: z.number().int().min(1).max(20),
@@ -210,6 +259,7 @@ const createHabSchema = z.object({
     .enum(['disponible', 'fuera_de_servicio'])
     .default('disponible'),
   camas: z.array(camaSchema).default([]),
+  mobiliario: z.array(mobiliarioSchema).default([]),
 });
 
 habitacionesRouter.post(
@@ -272,6 +322,14 @@ habitacionesRouter.post(
         );
       }
 
+      for (const item of data.mobiliario) {
+        await conn.query(
+          `INSERT INTO mobiliario_habitacion (habitacion_id, tipo_item, cantidad, estado, notas)
+           VALUES (?, ?, ?, ?, ?)`,
+          [habId, item.tipo_item, item.cantidad, item.estado, item.notas || null]
+        );
+      }
+
       await conn.commit();
 
       const [hab] = await db.query<RowDataPacket[]>(
@@ -282,8 +340,12 @@ habitacionesRouter.post(
         'SELECT * FROM camas_habitacion WHERE habitacion_id = ?',
         [habId]
       );
+      const [mobiliario] = await db.query<RowDataPacket[]>(
+        'SELECT * FROM mobiliario_habitacion WHERE habitacion_id = ?',
+        [habId]
+      );
 
-      res.status(201).json({ ...hab[0], camas });
+      res.status(201).json({ ...hab[0], camas, mobiliario });
     } catch (err) {
       await conn.rollback();
       throw err;
@@ -319,6 +381,7 @@ const updateHabSchema = z.object({
     .enum(['disponible', 'ocupada', 'reservada', 'fuera_de_servicio'])
     .optional(),
   camas: z.array(camaSchema).optional(),
+  mobiliario: z.array(mobiliarioSchema).optional(),
 });
 
 habitacionesRouter.put(
@@ -350,7 +413,7 @@ habitacionesRouter.put(
 
       const fields: string[] = [];
       const values: unknown[] = [];
-      const { camas, ...habFields } = data;
+      const { camas, mobiliario, ...habFields } = data;
       for (const [key, val] of Object.entries(habFields)) {
         if (val !== undefined) {
           fields.push(`${key} = ?`);
@@ -378,6 +441,19 @@ habitacionesRouter.put(
         }
       }
 
+      if (mobiliario !== undefined) {
+        await conn.query('DELETE FROM mobiliario_habitacion WHERE habitacion_id = ?', [
+          id,
+        ]);
+        for (const item of mobiliario) {
+          await conn.query(
+            `INSERT INTO mobiliario_habitacion (habitacion_id, tipo_item, cantidad, estado, notas)
+             VALUES (?, ?, ?, ?, ?)`,
+            [id, item.tipo_item, item.cantidad, item.estado, item.notas || null]
+          );
+        }
+      }
+
       await conn.commit();
 
       const [hab] = await db.query<RowDataPacket[]>(
@@ -388,8 +464,12 @@ habitacionesRouter.put(
         'SELECT * FROM camas_habitacion WHERE habitacion_id = ?',
         [id]
       );
+      const [mobiliarioFinal] = await db.query<RowDataPacket[]>(
+        'SELECT * FROM mobiliario_habitacion WHERE habitacion_id = ?',
+        [id]
+      );
 
-      res.json({ ...hab[0], camas: camasFinal });
+      res.json({ ...hab[0], camas: camasFinal, mobiliario: mobiliarioFinal });
     } catch (err) {
       await conn.rollback();
       throw err;

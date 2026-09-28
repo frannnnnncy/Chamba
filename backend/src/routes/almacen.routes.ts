@@ -56,6 +56,62 @@ almacenRouter.put(
   })
 );
 
+const nuevoStockSchema = z.object({
+  area: z.enum(['limpieza', 'recepcion', 'lavanderia']),
+  nombre: z.string().min(1).max(100),
+  unidad: z.string().min(1).max(20),
+  cantidad_actual: z.number().min(0).default(0),
+  umbral_minimo: z.number().min(0).nullable().optional(),
+});
+
+// Registrar un nuevo insumo en el catálogo de almacén
+almacenRouter.post(
+  '/stock',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const data = nuevoStockSchema.parse(req.body);
+    const [result] = await db.query<ResultSetHeader>(
+      `INSERT INTO almacen_stock (area, nombre, unidad, cantidad_actual, umbral_minimo)
+       VALUES (?, ?, ?, ?, ?)`,
+      [data.area, data.nombre.trim(), data.unidad.trim(), data.cantidad_actual, data.umbral_minimo ?? null]
+    );
+    res.status(201).json({ id: result.insertId, ok: true });
+  })
+);
+
+const editarStockSchema = z.object({
+  nombre: z.string().min(1).max(100).optional(),
+  unidad: z.string().min(1).max(20).optional(),
+  umbral_minimo: z.number().min(0).nullable().optional(),
+});
+
+// Editar los datos de un insumo (no la cantidad — eso es PUT /stock/:id de arriba)
+almacenRouter.put(
+  '/stock/:id/detalle',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const data = editarStockSchema.parse(req.body);
+
+    const fields: string[] = [];
+    const values: unknown[] = [];
+    for (const [key, val] of Object.entries(data)) {
+      if (val === undefined) continue;
+      fields.push(`${key} = ?`);
+      values.push(val);
+    }
+    if (fields.length === 0) { res.json({ ok: true }); return; }
+    values.push(id);
+
+    const [result] = await db.query<ResultSetHeader>(
+      `UPDATE almacen_stock SET ${fields.join(', ')} WHERE id = ?`,
+      values
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Ítem de stock no encontrado');
+    res.json({ ok: true });
+  })
+);
+
 // ============================================================================
 // Distribución (entrega de insumos a un trabajador)
 // ============================================================================

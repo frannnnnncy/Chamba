@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BedDouble,
   Sparkles,
@@ -9,10 +10,14 @@ import {
   Flame,
   Receipt,
   Zap,
+  CalendarClock,
+  ShoppingBag,
+  Coffee,
 } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
 import { Button } from '../ui/Button';
 import { RecepcionExpressModal } from './RecepcionExpressModal';
+import { NuevaReservaModal } from '../reservas/NuevaReservaModal';
 import { TIPO_HABITACION_LABEL } from '../../types';
 import type { Habitacion } from '../../types';
 import { cn } from '../../lib/cn';
@@ -34,6 +39,8 @@ export function HabVaciaModal({
   onChange,
 }: HabVaciaModalProps) {
   const [recepcionOpen, setRecepcionOpen] = useState(false);
+  const [reservaProgramableOpen, setReservaProgramableOpen] = useState(false);
+  const navigate = useNavigate();
 
   if (!habitacion) return null;
 
@@ -49,7 +56,7 @@ export function HabVaciaModal({
   return (
     <>
       <Modal
-        open={open && !recepcionOpen}
+        open={open && !recepcionOpen && !reservaProgramableOpen}
         onClose={onClose}
         title={`Habitación ${habitacion.numero}`}
         description={`Piso ${habitacion.piso} · ${TIPO_HABITACION_LABEL[habitacion.tipo]}`}
@@ -138,16 +145,18 @@ export function HabVaciaModal({
 
             {/* Amenities */}
             <div className="flex flex-wrap gap-1.5 pt-2 border-t border-border-color">
-              {habitacion.bano_privado && (
+              {!!habitacion.bano_privado && (
                 <Amenity icon={Bath} label="Baño privado" />
               )}
-              {habitacion.bano_con_jacuzzi && <Amenity icon={Bath} label="Jacuzzi" />}
-              {habitacion.tiene_tv && <Amenity icon={Tv} label="TV" />}
-              {habitacion.tiene_cable_tv && <Amenity icon={Tv} label="Cable" />}
-              {habitacion.tiene_wifi && <Amenity icon={Wifi} label="WiFi" />}
-              {habitacion.tiene_calefaccion && (
+              {!!habitacion.bano_con_jacuzzi && <Amenity icon={Bath} label="Jacuzzi" />}
+              {!!habitacion.tiene_tv && <Amenity icon={Tv} label="TV" />}
+              {!!habitacion.tiene_cable_tv && <Amenity icon={Tv} label="Cable" />}
+              {!!habitacion.tiene_wifi && <Amenity icon={Wifi} label="WiFi" />}
+              {!!habitacion.tiene_calefaccion && (
                 <Amenity icon={Flame} label="Calefacción" />
               )}
+              <Amenity icon={ShoppingBag} label="Tienda" onClick={() => navigate('/tiendita?categoria=utiles_aseo')} />
+              <Amenity icon={Coffee} label="Cafetería" onClick={() => navigate('/cafeteria')} />
             </div>
 
             {habitacion.camas && habitacion.camas.length > 0 && (
@@ -169,6 +178,17 @@ export function HabVaciaModal({
               >
                 <Zap className="size-4" />
                 Recepción Express (cliente llega ahora)
+              </Button>
+            )}
+
+            {!fueraServicio && (
+              <Button
+                variant="outline"
+                onClick={() => setReservaProgramableOpen(true)}
+                className="w-full"
+              >
+                <CalendarClock className="size-4" />
+                Reserva programable (para más adelante)
               </Button>
             )}
 
@@ -204,11 +224,43 @@ export function HabVaciaModal({
           onClose();
         }}
       />
+
+      {/* Modal de Reserva programable */}
+      <NuevaReservaModal
+        open={reservaProgramableOpen}
+        habitacionInicial={habitacion}
+        onClose={() => setReservaProgramableOpen(false)}
+        onCreated={() => {
+          setReservaProgramableOpen(false);
+          onChange?.();
+          onClose();
+        }}
+      />
     </>
   );
 }
 
-function Amenity({ icon: Icon, label }: { icon: typeof Bath; label: string }) {
+function Amenity({
+  icon: Icon,
+  label,
+  onClick,
+}: {
+  icon: typeof Bath;
+  label: string;
+  onClick?: () => void;
+}) {
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-accent/10 border border-accent/30 text-accent hover:bg-accent/20 transition-colors"
+      >
+        <Icon className="size-3" />
+        {label}
+      </button>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-bg-surface border border-border-color text-text-secondary">
       <Icon className="size-3" />

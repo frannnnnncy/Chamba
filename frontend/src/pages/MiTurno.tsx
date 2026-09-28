@@ -62,7 +62,7 @@ export default function MiTurnoPage() {
     <div className="flex-1 flex flex-col">
       <Header
         title="Turnos y Horarios"
-        subtitle={soloUnArea ? 'Tu equipo y horario de trabajo' : 'Horarios de limpieza y lavandería'}
+        description={soloUnArea ? 'Tu equipo y horario de trabajo' : 'Horarios de limpieza y lavandería'}
       />
 
       <div className="p-4 md:p-6">

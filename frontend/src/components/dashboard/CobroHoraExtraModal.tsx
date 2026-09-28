@@ -91,7 +91,7 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
               {loadingTarifas ? (
                 <p className="text-xs text-text-muted mt-1">Cargando tarifas...</p>
               ) : (
-                <div className="grid grid-cols-3 gap-2 mt-1">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1">
                   {tarifas.map((t) => (
                     <button
                       key={t.horas_extra}

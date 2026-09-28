@@ -12,6 +12,7 @@ import { Button } from '../ui/Button';
 import { Label } from '../ui/Label';
 import { Input } from '../ui/Input';
 import type { Comunicado, RolDestinoComunicado } from '../../types';
+import { datetimeLocalInput } from '../../lib/fecha';
 
 const ROLES_OPCIONES: { value: RolDestinoComunicado; label: string }[] = [
   { value: 'todos', label: 'Todos' },
@@ -35,7 +36,7 @@ export function ComunicadoFormModal({ comunicado, onClose, onGuardado }: Props) 
   const [titulo, setTitulo] = useState(comunicado?.titulo ?? '');
   const [mensaje, setMensaje] = useState(comunicado?.mensaje ?? '');
   const [fechaDesde, setFechaDesde] = useState(
-    comunicado ? toDatetimeLocal(comunicado.fecha_desde) : new Date().toISOString().slice(0, 16)
+    comunicado ? toDatetimeLocal(comunicado.fecha_desde) : datetimeLocalInput()
   );
   const [fechaHasta, setFechaHasta] = useState(toDatetimeLocal(comunicado?.fecha_hasta ?? null));
   const [roles, setRoles] = useState<RolDestinoComunicado[]>(comunicado?.roles ?? []);

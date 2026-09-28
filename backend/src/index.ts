@@ -36,6 +36,7 @@ import { reportesPersonalRouter } from './routes/reportesPersonal.routes.js';
 import { tarifasHorasSalidaRouter } from './routes/tarifasHorasSalida.routes.js';
 import { cobrosHoraExtraRouter } from './routes/cobrosHoraExtra.routes.js';
 import { comunicadosRouter } from './routes/comunicados.routes.js';
+import { pagosTrabajadoresRouter } from './routes/pagosTrabajadores.routes.js';
 
 async function main() {
   await testDbConnection();
@@ -97,6 +98,7 @@ async function main() {
   app.use('/api/tarifas-horas-salida', tarifasHorasSalidaRouter);
   app.use('/api/cobros-hora-extra', cobrosHoraExtraRouter);
   app.use('/api/comunicados', comunicadosRouter);
+  app.use('/api/pagos-trabajadores', pagosTrabajadoresRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
@@ -132,6 +134,7 @@ async function main() {
     console.log('  /api/tarifas-horas-salida ⭐');
     console.log('  /api/cobros-hora-extra ⭐');
     console.log('  /api/comunicados ⭐');
+    console.log('  /api/pagos-trabajadores ⭐');
     console.log('');
   });
 

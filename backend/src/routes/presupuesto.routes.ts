@@ -13,6 +13,7 @@ import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth } from '../middleware/auth.js';
 import { NotFoundError, BadRequestError } from '../utils/errors.js';
+import { hoyLocal } from '../utils/fecha.js';
 
 export const presupuestoRouter = Router();
 presupuestoRouter.use(requireAuth);
@@ -80,7 +81,7 @@ presupuestoRouter.delete(
 presupuestoRouter.get(
   '/resumen',
   asyncHandler(async (req, res) => {
-    const mesAnio = mesAnioSchema.parse(req.query.mes ?? new Date().toISOString().slice(0, 7));
+    const mesAnio = mesAnioSchema.parse(req.query.mes ?? hoyLocal().slice(0, 7));
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT
          c.id AS categoria_id,
@@ -135,7 +136,7 @@ presupuestoRouter.post(
 presupuestoRouter.get(
   '/gastos',
   asyncHandler(async (req, res) => {
-    const mesAnio = mesAnioSchema.parse(req.query.mes ?? new Date().toISOString().slice(0, 7));
+    const mesAnio = mesAnioSchema.parse(req.query.mes ?? hoyLocal().slice(0, 7));
     const categoriaId = req.query.categoria_id ? Number(req.query.categoria_id) : null;
 
     const condiciones = [`DATE_FORMAT(g.fecha, '%Y-%m') = ?`];

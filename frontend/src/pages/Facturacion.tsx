@@ -337,6 +337,7 @@ export default function FacturacionPage() {
         {!loading && reservasFiltradas.length > 0 && (
           <Card>
             <CardContent className="p-0">
+              <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-border-color text-xs text-text-muted uppercase">
@@ -380,6 +381,7 @@ export default function FacturacionPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </CardContent>
           </Card>
         )}

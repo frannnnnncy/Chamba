@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Clock, Calendar } from 'lucide-react';
+import { Clock, Calendar, Moon } from 'lucide-react';
 import { Header } from '../components/layout/Header';
 import { TarifasPorHora } from '../components/tarifas/TarifasPorHora';
 import { TarifasPorTemporada } from '../components/tarifas/TarifasPorTemporada';
+import { TarifasPorNocheTemporada } from '../components/tarifas/TarifasPorNocheTemporada';
 import { cn } from '../lib/cn';
 
-type Tab = 'hora' | 'temporada';
+type Tab = 'hora' | 'temporada' | 'noche';
 
 export default function TarifasPage() {
   const [tab, setTab] = useState<Tab>('hora');
@@ -19,7 +20,7 @@ export default function TarifasPage() {
 
       <div className="flex-1 p-4 md:p-8 space-y-4">
         {/* Tabs */}
-        <div className="flex gap-1 border-b border-border-color">
+        <div className="flex gap-1 border-b border-border-color overflow-x-auto">
           <TabButton
             active={tab === 'hora'}
             onClick={() => setTab('hora')}
@@ -27,16 +28,23 @@ export default function TarifasPage() {
             label="Por franja horaria"
           />
           <TabButton
+            active={tab === 'noche'}
+            onClick={() => setTab('noche')}
+            icon={Moon}
+            label="Por noche y temporada"
+          />
+          <TabButton
             active={tab === 'temporada'}
             onClick={() => setTab('temporada')}
             icon={Calendar}
-            label="Por temporada"
+            label="Períodos especiales (por hora)"
           />
         </div>
 
         {/* Contenido */}
         <div className="pt-2">
           {tab === 'hora' && <TarifasPorHora />}
+          {tab === 'noche' && <TarifasPorNocheTemporada />}
           {tab === 'temporada' && <TarifasPorTemporada />}
         </div>
       </div>

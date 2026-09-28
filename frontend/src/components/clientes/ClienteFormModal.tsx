@@ -5,6 +5,7 @@ import { Input } from '../ui/Input';
 import { Label } from '../ui/Label';
 import { Button } from '../ui/Button';
 import { api, ApiError } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import type {
   Cliente,
   ClienteCreatePayload,
@@ -32,7 +33,7 @@ const empty: ClienteCreatePayload = {
   email: '',
   direccion: '',
   tipo_cliente: 'temporal',
-  descuento_porcentaje: 0,
+  descuento_monto: 5,
   fecha_nacimiento: '',
 };
 
@@ -43,6 +44,8 @@ export function ClienteFormModal({
   onSaved,
 }: ClienteFormModalProps) {
   const editando = !!cliente;
+  const { user } = useAuth();
+  const esAdmin = user?.rol === 'admin';
   const [form, setForm] = useState<ClienteCreatePayload>(empty);
   const [busy, setBusy] = useState(false);
 
@@ -62,7 +65,7 @@ export function ClienteFormModal({
         email: cliente.email ?? '',
         direccion: cliente.direccion ?? '',
         tipo_cliente: cliente.tipo_cliente,
-        descuento_porcentaje: Number(cliente.descuento_porcentaje),
+        descuento_monto: Number(cliente.descuento_monto),
       });
     } else if (open) {
       setForm(empty);
@@ -128,7 +131,7 @@ export function ClienteFormModal({
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* DOCUMENTO */}
         <Section title="Documento de identidad">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <Label htmlFor="tipo_documento">Tipo</Label>
               <select
@@ -291,19 +294,23 @@ export function ClienteFormModal({
             </div>
             {form.tipo_cliente === 'frecuente' && (
               <div>
-                <Label htmlFor="descuento">Descuento (%)</Label>
+                <Label htmlFor="descuento">Descuento (S/, monto fijo)</Label>
                 <Input
                   id="descuento"
                   type="number"
                   min={0}
-                  max={100}
+                  max={1000}
                   step="0.5"
-                  value={form.descuento_porcentaje ?? 0}
+                  disabled={!esAdmin}
+                  value={form.descuento_monto ?? 5}
                   onChange={(e) =>
-                    update('descuento_porcentaje', Number(e.target.value))
+                    update('descuento_monto', Number(e.target.value))
                   }
                   className="mt-1"
                 />
+                {!esAdmin && (
+                  <p className="text-xs text-text-muted mt-1">Solo el admin puede editar este monto.</p>
+                )}
               </div>
             )}
           </div>

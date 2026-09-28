@@ -23,6 +23,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Label } from '../components/ui/Label';
 import { cn } from '../lib/cn';
+import { formatFechaLocal } from '../lib/fecha';
 
 type Periodo = 'hoy' | 'ayer' | 'semana' | 'mes' | 'custom';
 
@@ -95,7 +96,7 @@ export default function CajaPage() {
 
   useEffect(() => {
     const today = new Date();
-    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    const fmt = formatFechaLocal;
     if (periodo === 'hoy') {
       setDesde(fmt(today)); setHasta(fmt(today));
     } else if (periodo === 'ayer') {

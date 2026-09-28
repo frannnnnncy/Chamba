@@ -11,6 +11,7 @@ import { api, ApiError } from '../../services/api';
 import { Card, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Label } from '../ui/Label';
+import { formatFechaLocal } from '../../lib/fecha';
 
 interface Usuario {
   id: number;
@@ -43,7 +44,7 @@ function lunesDeEstaSemana(): string {
   const diff = dia === 0 ? -6 : 1 - dia;
   const lunes = new Date(hoy);
   lunes.setDate(hoy.getDate() + diff);
-  return lunes.toISOString().slice(0, 10);
+  return formatFechaLocal(lunes);
 }
 
 export function ReportesRecepcion() {

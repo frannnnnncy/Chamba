@@ -8,6 +8,7 @@ import {
 import { toast } from 'sonner';
 import { useAuth } from './AuthContext';
 import { getSocket } from '../services/socket';
+import type { Rol } from '../types';
 
 /**
  * Tipo de un listener de socket.
@@ -46,7 +47,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     const eventos: Array<{
       event: string;
-      toastFor?: ('admin' | 'recepcionista' | 'limpieza')[];
+      toastFor?: Rol[];
       makeToast: (payload: any) => string;
       style?: 'default' | 'success' | 'info' | 'warning';
     }> = [

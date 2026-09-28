@@ -1,13 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { Plus, Trash2, BedDouble, Bath, Tv, Wifi, Flame, Wind } from 'lucide-react';
+import { Plus, Trash2, BedDouble, Bath, Tv, Wifi, Flame, Wind, Armchair } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
 import { Input } from '../ui/Input';
 import { Label } from '../ui/Label';
 import { Button } from '../ui/Button';
 import { api, ApiError } from '../../services/api';
-import { TIPO_HABITACION_LABEL } from '../../types';
-import type { Habitacion, TipoHabitacion } from '../../types';
+import { TIPO_HABITACION_LABEL, TIPO_MOBILIARIO_LABEL, ESTADO_MOBILIARIO_LABEL } from '../../types';
+import type { Habitacion, TipoHabitacion, TipoMobiliario, EstadoMobiliario } from '../../types';
 
 type TipoCama =
   | 'individual'
@@ -42,6 +42,13 @@ interface CamaForm {
   cantidad: number;
 }
 
+interface MobiliarioForm {
+  tipo_item: TipoMobiliario;
+  cantidad: number;
+  estado: EstadoMobiliario;
+  notas: string;
+}
+
 interface HabitacionFormModalProps {
   open: boolean;
   habitacion?: Habitacion | null;
@@ -68,6 +75,7 @@ interface FormState {
   notas: string;
   estado_ocupacion: 'disponible' | 'fuera_de_servicio';
   camas: CamaForm[];
+  mobiliario: MobiliarioForm[];
 }
 
 const emptyForm: FormState = {
@@ -89,6 +97,7 @@ const emptyForm: FormState = {
   notas: '',
   estado_ocupacion: 'disponible',
   camas: [{ tipo_cama: 'matrimonial', cantidad: 1 }],
+  mobiliario: [],
 };
 
 export function HabitacionFormModal({
@@ -130,6 +139,13 @@ export function HabitacionFormModal({
             tipo_cama: c.tipo_cama as TipoCama,
             cantidad: c.cantidad,
           })) || [],
+        mobiliario:
+          (habitacion.mobiliario ?? []).map((m) => ({
+            tipo_item: m.tipo_item,
+            cantidad: m.cantidad,
+            estado: m.estado,
+            notas: m.notas ?? '',
+          })) || [],
       });
     } else {
       setForm(emptyForm);
@@ -161,6 +177,27 @@ export function HabitacionFormModal({
     }));
   }
 
+  function addMobiliario() {
+    setForm((f) => ({
+      ...f,
+      mobiliario: [...f.mobiliario, { tipo_item: 'otro', cantidad: 1, estado: 'bueno', notas: '' }],
+    }));
+  }
+  function removeMobiliario(idx: number) {
+    setForm((f) => ({
+      ...f,
+      mobiliario: f.mobiliario.filter((_, i) => i !== idx),
+    }));
+  }
+  function updateMobiliario(idx: number, key: keyof MobiliarioForm, value: string | number) {
+    setForm((f) => ({
+      ...f,
+      mobiliario: f.mobiliario.map((m, i) =>
+        i === idx ? { ...m, [key]: value } : m
+      ),
+    }));
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!form.numero.trim()) {
@@ -172,6 +209,7 @@ export function HabitacionFormModal({
       const payload = {
         ...form,
         notas: form.notas.trim() || null,
+        mobiliario: form.mobiliario.map((m) => ({ ...m, notas: m.notas.trim() || null })),
       };
       if (editando) {
         await api.put(`/habitaciones/${habitacion!.id}`, payload);
@@ -293,7 +331,7 @@ export function HabitacionFormModal({
             <Bath className="size-4 text-accent" />
             Baño
           </h3>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Checkbox
               label="Baño privado"
               checked={form.bano_privado}
@@ -318,7 +356,7 @@ export function HabitacionFormModal({
             <Tv className="size-4 text-accent" />
             TV y entretenimiento
           </h3>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Checkbox
               label="Tiene TV"
               checked={form.tiene_tv}
@@ -414,6 +452,81 @@ export function HabitacionFormModal({
                     variant="ghost"
                     size="sm"
                     onClick={() => removeCama(idx)}
+                    className="text-danger hover:bg-danger/10"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Mobiliario */}
+        <div>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold text-text-primary flex items-center gap-2">
+              <Armchair className="size-4 text-accent" />
+              Mobiliario de la habitación
+            </h3>
+            <Button type="button" variant="outline" size="sm" onClick={addMobiliario}>
+              <Plus className="size-3.5" />
+              Agregar mobiliario
+            </Button>
+          </div>
+          {form.mobiliario.length === 0 ? (
+            <p className="text-xs text-text-muted">Sin mobiliario registrado</p>
+          ) : (
+            <div className="space-y-2">
+              {form.mobiliario.map((item, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <select
+                    value={item.tipo_item}
+                    onChange={(e) =>
+                      updateMobiliario(idx, 'tipo_item', e.target.value as TipoMobiliario)
+                    }
+                    className="flex-1 h-9 px-3 rounded-md bg-bg-elevated border border-border-color text-text-primary text-sm"
+                  >
+                    {(Object.keys(TIPO_MOBILIARIO_LABEL) as TipoMobiliario[]).map((t) => (
+                      <option key={t} value={t}>
+                        {TIPO_MOBILIARIO_LABEL[t]}
+                      </option>
+                    ))}
+                  </select>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={item.cantidad}
+                    onChange={(e) =>
+                      updateMobiliario(idx, 'cantidad', Number(e.target.value))
+                    }
+                    className="w-16 h-9"
+                  />
+                  <select
+                    value={item.estado}
+                    onChange={(e) =>
+                      updateMobiliario(idx, 'estado', e.target.value as EstadoMobiliario)
+                    }
+                    className="w-32 h-9 px-3 rounded-md bg-bg-elevated border border-border-color text-text-primary text-sm"
+                  >
+                    {(Object.keys(ESTADO_MOBILIARIO_LABEL) as EstadoMobiliario[]).map((e) => (
+                      <option key={e} value={e}>
+                        {ESTADO_MOBILIARIO_LABEL[e]}
+                      </option>
+                    ))}
+                  </select>
+                  <Input
+                    type="text"
+                    placeholder="Notas (opcional)"
+                    value={item.notas}
+                    onChange={(e) => updateMobiliario(idx, 'notas', e.target.value)}
+                    className="flex-1 h-9"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => removeMobiliario(idx)}
                     className="text-danger hover:bg-danger/10"
                   >
                     <Trash2 className="size-3.5" />

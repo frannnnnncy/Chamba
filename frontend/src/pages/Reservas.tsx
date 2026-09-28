@@ -1,5 +1,8 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Plus, Calendar, Search, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Plus, Calendar, Search, Loader2, Download } from 'lucide-react';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { useApi } from '../hooks/useApi';
 import { api } from '../services/api';
 import { useSocket } from '../context/SocketContext';
@@ -15,6 +18,7 @@ import {
   TIPO_HABITACION_LABEL,
 } from '../types';
 import { cn } from '../lib/cn';
+import { hoyLocal } from '../lib/fecha';
 import type { Reserva, EstadoReserva, EstadoPago } from '../types';
 
 type FiltroEstado = 'todas' | 'activa' | 'fecha_abierta' | 'check_out' | 'cancelada';
@@ -54,16 +58,74 @@ export default function ReservasPage() {
     });
   }, [data, filtro, busqueda]);
 
+  function exportarPDF() {
+    if (reservasFiltradas.length === 0) {
+      toast.error('No hay reservas para exportar');
+      return;
+    }
+
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const ahora = new Date().toLocaleString('es-PE');
+    const filtroTexto = filtro === 'todas' ? 'Todas' : ESTADO_RESERVA_LABEL[filtro as EstadoReserva] ?? filtro;
+
+    doc.setFillColor(30, 30, 40);
+    doc.rect(0, 0, 297, 22, 'F');
+    doc.setTextColor(255, 165, 0);
+    doc.setFontSize(16);
+    doc.setFont('helvetica', 'bold');
+    doc.text('REPORTE DE RESERVAS', 14, 12);
+    doc.setFontSize(9);
+    doc.setTextColor(180, 180, 180);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Filtro: ${filtroTexto} · Generado: ${ahora}`, 14, 18);
+
+    doc.setTextColor(255, 165, 0);
+    doc.setFontSize(12);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`${reservasFiltradas.length} reserva${reservasFiltradas.length !== 1 ? 's' : ''}`, 283, 14, { align: 'right' });
+
+    autoTable(doc, {
+      startY: 28,
+      head: [['Código', 'Cliente', 'Documento', 'Habitación', 'Check-in', 'Check-out', 'Tipo', 'Estado', 'Pago', 'Total S/']],
+      body: reservasFiltradas.map((r) => [
+        r.codigo,
+        r.cliente_nombre,
+        r.cliente_documento,
+        `${r.habitacion_numero} · ${TIPO_HABITACION_LABEL[r.habitacion_tipo]}`,
+        new Date(r.fecha_check_in).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+        r.fecha_check_out ? new Date(r.fecha_check_out).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—',
+        r.tipo_estancia === 'por_noche' ? `${r.noches ?? 0} noche(s)` : r.tipo_estancia === 'por_horas' ? `${r.horas ?? 0} hora(s)` : 'Fecha abierta',
+        ESTADO_RESERVA_LABEL[r.estado],
+        ESTADO_PAGO_LABEL[r.estado_pago],
+        `S/ ${Number(r.precio_total).toFixed(2)}`,
+      ]),
+      theme: 'striped',
+      headStyles: { fillColor: [30, 30, 40], textColor: [255, 165, 0], fontStyle: 'bold', fontSize: 8 },
+      bodyStyles: { fontSize: 7.5, textColor: [40, 40, 50] },
+      alternateRowStyles: { fillColor: [248, 248, 252] },
+      margin: { left: 14, right: 14 },
+    });
+
+    doc.save(`reservas_${filtro}_${hoyLocal()}.pdf`);
+    toast.success(`${reservasFiltradas.length} reservas exportadas`);
+  }
+
   return (
     <>
       <Header
         title="Reservas"
         description={`${data?.length ?? 0} reservas en total`}
         actions={
-          <Button onClick={() => setCreando(true)}>
-            <Plus className="size-4" />
-            Nueva reserva
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={exportarPDF} disabled={reservasFiltradas.length === 0}>
+              <Download className="size-4" />
+              Exportar PDF
+            </Button>
+            <Button onClick={() => setCreando(true)}>
+              <Plus className="size-4" />
+              Nueva reserva
+            </Button>
+          </div>
         }
       />
 

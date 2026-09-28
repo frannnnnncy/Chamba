@@ -4,11 +4,13 @@
 // UBICACIÓN: frontend/src/components/dashboard/ChecklistTurnoActual.tsx
 // ============================================================================
 
-import { useState } from 'react';
-import { CheckSquare, Check, Loader2, MessageSquare } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CheckSquare, Check, Loader2, MessageSquare, Save } from 'lucide-react';
+import { toast } from 'sonner';
 import { useApi } from '../../hooks/useApi';
 import { api } from '../../services/api';
 import { Card, CardContent } from '../ui/Card';
+import { Button } from '../ui/Button';
 import { ObservacionTurno } from '../shared/ObservacionTurno';
 import { cn } from '../../lib/cn';
 
@@ -41,47 +43,56 @@ export function ChecklistTurnoActual() {
   const { data, loading, refetch } = useApi(() =>
     api.get<TurnoChecklist[]>('/recepcion/checklist/hoy')
   );
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const turno = data?.find(turnoActivoAhora) ?? null;
+
+  // Borrador local: los toggles/notas solo se mandan al servidor cuando se
+  // pulsa "Guardar cambios", así nada se pierde ni se desmarca solo mientras
+  // se está llenando el checklist.
+  const [draft, setDraft] = useState<ChecklistItem[]>([]);
   const [notaAbierta, setNotaAbierta] = useState<number | null>(null);
-  const [textoNota, setTextoNota] = useState('');
+  const [guardando, setGuardando] = useState(false);
 
-  if (loading || !data) return null;
+  useEffect(() => {
+    if (turno) setDraft(turno.items);
+  }, [turno?.turno_id, turno?.items]);
 
-  const turno = data.find(turnoActivoAhora);
-  if (!turno) return null; // fuera de cualquier ventana de turno definida
+  if (loading || !turno) return null;
 
-  const total = turno.items.length;
-  const hechos = turno.items.filter((i) => i.completado).length;
-  const completo = hechos === total;
+  const total = draft.length;
+  const hechos = draft.filter((i) => i.completado).length;
+  const completo = total > 0 && hechos === total;
+  const hayCambios = JSON.stringify(draft) !== JSON.stringify(turno.items);
 
-  async function marcar(itemId: number, completadoActual: boolean, notas?: string) {
-    setBusyId(itemId);
-    try {
-      await api.post('/recepcion/checklist/marcar', {
-        turno_id: turno!.turno_id,
-        item_id: itemId,
-        completado: !completadoActual,
-        ...(notas !== undefined ? { notas } : {}),
-      });
-      refetch();
-    } finally {
-      setBusyId(null);
-    }
+  function toggle(itemId: number) {
+    setDraft((prev) =>
+      prev.map((i) => (i.item_id === itemId ? { ...i, completado: !i.completado } : i))
+    );
   }
 
-  async function guardarNota(item: ChecklistItem) {
-    setBusyId(item.item_id);
+  function actualizarNota(itemId: number, notas: string) {
+    setDraft((prev) => prev.map((i) => (i.item_id === itemId ? { ...i, notas } : i)));
+  }
+
+  async function guardarCambios() {
+    setGuardando(true);
     try {
-      await api.post('/recepcion/checklist/marcar', {
-        turno_id: turno!.turno_id,
-        item_id: item.item_id,
-        completado: item.completado,
-        notas: textoNota,
-      });
+      await Promise.all(
+        draft.map((item) =>
+          api.post('/recepcion/checklist/marcar', {
+            turno_id: turno!.turno_id,
+            item_id: item.item_id,
+            completado: item.completado,
+            notas: item.notas,
+          })
+        )
+      );
+      toast.success('Checklist guardado');
       setNotaAbierta(null);
       refetch();
+    } catch {
+      toast.error('No se pudo guardar el checklist');
     } finally {
-      setBusyId(null);
+      setGuardando(false);
     }
   }
 
@@ -104,12 +115,11 @@ export function ChecklistTurnoActual() {
         </div>
 
         <div className="grid gap-1.5">
-          {turno.items.map((item) => (
+          {draft.map((item) => (
             <div key={item.item_id}>
               <button
                 type="button"
-                onClick={() => marcar(item.item_id, item.completado)}
-                disabled={busyId === item.item_id}
+                onClick={() => toggle(item.item_id)}
                 className={cn(
                   'w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-md text-sm transition-colors',
                   item.completado
@@ -131,7 +141,6 @@ export function ChecklistTurnoActual() {
                   tabIndex={0}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setTextoNota(item.notas ?? '');
                     setNotaAbierta(notaAbierta === item.item_id ? null : item.item_id);
                   }}
                   className={cn('shrink-0', item.notas ? 'text-accent' : 'text-text-muted hover:text-accent')}
@@ -139,22 +148,21 @@ export function ChecklistTurnoActual() {
                 >
                   <MessageSquare className="size-3.5" />
                 </span>
-                {busyId === item.item_id && <Loader2 className="size-3.5 animate-spin shrink-0" />}
               </button>
 
               {notaAbierta === item.item_id && (
                 <div className="mt-1 ml-6 flex gap-1.5">
                   <input
                     type="text"
-                    value={textoNota}
-                    onChange={(e) => setTextoNota(e.target.value)}
+                    value={item.notas ?? ''}
+                    onChange={(e) => actualizarNota(item.item_id, e.target.value)}
                     placeholder="Observación de este punto..."
                     className="flex-1 px-2 py-1 rounded-md border border-border-color bg-bg-surface text-xs text-text-primary"
                     autoFocus
-                    onKeyDown={(e) => e.key === 'Enter' && guardarNota(item)}
+                    onKeyDown={(e) => e.key === 'Enter' && setNotaAbierta(null)}
                   />
                   <button
-                    onClick={() => guardarNota(item)}
+                    onClick={() => setNotaAbierta(null)}
                     className="px-2 py-1 rounded-md bg-accent/15 text-accent text-xs font-medium"
                   >
                     OK
@@ -168,6 +176,17 @@ export function ChecklistTurnoActual() {
             </div>
           ))}
         </div>
+
+        <Button
+          size="sm"
+          onClick={guardarCambios}
+          disabled={!hayCambios}
+          isLoading={guardando}
+          className="w-full mt-3"
+        >
+          {guardando ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+          {hayCambios ? 'Guardar cambios' : 'Sin cambios por guardar'}
+        </Button>
 
         <ObservacionTurno area="recepcion" turnoId={turno.turno_id} className="mt-3" />
       </CardContent>

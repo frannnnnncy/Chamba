@@ -69,7 +69,7 @@ CREATE TABLE clientes (
   direccion       VARCHAR(255),
   -- Tipo de cliente
   tipo_cliente    ENUM('frecuente','temporal') NOT NULL DEFAULT 'temporal',
-  descuento_porcentaje    DECIMAL(5,2) DEFAULT 0.00,
+  descuento_monto         DECIMAL(10,2) NOT NULL DEFAULT 5.00, -- monto fijo en soles, editable por el admin (reemplaza el % anterior)
   total_estancias         INT NOT NULL DEFAULT 0,
   monto_total_gastado     DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   fecha_ultima_estancia   DATE DEFAULT NULL,
@@ -84,6 +84,23 @@ CREATE TABLE clientes (
   INDEX idx_clientes_nombre (apellidos, nombres),
   INDEX idx_clientes_tipo (tipo_cliente),
   FULLTEXT INDEX idx_clientes_busqueda (nombres, apellidos, numero_documento)
+) ENGINE=InnoDB;
+
+-- ============================================================================
+-- 2b. INCIDENTES/NOTAS de recepción sobre un cliente (historial acumulable,
+-- para saber si conviene volver a recibirlo — ej. causó daños, fue conflictivo)
+-- ============================================================================
+CREATE TABLE cliente_incidentes (
+  id              INT AUTO_INCREMENT PRIMARY KEY,
+  cliente_id      INT NOT NULL,
+  tipo            ENUM('nota','incidente') NOT NULL DEFAULT 'nota',
+  descripcion     TEXT NOT NULL,
+  creado_por      INT,
+  creado_en       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+  FOREIGN KEY (cliente_id) REFERENCES clientes(id) ON DELETE CASCADE,
+  FOREIGN KEY (creado_por) REFERENCES usuarios(id) ON DELETE SET NULL,
+  INDEX idx_cliente_incidentes_cliente (cliente_id)
 ) ENGINE=InnoDB;
 
 -- ============================================================================
@@ -261,6 +278,27 @@ CREATE TABLE reservas (
   INDEX idx_reservas_hab (habitacion_id),
   INDEX idx_reservas_fechas (fecha_check_in, fecha_check_out),
   INDEX idx_reservas_estado (estado)
+) ENGINE=InnoDB;
+
+-- ============================================================================
+-- 6b. ACOMPAÑANTES de la reserva (titular es reservas.cliente_id; esta tabla
+-- guarda a las demás personas hospedadas en la habitación). Obligatorio
+-- registrar nombre + edad si es menor de edad; opcional para adultos.
+-- ============================================================================
+CREATE TABLE reserva_acompanantes (
+  id                INT AUTO_INCREMENT PRIMARY KEY,
+  reserva_id        INT NOT NULL,
+  nombres           VARCHAR(100) NOT NULL,
+  apellidos         VARCHAR(100) NOT NULL,
+  es_menor_edad     BOOLEAN NOT NULL DEFAULT FALSE,
+  edad              INT DEFAULT NULL,
+  tipo_documento    ENUM('DNI','CI','Pasaporte','Otros') DEFAULT NULL,
+  numero_documento  VARCHAR(20) DEFAULT NULL,
+  notas             TEXT,
+  creado_en         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+  FOREIGN KEY (reserva_id) REFERENCES reservas(id) ON DELETE CASCADE,
+  INDEX idx_acomp_reserva (reserva_id)
 ) ENGINE=InnoDB;
 
 -- ============================================================================

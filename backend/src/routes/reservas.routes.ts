@@ -10,6 +10,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { NotFoundError, BadRequestError } from '../utils/errors.js';
 import { getIO } from '../sockets/index.js';
+import { formatDateTimeLocal, formatFechaLocal } from '../utils/fecha.js';
 
 export const reservasRouter = Router();
 
@@ -53,6 +54,92 @@ reservasRouter.get(
       params
     );
 
+    res.json(rows);
+  })
+);
+
+// ============================================================================
+// GET /api/reservas/llegan-hoy — reservas programables (creadas con fecha de
+// check-in futura) cuyo día de llegada ya es hoy y el huésped aún no se ha
+// presentado (la habitación sigue en 'reservada', no 'ocupada'). Debe ir
+// ANTES de "/:id" para no ser interceptada por ese parámetro.
+// ============================================================================
+reservasRouter.get(
+  '/llegan-hoy',
+  asyncHandler(async (_req, res) => {
+    const hoy = formatFechaLocal(new Date());
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT
+         r.id, r.codigo, r.fecha_check_in, r.tipo_estancia,
+         h.id AS habitacion_id, h.numero AS habitacion_numero, h.piso AS habitacion_piso,
+         CONCAT(c.nombres, ' ', c.apellidos) AS cliente_nombre,
+         c.telefono AS cliente_telefono
+       FROM reservas r
+       JOIN habitaciones h ON h.id = r.habitacion_id
+       JOIN clientes c ON c.id = r.cliente_id
+       WHERE r.estado = 'activa'
+         AND h.estado_ocupacion = 'reservada'
+         AND DATE(r.fecha_check_in) = ?
+       ORDER BY r.fecha_check_in ASC`,
+      [hoy]
+    );
+    res.json(rows);
+  })
+);
+
+// POST /api/reservas/:id/marcar-llegada — el huésped programado se presentó,
+// pasa la habitación de 'reservada' a 'ocupada'.
+reservasRouter.post(
+  '/:id/marcar-llegada',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const [rows] = await db.query<RowDataPacket[]>(
+      'SELECT id, codigo, habitacion_id, estado FROM reservas WHERE id = ?', [id]
+    );
+    const reserva = rows[0];
+    if (!reserva) throw new NotFoundError('Reserva no encontrada');
+    if (reserva.estado !== 'activa') throw new BadRequestError('Esta reserva ya no está activa');
+
+    await db.query(
+      `UPDATE habitaciones SET estado_ocupacion = 'ocupada' WHERE id = ? AND estado_ocupacion = 'reservada'`,
+      [reserva.habitacion_id]
+    );
+
+    try {
+      const io = getIO();
+      io.to('recepcion').emit('reserva:llegada', { reserva_id: id, codigo: reserva.codigo });
+    } catch (err) {
+      console.warn('[marcar-llegada] socket error', err);
+    }
+
+    res.json({ ok: true, codigo: reserva.codigo });
+  })
+);
+
+// ============================================================================
+// GET /api/reservas/pasadas-de-hora — reservas por_horas activas cuyo
+// fecha_check_out ya pasó (para el banner de "cobrar hora extra" en el
+// dashboard de recepción). Debe ir ANTES de "/:id" para no ser interceptada
+// por ese parámetro.
+// ============================================================================
+reservasRouter.get(
+  '/pasadas-de-hora',
+  asyncHandler(async (_req, res) => {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT
+         r.id, r.horas,
+         h.numero AS habitacion_numero, h.piso AS habitacion_piso, h.id AS habitacion_id,
+         CONCAT(c.nombres, ' ', c.apellidos) AS cliente_nombre,
+         TIMESTAMPDIFF(MINUTE, r.fecha_check_out, NOW()) AS minutos_pasados
+       FROM reservas r
+       JOIN habitaciones h ON h.id = r.habitacion_id
+       JOIN clientes c ON c.id = r.cliente_id
+       WHERE r.estado = 'activa'
+         AND r.tipo_estancia = 'por_horas'
+         AND r.fecha_check_out IS NOT NULL
+         AND r.fecha_check_out < NOW()
+       ORDER BY r.fecha_check_out ASC`
+    );
     res.json(rows);
   })
 );
@@ -176,6 +263,23 @@ reservasRouter.post(
 // ============================================================================
 const tipoDocumentoEnum = z.enum(['DNI', 'CI', 'Pasaporte', 'Otros']);
 
+// Acompañante de una reserva (no el titular): un menor de edad SIEMPRE
+// requiere nombre y edad; un adulto acompañante es opcional de registrar.
+const acompananteInputSchema = z
+  .object({
+    nombres: z.string().min(1).max(100),
+    apellidos: z.string().min(1).max(100),
+    es_menor_edad: z.boolean().default(false),
+    edad: z.number().int().min(0).max(120).nullable().optional(),
+    tipo_documento: tipoDocumentoEnum.nullable().optional(),
+    numero_documento: z.string().max(20).nullable().optional(),
+    notas: z.string().nullable().optional(),
+  })
+  .refine((data) => !data.es_menor_edad || (data.edad !== null && data.edad !== undefined), {
+    message: 'La edad es obligatoria para un acompañante menor de edad',
+    path: ['edad'],
+  });
+
 const recepcionExpressSchema = z
   .object({
     cliente_id: z.number().int().positive().nullable().optional(),
@@ -197,6 +301,7 @@ const recepcionExpressSchema = z
     metodo_pago: z.enum(['efectivo', 'tarjeta', 'yape', 'plin', 'transferencia']),
     numero_operacion: z.string().max(50).nullable().optional(),
     telefono_pago: z.string().max(20).nullable().optional(),
+    acompanantes: z.array(acompananteInputSchema).max(10).optional().default([]),
   })
   .refine((d) => !!d.cliente_id || !!d.cliente_nuevo, {
     message: 'Falta cliente (cliente_id o cliente_nuevo)',
@@ -263,15 +368,23 @@ reservasRouter.post(
       }
 
       const ahora = new Date();
-      const checkIn = ahora.toISOString().slice(0, 19).replace('T', ' ');
+      const checkIn = formatDateTimeLocal(ahora);
       const checkOut = new Date(ahora);
       if (data.tipo_estancia === 'por_noche') {
         checkOut.setDate(checkOut.getDate() + (data.noches ?? 1));
-        checkOut.setHours(12, 0, 0, 0);
+        const [horaConfig] = await conn.query<RowDataPacket[]>(
+          `SELECT valor FROM configuracion_hotel WHERE clave = 'horario_check_out'`
+        );
+        const [horaCheckOut, minCheckOut] = (horaConfig[0]?.valor ?? '11:00').split(':').map(Number);
+        checkOut.setHours(
+          Number.isFinite(horaCheckOut) ? horaCheckOut : 11,
+          Number.isFinite(minCheckOut) ? minCheckOut : 0,
+          0, 0
+        );
       } else {
         checkOut.setHours(checkOut.getHours() + (data.horas ?? 1));
       }
-      const checkOutStr = checkOut.toISOString().slice(0, 19).replace('T', ' ');
+      const checkOutStr = formatDateTimeLocal(checkOut);
 
       const [ultima] = await conn.query<RowDataPacket[]>(
         `SELECT codigo FROM reservas WHERE codigo LIKE CONCAT('R-', YEAR(NOW()), '-%') ORDER BY id DESC LIMIT 1`
@@ -303,6 +416,18 @@ reservasRouter.post(
         ]
       );
       const reservaId = resRes.insertId;
+
+      for (const a of data.acompanantes) {
+        await conn.query(
+          `INSERT INTO reserva_acompanantes
+             (reserva_id, nombres, apellidos, es_menor_edad, edad, tipo_documento, numero_documento, notas)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            reservaId, a.nombres.trim(), a.apellidos.trim(), a.es_menor_edad,
+            a.edad ?? null, a.tipo_documento ?? null, a.numero_documento ?? null, a.notas ?? null,
+          ]
+        );
+      }
 
       if (data.precio_total > 0) {
         await conn.query(
@@ -394,13 +519,14 @@ reservasRouter.post(
 // ============================================================================
 const cancelarSchema = z.object({
   motivo: z.string().min(3).max(500).optional(),
+  no_show: z.boolean().optional().default(false),
 });
 
 reservasRouter.post(
   '/:id/cancelar',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    const { motivo } = cancelarSchema.parse(req.body);
+    const { motivo, no_show } = cancelarSchema.parse(req.body);
 
     const [rows] = await db.query<RowDataPacket[]>(
       'SELECT id, codigo, habitacion_id, estado FROM reservas WHERE id = ?', [id]
@@ -411,9 +537,11 @@ reservasRouter.post(
     if (reserva.estado === 'cancelada') throw new BadRequestError('La reserva ya está cancelada');
     if (reserva.estado === 'check_out') throw new BadRequestError('La reserva ya tiene check-out');
 
+    const nuevoEstado = no_show ? 'no_show' : 'cancelada';
+    const etiqueta = no_show ? 'No se presentó' : 'Cancelada';
     await db.query(
-      `UPDATE reservas SET estado = 'cancelada', notas = CONCAT(IFNULL(notas,''), ' | Cancelada: ', ?) WHERE id = ?`,
-      [motivo ?? 'Sin motivo', id]
+      `UPDATE reservas SET estado = ?, notas = CONCAT(IFNULL(notas,''), ' | ', ?, ': ', ?) WHERE id = ?`,
+      [nuevoEstado, etiqueta, motivo ?? 'Sin motivo', id]
     );
     await db.query(
       `UPDATE habitaciones SET estado_ocupacion = 'disponible' WHERE id = ? AND estado_ocupacion != 'ocupada'`,
@@ -529,5 +657,70 @@ reservasRouter.post(
     }
 
     res.json({ ok: true, monto_devuelto: monto });
+  })
+);
+
+// ============================================================================
+// Acompañantes de la reserva — el titular sigue siendo reservas.cliente_id.
+// Un menor de edad SIEMPRE requiere nombre y edad; un adulto acompañante es
+// opcional de registrar (ej. pareja + hijo de 3 años en hab. de 2 personas).
+// (Ver acompananteInputSchema más arriba, compartido con recepcion-express)
+// ============================================================================
+
+// GET /api/reservas/:id/acompanantes
+reservasRouter.get(
+  '/:id/acompanantes',
+  asyncHandler(async (req, res) => {
+    const reservaId = Number(req.params.id);
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id, nombres, apellidos, es_menor_edad, edad, tipo_documento, numero_documento, notas
+       FROM reserva_acompanantes WHERE reserva_id = ? ORDER BY id`,
+      [reservaId]
+    );
+    res.json(rows.map((r) => ({ ...r, es_menor_edad: !!r.es_menor_edad })));
+  })
+);
+
+// POST /api/reservas/:id/acompanantes
+reservasRouter.post(
+  '/:id/acompanantes',
+  asyncHandler(async (req, res) => {
+    const reservaId = Number(req.params.id);
+    const data = acompananteInputSchema.parse(req.body);
+
+    const [reservas] = await db.query<RowDataPacket[]>('SELECT id FROM reservas WHERE id = ?', [reservaId]);
+    if (reservas.length === 0) throw new NotFoundError('Reserva no encontrada');
+
+    const [result] = await db.query<ResultSetHeader>(
+      `INSERT INTO reserva_acompanantes
+         (reserva_id, nombres, apellidos, es_menor_edad, edad, tipo_documento, numero_documento, notas)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        reservaId,
+        data.nombres.trim(),
+        data.apellidos.trim(),
+        data.es_menor_edad,
+        data.edad ?? null,
+        data.tipo_documento ?? null,
+        data.numero_documento ?? null,
+        data.notas ?? null,
+      ]
+    );
+
+    res.status(201).json({ id: result.insertId, ...data });
+  })
+);
+
+// DELETE /api/reservas/acompanantes/:acompananteId
+reservasRouter.delete(
+  '/acompanantes/:acompananteId',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.acompananteId);
+    const [result] = await db.query<ResultSetHeader>(
+      'DELETE FROM reserva_acompanantes WHERE id = ?',
+      [id]
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Acompañante no encontrado');
+    res.json({ ok: true });
   })
 );

@@ -6,6 +6,7 @@ import { Input } from '../ui/Input';
 import { Label } from '../ui/Label';
 import { Button } from '../ui/Button';
 import type { ProductividadLimpieza } from '../../types';
+import { formatFechaLocal } from '../../lib/fecha';
 
 const STORAGE_TARIFA_KEY = 'hotel.tarifa_pago_por_hab';
 
@@ -27,7 +28,7 @@ export function ProductividadLimpieza() {
   // Calcular fechas según período
   useEffect(() => {
     const today = new Date();
-    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    const fmt = formatFechaLocal;
 
     if (periodo === 'hoy') {
       setDesde(fmt(today));

@@ -86,12 +86,12 @@ export function calcularPrecio(p: CalcularPrecioParams): PrecioCalculado {
     detalle = 'Estancia con fecha abierta · se calcula al check-out';
   }
 
-  // ── Descuento del cliente frecuente ──
+  // ── Descuento del cliente frecuente: monto fijo en soles (editable por el admin) ──
   let descuento = 0;
   if (p.cliente?.tipo_cliente === 'frecuente') {
-    const pct = Number(p.cliente.descuento_porcentaje);
-    if (pct > 0) {
-      descuento = (subtotal * pct) / 100;
+    const monto = Number(p.cliente.descuento_monto);
+    if (monto > 0) {
+      descuento = Math.min(monto, subtotal);
     }
   }
 
@@ -121,5 +121,5 @@ function encontrarTemporada(
   temporadas: TemporadaConTarifas[]
 ): TemporadaConTarifas | undefined {
   const fecha = fechaCheckIn.slice(0, 10);
-  return temporadas.find((t) => fecha >= t.fecha_inicio && fecha <= t.fecha_fin);
+  return temporadas.find((t) => !!t.activo && fecha >= t.fecha_inicio && fecha <= t.fecha_fin);
 }

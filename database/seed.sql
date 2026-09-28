@@ -30,13 +30,13 @@ INSERT INTO usuarios (username, password_hash, nombres, apellidos, dni, email, r
 -- ----------------------------------------------------------------------------
 -- CLIENTES (con campos REALES del registro: 12 campos del cliente)
 -- ----------------------------------------------------------------------------
-INSERT INTO clientes (tipo_documento, numero_documento, nombres, apellidos, fecha_nacimiento, nacionalidad, procedencia, motivo_viaje, telefono, email, direccion, tipo_cliente, descuento_porcentaje, total_estancias, monto_total_gastado, fecha_ultima_estancia) VALUES
-('DNI',       '70123456', 'Juan',     'Pérez Llamoja',     '1985-04-12', 'Peruana',  'Lima',        'turismo',  '+51 987 654 321',  'juan.perez@email.com',     'Av. Arequipa 1234, Lima',     'frecuente', 10.00, 12, 850.00,  '2026-04-15'),
-('DNI',       '70234567', 'Ana',      'Martínez Salas',    '1990-09-23', 'Peruana',  'Arequipa',    'negocios', '+51 956 234 567',  'ana.martinez@email.com',   'Jr. Cusco 567, Lima',         'temporal',  0.00,   1, 70.00,   '2026-04-28'),
-('Pasaporte', 'AB123456', 'Robert',   'Smith',             '1978-11-05', 'Británica','London, UK',  'turismo',  '+44 20 1234 5678', 'robert.smith@email.com',   '10 Downing St, London',       'temporal',  0.00,   1, 350.00,  '2026-04-29'),
-('CI',        'FR987654', 'Sophie',   'Laurent',           '1992-02-18', 'Francesa', 'Paris',       'turismo',  '+33 1 23 45 67 89','sophie.laurent@email.com', '5 Rue de Paris',              'temporal',  0.00,   1, 220.00,  '2026-04-30'),
-('DNI',       '70345678', 'Carlos',   'López Ríos',        '1980-07-30', 'Peruana',  'Cusco',       'familia',  '+51 922 345 678',  'carlos.lopez@email.com',   'Av. Brasil 890, Lima',        'frecuente', 15.00, 28, 2100.00, '2026-04-20'),
-('DNI',       '70456789', 'Patricia', 'Mendoza Flores',    '1988-12-10', 'Peruana',  'Trujillo',    'negocios', '+51 944 567 890',  'patricia.mendoza@email.com','Calle Los Pinos 234, Lima',  'temporal',  0.00,   2, 130.00,  '2026-03-15');
+INSERT INTO clientes (tipo_documento, numero_documento, nombres, apellidos, fecha_nacimiento, nacionalidad, procedencia, motivo_viaje, telefono, email, direccion, tipo_cliente, descuento_monto, total_estancias, monto_total_gastado, fecha_ultima_estancia) VALUES
+('DNI',       '70123456', 'Juan',     'Pérez Llamoja',     '1985-04-12', 'Peruana',  'Lima',        'turismo',  '+51 987 654 321',  'juan.perez@email.com',     'Av. Arequipa 1234, Lima',     'frecuente', 5.00, 12, 850.00,  '2026-04-15'),
+('DNI',       '70234567', 'Ana',      'Martínez Salas',    '1990-09-23', 'Peruana',  'Arequipa',    'negocios', '+51 956 234 567',  'ana.martinez@email.com',   'Jr. Cusco 567, Lima',         'temporal',  5.00,   1, 70.00,   '2026-04-28'),
+('Pasaporte', 'AB123456', 'Robert',   'Smith',             '1978-11-05', 'Británica','London, UK',  'turismo',  '+44 20 1234 5678', 'robert.smith@email.com',   '10 Downing St, London',       'temporal',  5.00,   1, 350.00,  '2026-04-29'),
+('CI',        'FR987654', 'Sophie',   'Laurent',           '1992-02-18', 'Francesa', 'Paris',       'turismo',  '+33 1 23 45 67 89','sophie.laurent@email.com', '5 Rue de Paris',              'temporal',  5.00,   1, 220.00,  '2026-04-30'),
+('DNI',       '70345678', 'Carlos',   'López Ríos',        '1980-07-30', 'Peruana',  'Cusco',       'familia',  '+51 922 345 678',  'carlos.lopez@email.com',   'Av. Brasil 890, Lima',        'frecuente', 8.00, 28, 2100.00, '2026-04-20'),
+('DNI',       '70456789', 'Patricia', 'Mendoza Flores',    '1988-12-10', 'Peruana',  'Trujillo',    'negocios', '+51 944 567 890',  'patricia.mendoza@email.com','Calle Los Pinos 234, Lima',  'temporal',  5.00,   2, 130.00,  '2026-03-15');
 
 -- ============================================================================
 -- HABITACIONES REALES DEL CLIENTE (25 habitaciones, 3 pisos: 2, 3, 4)

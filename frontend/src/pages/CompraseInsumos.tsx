@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   Loader2,
   RotateCcw,
+  Pencil,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
@@ -24,6 +25,7 @@ import { Button } from '../components/ui/Button';
 import { Label } from '../components/ui/Label';
 import { Input } from '../components/ui/Input';
 import { cn } from '../lib/cn';
+import { formatFechaLocal } from '../lib/fecha';
 
 // ----------------------------------------------------------------------------
 // Tipos
@@ -92,7 +94,7 @@ function proximoVencimiento(diaDelMes: number): string {
     const ultimoDiaSiguiente = new Date(anio, mes + 1, 0).getDate();
     candidato = new Date(anio, mes, Math.min(diaDelMes, ultimoDiaSiguiente));
   }
-  return candidato.toISOString().slice(0, 10);
+  return formatFechaLocal(candidato);
 }
 
 const FRECUENCIA_LABEL: Record<Frecuencia, string> = {
@@ -151,7 +153,7 @@ export default function CompraseInsumosPage() {
     <div className="flex-1 flex flex-col">
       <Header
         title="Compras e Insumos"
-        subtitle="Alertas de pago y control de compras por frecuencia"
+        description="Alertas de pago y control de compras por frecuencia"
       />
 
       <div className="p-4 md:p-6">
@@ -237,7 +239,9 @@ function AlertasPago() {
     api.get<PagoRecurrente[]>('/compras-insumos/pagos')
   );
   const [modalPago, setModalPago] = useState<PagoRecurrente | null>(null);
+  const [modalServicio, setModalServicio] = useState<'nuevo' | PagoRecurrente | null>(null);
   const [busy, setBusy] = useState(false);
+  const [busyServicio, setBusyServicio] = useState(false);
 
   async function registrarPago(pago: PagoRecurrente, monto: string) {
     setBusy(true);
@@ -256,6 +260,31 @@ function AlertasPago() {
     }
   }
 
+  async function guardarServicio(payload: {
+    nombre: string;
+    dia_del_mes: number;
+    monto_estimado: number | null;
+    dias_antelacion_alerta: number;
+    notas: string | null;
+  }) {
+    setBusyServicio(true);
+    try {
+      if (modalServicio && modalServicio !== 'nuevo') {
+        await api.put(`/compras-insumos/pagos/${modalServicio.id}`, payload);
+        toast.success(`${payload.nombre} actualizado`);
+      } else {
+        await api.post('/compras-insumos/pagos', payload);
+        toast.success(`${payload.nombre} agregado como nuevo servicio`);
+      }
+      setModalServicio(null);
+      refetch();
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudo guardar el servicio'));
+    } finally {
+      setBusyServicio(false);
+    }
+  }
+
   if (loading) return <Loading />;
   if (error) return <ErrorState message={error} />;
 
@@ -264,46 +293,57 @@ function AlertasPago() {
     .sort((a, b) => diasHasta(a.vence) - diasHasta(b.vence));
 
   return (
-    <div className="grid gap-3">
-      {enriquecidos.map((p) => {
-        const dias = diasHasta(p.vence);
-        const pagado = p.pagado_este_mes === 1;
-        const nivel = urgencia(dias, pagado);
-        return (
-          <Card key={p.id} className={cn('border-l-4', URGENCIA_BORDE[nivel])}>
-            <CardContent className="flex items-center justify-between gap-4 py-3.5">
-              <div className="min-w-0">
-                <p className="font-semibold text-text-primary truncate">{p.nombre}</p>
-                <p className="text-xs text-text-muted">
-                  Vence el día {p.dia_del_mes} · {formatSoles(p.monto_estimado)}
-                  {p.notas ? ` · ${p.notas}` : ''}
-                </p>
-              </div>
+    <div>
+      <Button size="lg" onClick={() => setModalServicio('nuevo')} className="w-full mb-4 text-base font-semibold py-4">
+        <Plus className="size-5" />
+        Agregar nuevo servicio
+      </Button>
 
-              <div className="flex items-center gap-3 shrink-0">
-                <span className={cn('text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap', URGENCIA_BADGE[nivel])}>
-                  {pagado
-                    ? 'Pagado este mes'
-                    : dias < 0
-                    ? `Vencido hace ${Math.abs(dias)} d.`
-                    : dias === 0
-                    ? 'Vence hoy'
-                    : `Vence en ${dias} d.`}
-                </span>
+      <div className="grid gap-3">
+        {enriquecidos.map((p) => {
+          const dias = diasHasta(p.vence);
+          const pagado = p.pagado_este_mes === 1;
+          const nivel = urgencia(dias, pagado);
+          return (
+            <Card key={p.id} className={cn('border-l-4', URGENCIA_BORDE[nivel])}>
+              <CardContent className="flex items-center justify-between gap-4 py-3.5">
+                <div className="min-w-0">
+                  <p className="font-semibold text-text-primary truncate">{p.nombre}</p>
+                  <p className="text-xs text-text-muted">
+                    Vence el día {p.dia_del_mes} · {formatSoles(p.monto_estimado)}
+                    {p.notas ? ` · ${p.notas}` : ''}
+                  </p>
+                </div>
 
-                {!pagado && (
-                  <Button size="sm" onClick={() => setModalPago(p)}>
-                    <Check className="size-3.5" />
-                    Marcar pagado
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        );
-      })}
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className={cn('text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap', URGENCIA_BADGE[nivel])}>
+                    {pagado
+                      ? 'Pagado este mes'
+                      : dias < 0
+                      ? `Vencido hace ${Math.abs(dias)} d.`
+                      : dias === 0
+                      ? 'Vence hoy'
+                      : `Vence en ${dias} d.`}
+                  </span>
 
-      {enriquecidos.length === 0 && <EmptyState text="No hay pagos recurrentes configurados todavía." />}
+                  <button onClick={() => setModalServicio(p)} className="text-text-muted hover:text-accent" title="Editar servicio">
+                    <Pencil className="size-4" />
+                  </button>
+
+                  {!pagado && (
+                    <Button size="sm" onClick={() => setModalPago(p)}>
+                      <Check className="size-3.5" />
+                      Marcar pagado
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+
+        {enriquecidos.length === 0 && <EmptyState text="No hay pagos recurrentes configurados todavía." />}
+      </div>
 
       {modalPago && (
         <ModalRegistrarPago
@@ -313,6 +353,135 @@ function AlertasPago() {
           onConfirm={(monto) => registrarPago(modalPago, monto)}
         />
       )}
+
+      {modalServicio && (
+        <ModalServicio
+          pago={modalServicio === 'nuevo' ? null : modalServicio}
+          busy={busyServicio}
+          onCancel={() => setModalServicio(null)}
+          onConfirm={guardarServicio}
+        />
+      )}
+    </div>
+  );
+}
+
+function ModalServicio({
+  pago,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  pago: PagoRecurrente | null;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: (payload: {
+    nombre: string;
+    dia_del_mes: number;
+    monto_estimado: number | null;
+    dias_antelacion_alerta: number;
+    notas: string | null;
+  }) => void;
+}) {
+  const [nombre, setNombre] = useState(pago?.nombre ?? '');
+  const [diaDelMes, setDiaDelMes] = useState(String(pago?.dia_del_mes ?? '1'));
+  const [montoEstimado, setMontoEstimado] = useState(pago?.monto_estimado?.toString() ?? '');
+  const [diasAntelacion, setDiasAntelacion] = useState(String(pago?.dias_antelacion_alerta ?? '3'));
+  const [notas, setNotas] = useState(pago?.notas ?? '');
+
+  const valido = nombre.trim().length > 0 && Number(diaDelMes) >= 1 && Number(diaDelMes) <= 31;
+
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+      <Card className="w-full max-w-sm">
+        <CardContent className="p-5">
+          <h3 className="text-base font-semibold text-text-primary mb-4">
+            {pago ? `Editar servicio — ${pago.nombre}` : 'Nuevo servicio'}
+          </h3>
+
+          <div className="grid gap-3 mb-4">
+            <div>
+              <Label htmlFor="servicio-nombre">Nombre del servicio</Label>
+              <Input
+                id="servicio-nombre"
+                value={nombre}
+                onChange={(e) => setNombre(e.target.value)}
+                placeholder="Ej. Luz, Agua, Internet"
+                className="mt-1"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="servicio-dia">Día de pago (1-31)</Label>
+                <Input
+                  id="servicio-dia"
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={diaDelMes}
+                  onChange={(e) => setDiaDelMes(e.target.value)}
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <Label htmlFor="servicio-monto">Monto estimado (S/)</Label>
+                <Input
+                  id="servicio-monto"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={montoEstimado}
+                  onChange={(e) => setMontoEstimado(e.target.value)}
+                  placeholder="0.00"
+                  className="mt-1"
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="servicio-antelacion">Avisar con cuántos días de anticipación</Label>
+              <Input
+                id="servicio-antelacion"
+                type="number"
+                min={0}
+                value={diasAntelacion}
+                onChange={(e) => setDiasAntelacion(e.target.value)}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label htmlFor="servicio-notas">Notas (opcional)</Label>
+              <Input
+                id="servicio-notas"
+                value={notas ?? ''}
+                onChange={(e) => setNotas(e.target.value)}
+                placeholder="Ej. Cuenta N° 123456"
+                className="mt-1"
+              />
+            </div>
+          </div>
+
+          <div className="flex gap-2 justify-end">
+            <Button variant="outline" onClick={onCancel} disabled={busy}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={!valido}
+              isLoading={busy}
+              onClick={() =>
+                onConfirm({
+                  nombre: nombre.trim(),
+                  dia_del_mes: Number(diaDelMes),
+                  monto_estimado: montoEstimado.trim() === '' ? null : Number(montoEstimado),
+                  dias_antelacion_alerta: Number(diasAntelacion) || 0,
+                  notas: notas?.trim() || null,
+                })
+              }
+            >
+              Guardar
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -372,9 +541,9 @@ function ComprasFrecuencia() {
   const { data: compras, loading, error, refetch } = useApi(() =>
     api.get<CompraFrecuencia[]>('/compras-insumos/compras')
   );
-  const [modalNuevo, setModalNuevo] = useState(false);
+  const [modalArticulo, setModalArticulo] = useState<'nuevo' | CompraFrecuencia | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [busyNuevo, setBusyNuevo] = useState(false);
+  const [busyArticulo, setBusyArticulo] = useState(false);
 
   async function marcarComprado(c: CompraFrecuencia) {
     setBusyId(c.id);
@@ -389,7 +558,7 @@ function ComprasFrecuencia() {
     }
   }
 
-  async function crearArticulo(payload: {
+  async function guardarArticulo(payload: {
     descripcion: string;
     cantidad: number;
     unidad: string;
@@ -397,16 +566,21 @@ function ComprasFrecuencia() {
     frecuencia: Frecuencia;
     categoria: Categoria;
   }) {
-    setBusyNuevo(true);
+    setBusyArticulo(true);
     try {
-      await api.post('/compras-insumos/compras', payload);
-      toast.success(`${payload.descripcion} agregado a compras por frecuencia`);
-      setModalNuevo(false);
+      if (modalArticulo && modalArticulo !== 'nuevo') {
+        await api.put(`/compras-insumos/compras/${modalArticulo.id}`, payload);
+        toast.success(`${payload.descripcion} actualizado`);
+      } else {
+        await api.post('/compras-insumos/compras', payload);
+        toast.success(`${payload.descripcion} agregado a compras por frecuencia`);
+      }
+      setModalArticulo(null);
       refetch();
     } catch (err) {
-      toast.error(errorMessage(err, 'No se pudo crear el artículo'));
+      toast.error(errorMessage(err, 'No se pudo guardar el artículo'));
     } finally {
-      setBusyNuevo(false);
+      setBusyArticulo(false);
     }
   }
 
@@ -421,12 +595,10 @@ function ComprasFrecuencia() {
 
   return (
     <div>
-      <div className="flex justify-end mb-3">
-        <Button size="sm" onClick={() => setModalNuevo(true)}>
-          <Plus className="size-4" />
-          Agregar artículo
-        </Button>
-      </div>
+      <Button size="lg" onClick={() => setModalArticulo('nuevo')} className="w-full mb-4 text-base font-semibold py-4">
+        <Plus className="size-5" />
+        Agregar artículo
+      </Button>
 
       <div className="grid gap-3">
         {ordenados.map((c) => {
@@ -452,6 +624,10 @@ function ComprasFrecuencia() {
                     </span>
                   )}
 
+                  <button onClick={() => setModalArticulo(c)} className="text-text-muted hover:text-accent" title="Editar artículo">
+                    <Pencil className="size-4" />
+                  </button>
+
                   <Button size="sm" onClick={() => marcarComprado(c)} isLoading={busyId === c.id}>
                     <RotateCcw className="size-3.5" />
                     Comprado hoy
@@ -465,18 +641,25 @@ function ComprasFrecuencia() {
         {ordenados.length === 0 && <EmptyState text="No hay artículos de compra por frecuencia todavía." />}
       </div>
 
-      {modalNuevo && (
-        <ModalNuevoArticulo busy={busyNuevo} onCancel={() => setModalNuevo(false)} onConfirm={crearArticulo} />
+      {modalArticulo && (
+        <ModalNuevoArticulo
+          articulo={modalArticulo === 'nuevo' ? null : modalArticulo}
+          busy={busyArticulo}
+          onCancel={() => setModalArticulo(null)}
+          onConfirm={guardarArticulo}
+        />
       )}
     </div>
   );
 }
 
 function ModalNuevoArticulo({
+  articulo,
   busy,
   onCancel,
   onConfirm,
 }: {
+  articulo: CompraFrecuencia | null;
   busy: boolean;
   onCancel: () => void;
   onConfirm: (payload: {
@@ -488,12 +671,12 @@ function ModalNuevoArticulo({
     categoria: Categoria;
   }) => void;
 }) {
-  const [descripcion, setDescripcion] = useState('');
-  const [cantidad, setCantidad] = useState('1');
-  const [unidad, setUnidad] = useState('');
-  const [precio, setPrecio] = useState('');
-  const [frecuencia, setFrecuencia] = useState<Frecuencia>('mensual');
-  const [categoria, setCategoria] = useState<Categoria>('otros');
+  const [descripcion, setDescripcion] = useState(articulo?.descripcion ?? '');
+  const [cantidad, setCantidad] = useState(String(articulo?.cantidad ?? '1'));
+  const [unidad, setUnidad] = useState(articulo?.unidad ?? '');
+  const [precio, setPrecio] = useState(articulo?.precio?.toString() ?? '');
+  const [frecuencia, setFrecuencia] = useState<Frecuencia>(articulo?.frecuencia ?? 'mensual');
+  const [categoria, setCategoria] = useState<Categoria>(articulo?.categoria ?? 'otros');
 
   const valido = descripcion.trim().length > 0 && Number(cantidad) > 0 && unidad.trim().length > 0;
 
@@ -501,7 +684,9 @@ function ModalNuevoArticulo({
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <Card className="w-full max-w-sm">
         <CardContent className="p-5">
-          <h3 className="text-base font-semibold text-text-primary mb-4">Nuevo artículo de compra</h3>
+          <h3 className="text-base font-semibold text-text-primary mb-4">
+            {articulo ? `Editar artículo — ${articulo.descripcion}` : 'Nuevo artículo de compra'}
+          </h3>
 
           <div className="grid gap-3 mb-4">
             <div>

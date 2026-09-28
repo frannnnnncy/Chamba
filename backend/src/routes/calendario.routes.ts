@@ -20,6 +20,7 @@ import { db } from '../config/db.js';
 import type { RowDataPacket } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { hoyLocal } from '../utils/fecha.js';
 
 export const calendarioRouter = Router();
 calendarioRouter.use(requireAuth, requireRole('admin'));
@@ -128,7 +129,7 @@ calendarioRouter.post(
   '/checklist-admin/marcar',
   asyncHandler(async (req, res) => {
     const data = marcarAdminSchema.parse(req.body);
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = hoyLocal();
 
     await db.query(
       `INSERT INTO admin_checklist_diario (item_id, fecha, completado, completado_por, completado_en)

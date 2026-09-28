@@ -12,6 +12,7 @@ import { db } from '../config/db.js';
 import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth } from '../middleware/auth.js';
+import { hoyLocal } from '../utils/fecha.js';
 
 export const mantenimientoRouter = Router();
 mantenimientoRouter.use(requireAuth);
@@ -83,7 +84,7 @@ mantenimientoRouter.post(
     );
     const periodicidad = tareaRows[0]?.periodicidad ?? 'mensual';
     const meses = MESES_POR_PERIODICIDAD[periodicidad] ?? 1;
-    const fecha = data.fecha_realizado ?? new Date().toISOString().slice(0, 10);
+    const fecha = data.fecha_realizado ?? hoyLocal();
 
     const [result] = await db.query<ResultSetHeader>(
       `INSERT INTO mantenimiento_registro

@@ -15,7 +15,7 @@ export interface Cliente extends RowDataPacket {
   telefono: string | null;
   email: string | null;
   tipo_cliente: TipoCliente;
-  descuento_porcentaje: string;
+  descuento_monto: string;
   total_estancias: number;
   monto_total_gastado: string;
   fecha_ultima_estancia: string | null;
@@ -34,7 +34,7 @@ export interface ClienteCreate {
   email?: string | null | undefined;
   direccion?: string | null | undefined;
   tipo_cliente?: TipoCliente | undefined;
-  descuento_porcentaje?: number | undefined;
+  descuento_monto?: number | undefined;
 }
 
 export const ClienteModel = {
@@ -95,7 +95,7 @@ export const ClienteModel = {
       `INSERT INTO clientes (
         tipo_documento, numero_documento, nombres, apellidos,
         fecha_nacimiento, nacionalidad, procedencia, motivo_viaje,
-        telefono, email, direccion, tipo_cliente, descuento_porcentaje
+        telefono, email, direccion, tipo_cliente, descuento_monto
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         data.tipo_documento,
@@ -110,7 +110,7 @@ export const ClienteModel = {
         data.email ?? null,
         data.direccion ?? null,
         data.tipo_cliente ?? 'temporal',
-        data.descuento_porcentaje ?? 0,
+        data.descuento_monto ?? 5,
       ]
     );
     return result.insertId;
@@ -130,7 +130,7 @@ export const ClienteModel = {
       'email',
       'direccion',
       'tipo_cliente',
-      'descuento_porcentaje',
+      'descuento_monto',
     ] as const;
 
     const fields: string[] = [];

@@ -9,8 +9,8 @@ interface HeaderProps {
 
 export function Header({ title, description, actions }: HeaderProps) {
   return (
-    <header className="px-8 py-5 border-b border-border-color bg-bg-surface/50 backdrop-blur-sm">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
+    <header className="px-4 py-4 sm:px-8 sm:py-5 border-b border-border-color bg-bg-surface/50 backdrop-blur-sm">
+      <div className="flex items-center justify-between gap-3 sm:gap-4 flex-wrap">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold text-text-primary truncate">
             {title}

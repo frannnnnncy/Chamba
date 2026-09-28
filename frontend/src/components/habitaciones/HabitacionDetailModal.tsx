@@ -5,10 +5,15 @@ import {
   Tv,
   Wifi,
   Wind,
+  Flame,
+  Waves,
+  Blinds,
   ShowerHead,
   Loader2,
   CheckCircle,
   XCircle,
+  Armchair,
+  Sparkles,
 } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
 import { api, ApiError } from '../../services/api';
@@ -17,11 +22,14 @@ import type {
   Habitacion,
   EstadoOcupacion,
   EstadoLimpieza,
+  EstadoMobiliario,
 } from '../../types';
 import {
   TIPO_HABITACION_LABEL,
   ESTADO_OCUPACION_LABEL,
   ESTADO_LIMPIEZA_LABEL,
+  TIPO_MOBILIARIO_LABEL,
+  ESTADO_MOBILIARIO_LABEL,
 } from '../../types';
 import { cn } from '../../lib/cn';
 
@@ -123,46 +131,49 @@ export function HabitacionDetailModal({
             </p>
           </Section>
 
-          {/* Baño */}
-          <Section icon={Bath} title="Baño">
-            <div className="grid sm:grid-cols-2 gap-2">
-              <FeatureRow
-                label="Baño privado"
-                active={!!detalle.bano_privado}
-              />
-              <FeatureRow
-                label="Ducha"
-                active={!!detalle.tiene_ducha}
-                icon={ShowerHead}
-              />
-            </div>
+          {/* Mobiliario */}
+          <Section icon={Armchair} title="Mobiliario">
+            {detalle.mobiliario.length === 0 ? (
+              <p className="text-sm text-text-secondary">Sin mobiliario registrado</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {detalle.mobiliario.map((item, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2 text-sm text-text-primary"
+                  >
+                    <span className="font-medium">{item.cantidad}×</span>
+                    <span>{TIPO_MOBILIARIO_LABEL[item.tipo_item] ?? item.tipo_item}</span>
+                    <span
+                      className={cn(
+                        'text-xs px-1.5 py-0.5 rounded-full border font-medium',
+                        estadoMobiliarioColor(item.estado)
+                      )}
+                    >
+                      {ESTADO_MOBILIARIO_LABEL[item.estado] ?? item.estado}
+                    </span>
+                    {item.notas && (
+                      <span className="text-xs text-text-muted">— {item.notas}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </Section>
 
-          {/* TV */}
-          <Section icon={Tv} title="Televisión">
+          {/* Comodidades */}
+          <Section icon={Sparkles} title="Comodidades">
             <div className="grid sm:grid-cols-2 gap-2">
-              <FeatureRow label="Tiene TV" active={!!detalle.tiene_tv} />
-              <FeatureRow
-                label="TV cable"
-                active={!!detalle.tiene_cable_tv}
-              />
-              <FeatureRow
-                label="Control remoto"
-                active={!!detalle.tiene_control_remoto}
-              />
-            </div>
-          </Section>
-
-          {/* Otros amenities */}
-          <Section icon={Wifi} title="Otros amenities">
-            <div className="grid sm:grid-cols-2 gap-2">
+              <FeatureRow label="Baño privado" active={!!detalle.bano_privado} icon={Bath} />
+              <FeatureRow label="Ducha" active={!!detalle.tiene_ducha} icon={ShowerHead} />
+              <FeatureRow label="Jacuzzi" active={!!detalle.bano_con_jacuzzi} icon={Waves} />
+              <FeatureRow label="TV" active={!!detalle.tiene_tv} icon={Tv} />
+              <FeatureRow label="TV cable" active={!!detalle.tiene_cable_tv} icon={Tv} />
+              <FeatureRow label="Control remoto" active={!!detalle.tiene_control_remoto} />
               <FeatureRow label="WiFi" active={!!detalle.tiene_wifi} icon={Wifi} />
-              <FeatureRow
-                label="Aire acondicionado"
-                active={false /* no está en la BD aún */}
-                icon={Wind}
-                hidden
-              />
+              <FeatureRow label="Calefacción" active={!!detalle.tiene_calefaccion} icon={Flame} />
+              <FeatureRow label="Ventana" active={!!detalle.tiene_ventana} icon={Blinds} />
+              <FeatureRow label="Balcón" active={!!detalle.tiene_balcon} icon={Wind} />
             </div>
           </Section>
 
@@ -211,18 +222,24 @@ function Section({
   );
 }
 
+function estadoMobiliarioColor(estado: EstadoMobiliario): string {
+  const colors: Record<EstadoMobiliario, string> = {
+    bueno: 'bg-success/10 border-success/40 text-success',
+    danado: 'bg-warning/10 border-warning/40 text-warning',
+    faltante: 'bg-danger/10 border-danger/40 text-danger',
+  };
+  return colors[estado] ?? 'bg-bg-elevated border-border-color text-text-muted';
+}
+
 function FeatureRow({
   label,
   active,
   icon: Icon,
-  hidden,
 }: {
   label: string;
   active: boolean;
   icon?: typeof Wifi;
-  hidden?: boolean;
 }) {
-  if (hidden) return null;
   return (
     <div
       className={cn(

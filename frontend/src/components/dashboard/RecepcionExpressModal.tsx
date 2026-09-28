@@ -9,6 +9,12 @@ import {
   Receipt,
   Loader2,
   AlertTriangle,
+  Users,
+  Baby,
+  X,
+  ShoppingBag,
+  Plus,
+  Minus,
 } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
 import { Input } from '../ui/Input';
@@ -22,7 +28,7 @@ import {
   type MetodoPagoExt,
 } from '../cobros/MetodoPagoFields';
 import { TIPO_HABITACION_LABEL } from '../../types';
-import type { Habitacion, Cliente, TipoDocumento } from '../../types';
+import type { Habitacion, Cliente, TipoDocumento, Producto } from '../../types';
 import { cn } from '../../lib/cn';
 
 interface RecepcionExpressModalProps {
@@ -57,6 +63,20 @@ const PERIODO_COLOR: Record<string, string> = {
   personalizado: 'bg-purple-500/10 text-purple-400 border-purple-500/30',
 };
 
+interface Acompanante {
+  nombres: string;
+  apellidos: string;
+  es_menor_edad: boolean;
+  edad: number | null;
+}
+
+interface ConsumoExtra {
+  producto_id: number;
+  nombre: string;
+  precio: number;
+  cantidad: number;
+}
+
 export function RecepcionExpressModal({
   open,
   habitacion,
@@ -89,10 +109,42 @@ export function RecepcionExpressModal({
   const [pagoConfirmado, setPagoConfirmado] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // Acompañantes (además del titular): un menor de edad requiere nombre y
+  // edad sí o sí; un adulto acompañante es opcional de registrar.
+  const [acompanantes, setAcompanantes] = useState<Acompanante[]>([]);
+  const [nuevoAcompNombres, setNuevoAcompNombres] = useState('');
+  const [nuevoAcompApellidos, setNuevoAcompApellidos] = useState('');
+  const [nuevoAcompEsMenor, setNuevoAcompEsMenor] = useState(false);
+  const [nuevoAcompEdad, setNuevoAcompEdad] = useState('');
+  const [horarioCheckOut, setHorarioCheckOut] = useState('11:00');
+
+  // Consumos extra (ej. gaseosa, snacks) que se cargan y cobran junto con
+  // el ingreso — usa el mismo /productos/ventas que la Tiendita.
+  const [productos, setProductos] = useState<Producto[]>([]);
+  const [busquedaProducto, setBusquedaProducto] = useState('');
+  const [consumosExtra, setConsumosExtra] = useState<ConsumoExtra[]>([]);
+
   useEffect(() => {
     if (!open) return;
     const interval = setInterval(() => setHoraActual(new Date()), 60_000);
     return () => clearInterval(interval);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    api.get<{ clave: string; valor: string }[]>('/configuracion')
+      .then((items) => {
+        const item = items.find((i) => i.clave === 'horario_check_out');
+        if (item?.valor) setHorarioCheckOut(item.valor);
+      })
+      .catch(() => {});
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    api.get<Producto[]>('/productos?activo=1')
+      .then(setProductos)
+      .catch(() => setProductos([]));
   }, [open]);
 
   useEffect(() => {
@@ -104,8 +156,59 @@ export function RecepcionExpressModal({
     setArticulos({ papel: true, toalla: true, jabon: true });
     setMetodoPago('efectivo'); setNumeroOperacion(''); setTelefonoPago('');
     setPagoConfirmado(false); setTarifaActual(null); setHoraActual(new Date());
+    setAcompanantes([]); setNuevoAcompNombres(''); setNuevoAcompApellidos('');
+    setNuevoAcompEsMenor(false); setNuevoAcompEdad('');
+    setBusquedaProducto(''); setConsumosExtra([]);
     if (habitacion) setPrecioTotal(Number(habitacion.precio_base_noche) || 0);
   }, [open, habitacion]);
+
+  function agregarConsumo(producto: Producto) {
+    setConsumosExtra((prev) => {
+      const existe = prev.find((c) => c.producto_id === producto.id);
+      if (existe) {
+        return prev.map((c) => c.producto_id === producto.id ? { ...c, cantidad: c.cantidad + 1 } : c);
+      }
+      return [...prev, { producto_id: producto.id, nombre: producto.nombre, precio: Number(producto.precio), cantidad: 1 }];
+    });
+    setBusquedaProducto('');
+  }
+
+  function cambiarCantidadConsumo(productoId: number, delta: number) {
+    setConsumosExtra((prev) =>
+      prev
+        .map((c) => (c.producto_id === productoId ? { ...c, cantidad: c.cantidad + delta } : c))
+        .filter((c) => c.cantidad > 0)
+    );
+  }
+
+  function quitarConsumo(productoId: number) {
+    setConsumosExtra((prev) => prev.filter((c) => c.producto_id !== productoId));
+  }
+
+  const totalConsumos = consumosExtra.reduce((sum, c) => sum + c.precio * c.cantidad, 0);
+
+  function agregarAcompanante() {
+    if (!nuevoAcompNombres.trim() || !nuevoAcompApellidos.trim()) {
+      toast.error('Falta el nombre o apellido del acompañante'); return;
+    }
+    if (nuevoAcompEsMenor && !nuevoAcompEdad.trim()) {
+      toast.error('La edad es obligatoria para un menor de edad'); return;
+    }
+    setAcompanantes((prev) => [
+      ...prev,
+      {
+        nombres: nuevoAcompNombres.trim(),
+        apellidos: nuevoAcompApellidos.trim(),
+        es_menor_edad: nuevoAcompEsMenor,
+        edad: nuevoAcompEdad.trim() ? Number(nuevoAcompEdad) : null,
+      },
+    ]);
+    setNuevoAcompNombres(''); setNuevoAcompApellidos(''); setNuevoAcompEsMenor(false); setNuevoAcompEdad('');
+  }
+
+  function quitarAcompanante(index: number) {
+    setAcompanantes((prev) => prev.filter((_, i) => i !== index));
+  }
 
   useEffect(() => {
     if (!open || !habitacion || tipoEstancia !== 'por_horas') return;
@@ -142,7 +245,8 @@ export function RecepcionExpressModal({
     if (tipoEstancia === 'por_horas' && tarifaActual && !tarifaActual.disponible) {
       toast.error('No hay tarifa disponible para la franja horaria actual'); return;
     }
-    const errorMP = validarMetodoPago(metodoPago, numeroOperacion, { confirmado: pagoConfirmado, montoTotal: precioTotal });
+    const totalACobrar = precioTotal + totalConsumos;
+    const errorMP = validarMetodoPago(metodoPago, numeroOperacion, { confirmado: pagoConfirmado, montoTotal: totalACobrar });
     if (errorMP) { toast.error(errorMP); return; }
     if (metodoPago === 'online') { toast.error('Método "online" no aplica para recepción presencial'); return; }
 
@@ -164,6 +268,7 @@ export function RecepcionExpressModal({
         })(),
         metodo_pago: metodoPago, numero_operacion: numeroOperacion.trim() || null,
         telefono_pago: telefonoPago.trim() || null,
+        acompanantes,
       };
       if (cliente) {
         payload.cliente_id = cliente.id;
@@ -175,10 +280,28 @@ export function RecepcionExpressModal({
           procedencia: nuevaProcedencia.trim() || null, telefono: nuevoTelefono.trim() || null,
         };
       }
-      const resp = await api.post<{ codigo: string; habitacion_numero: string; precio_total: number }>(
+      const resp = await api.post<{ reserva_id: number; codigo: string; habitacion_numero: string; precio_total: number }>(
         '/reservas/recepcion-express', payload
       );
-      toast.success(`✓ Recepción ${resp.codigo} · Hab. ${resp.habitacion_numero} · S/ ${Number(resp.precio_total).toFixed(2)} cobrado`);
+
+      if (consumosExtra.length > 0) {
+        const resultados = await Promise.allSettled(
+          consumosExtra.map((c) =>
+            api.post('/productos/ventas', {
+              producto_id: c.producto_id,
+              cantidad: c.cantidad,
+              metodo_pago: metodoPago,
+              reserva_id: resp.reserva_id,
+              numero_operacion: numeroOperacion.trim() || null,
+            })
+          )
+        );
+        if (resultados.some((r) => r.status === 'rejected')) {
+          toast.warning('El check-in se registró, pero algún consumo extra no se pudo cobrar');
+        }
+      }
+
+      toast.success(`✓ Recepción ${resp.codigo} · Hab. ${resp.habitacion_numero} · S/ ${(Number(resp.precio_total) + totalConsumos).toFixed(2)} cobrado`);
       onSaved();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Error');
@@ -216,7 +339,7 @@ export function RecepcionExpressModal({
                 <p className="text-xs text-text-secondary">Datos del cliente nuevo</p>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setModoNuevo(false)}>Buscar existente</Button>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <select value={nuevoTipoDoc} onChange={(e) => setNuevoTipoDoc(e.target.value as TipoDocumento)} className="h-9 px-2 rounded-md bg-bg-surface border border-border-color text-text-primary text-sm">
                   <option value="DNI">DNI</option><option value="CI">CI</option>
                   <option value="Pasaporte">Pasaporte</option><option value="Otros">Otros</option>
@@ -252,6 +375,58 @@ export function RecepcionExpressModal({
           )}
         </div>
 
+        {/* 1b. ACOMPAÑANTES (opcional para adultos, obligatorio nombre+edad si es menor) */}
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary mb-2 flex items-center gap-1.5">
+            <Users className="size-4 text-accent" />
+            Acompañantes <span className="text-xs font-normal text-text-muted">(opcional; obligatorio si hay menores de edad)</span>
+          </h3>
+
+          {acompanantes.length > 0 && (
+            <div className="space-y-1.5 mb-2">
+              {acompanantes.map((a, i) => (
+                <div key={i} className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-bg-elevated border border-border-color">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {a.es_menor_edad && <Baby className="size-3.5 text-accent shrink-0" />}
+                    <span className="text-sm text-text-primary truncate">{a.nombres} {a.apellidos}</span>
+                    {a.es_menor_edad && (
+                      <span className="text-xs text-accent shrink-0">Menor · {a.edad} años</span>
+                    )}
+                    {!a.es_menor_edad && a.edad !== null && (
+                      <span className="text-xs text-text-muted shrink-0">{a.edad} años</span>
+                    )}
+                  </div>
+                  <button type="button" onClick={() => quitarAcompanante(i)} className="text-text-muted hover:text-danger shrink-0">
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="p-3 bg-bg-elevated rounded-md space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <Input value={nuevoAcompNombres} onChange={(e) => setNuevoAcompNombres(e.target.value)} placeholder="Nombres" className="h-9" />
+              <Input value={nuevoAcompApellidos} onChange={(e) => setNuevoAcompApellidos(e.target.value)} placeholder="Apellidos" className="h-9" />
+            </div>
+            <div className="flex items-center gap-3 flex-wrap">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={nuevoAcompEsMenor}
+                  onChange={(e) => setNuevoAcompEsMenor(e.target.checked)}
+                  className="size-4 rounded border-border-color bg-bg-surface text-accent" />
+                <span className="text-sm text-text-primary">Es menor de edad</span>
+              </label>
+              <Input type="number" min={0} max={120} value={nuevoAcompEdad}
+                onChange={(e) => setNuevoAcompEdad(e.target.value)}
+                placeholder={nuevoAcompEsMenor ? 'Edad *' : 'Edad (opcional)'}
+                className="h-9 w-32" />
+              <Button type="button" variant="outline" size="sm" onClick={agregarAcompanante}>
+                <UserPlus className="size-3.5" />Agregar
+              </Button>
+            </div>
+          </div>
+        </div>
+
         {/* 2. TIPO DE ESTANCIA */}
         <div>
           <h3 className="text-sm font-semibold text-text-primary mb-2">2. Tipo de estancia</h3>
@@ -274,7 +449,14 @@ export function RecepcionExpressModal({
               <Input id="noches" type="number" min={1} max={30} value={noches} onChange={(e) => setNoches(Math.max(1, Number(e.target.value)))} className="w-24" />
               <div className="flex items-center gap-2 ml-2 text-xs text-text-muted">
                 <span>? Check-out:</span>
-                <span className="text-accent font-medium">{(() => { const d = new Date(); d.setDate(d.getDate() + noches); d.setHours(11, 0, 0, 0); return d.toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric', month: 'short' }) + ' 11:00 am'; })()}</span>
+                <span className="text-accent font-medium">{(() => {
+                  const [h, m] = horarioCheckOut.split(':').map(Number);
+                  const d = new Date();
+                  d.setDate(d.getDate() + noches);
+                  d.setHours(Number.isFinite(h) ? h : 11, Number.isFinite(m) ? m : 0, 0, 0);
+                  return d.toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric', month: 'short' })
+                    + ' ' + d.toLocaleTimeString('es-PE', { hour: 'numeric', minute: '2-digit' });
+                })()}</span>
               </div>
             </div>
           )}
@@ -340,7 +522,7 @@ export function RecepcionExpressModal({
           <MetodoPagoFields metodo={metodoPago} onMetodoChange={setMetodoPago}
             numeroOperacion={numeroOperacion} onNumeroOperacionChange={setNumeroOperacion}
             telefonoPago={telefonoPago} onTelefonoPagoChange={setTelefonoPago}
-            montoTotal={precioTotal} onConfirmadoChange={setPagoConfirmado}
+            montoTotal={precioTotal + totalConsumos} onConfirmadoChange={setPagoConfirmado}
             incluirOnline={false} idPrefix="recep" />
         </div>
 
@@ -363,6 +545,67 @@ export function RecepcionExpressModal({
           </div>
         </div>
 
+        {/* Consumos extra */}
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary mb-2 flex items-center gap-1.5">
+            <ShoppingBag className="size-4 text-accent" />
+            6. Consumos extra (opcional)
+          </h3>
+
+          {consumosExtra.length > 0 && (
+            <div className="space-y-1.5 mb-2">
+              {consumosExtra.map((c) => (
+                <div key={c.producto_id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-bg-elevated border border-border-color">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-text-primary truncate">{c.nombre}</p>
+                    <p className="text-xs text-text-muted">S/ {c.precio.toFixed(2)} c/u</p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button type="button" onClick={() => cambiarCantidadConsumo(c.producto_id, -1)}
+                      className="flex h-6 w-6 items-center justify-center rounded-md border border-border-color hover:bg-bg-surface">
+                      <Minus className="size-3" />
+                    </button>
+                    <span className="w-5 text-center text-sm tabular-nums">{c.cantidad}</span>
+                    <button type="button" onClick={() => cambiarCantidadConsumo(c.producto_id, 1)}
+                      className="flex h-6 w-6 items-center justify-center rounded-md border border-border-color hover:bg-bg-surface">
+                      <Plus className="size-3" />
+                    </button>
+                  </div>
+                  <span className="text-sm text-accent font-medium tabular-nums shrink-0 w-16 text-right">
+                    S/ {(c.precio * c.cantidad).toFixed(2)}
+                  </span>
+                  <button type="button" onClick={() => quitarConsumo(c.producto_id)} className="text-text-muted hover:text-danger shrink-0">
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="relative">
+            <Input value={busquedaProducto} onChange={(e) => setBusquedaProducto(e.target.value)} placeholder="Buscar producto (gaseosa, snacks...)" />
+            {busquedaProducto.trim() && (
+              <div className="mt-1 bg-bg-surface border border-border-color rounded-md max-h-40 overflow-y-auto absolute z-10 w-full">
+                {productos.filter((p) => p.nombre.toLowerCase().includes(busquedaProducto.trim().toLowerCase())).length === 0 ? (
+                  <p className="px-3 py-2 text-sm text-text-muted">Sin coincidencias</p>
+                ) : (
+                  productos
+                    .filter((p) => p.nombre.toLowerCase().includes(busquedaProducto.trim().toLowerCase()))
+                    .slice(0, 8)
+                    .map((p) => (
+                      <button key={p.id} type="button" onClick={() => agregarConsumo(p)}
+                        disabled={p.stock <= 0}
+                        className="w-full text-left px-3 py-2 hover:bg-bg-elevated text-sm border-b border-border-color/40 last:border-0 flex items-center justify-between disabled:opacity-40 disabled:cursor-not-allowed">
+                        <span className="text-text-primary">{p.nombre}</span>
+                        <span className="text-text-muted text-xs">S/ {Number(p.precio).toFixed(2)}{p.stock <= 0 ? ' · sin stock' : ''}</span>
+                      </button>
+                    ))
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
         {/* Notas */}
         <div>
           <Label htmlFor="notas">Notas (opcional)</Label>
@@ -375,16 +618,19 @@ export function RecepcionExpressModal({
         <div className="bg-accent/5 border border-accent/40 rounded-md p-3 flex justify-between items-center">
           <div>
             <p className="text-xs text-text-secondary">Total a cobrar AHORA</p>
-            <p className="text-[10px] text-text-muted">vía {metodoPago}{tipoEstancia === 'por_horas' && tarifaActual?.periodo !== 'normal' && tarifaActual?.periodo_nombre ? ` · ${tarifaActual.periodo_nombre}` : ''}</p>
+            <p className="text-[10px] text-text-muted">
+              vía {metodoPago}{tipoEstancia === 'por_horas' && tarifaActual?.periodo !== 'normal' && tarifaActual?.periodo_nombre ? ` · ${tarifaActual.periodo_nombre}` : ''}
+              {totalConsumos > 0 ? ` · incluye S/ ${totalConsumos.toFixed(2)} en consumos` : ''}
+            </p>
           </div>
-          <span className="text-2xl font-bold text-accent tabular-nums">S/ {precioTotal.toFixed(2)}</span>
+          <span className="text-2xl font-bold text-accent tabular-nums">S/ {(precioTotal + totalConsumos).toFixed(2)}</span>
         </div>
 
         {/* Botones */}
         <div className="flex justify-end gap-2 pt-2 border-t border-border-color">
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancelar</Button>
           <Button type="submit" isLoading={busy}>
-            <Receipt className="size-4" />Registrar y cobrar S/ {precioTotal.toFixed(2)}
+            <Receipt className="size-4" />Registrar y cobrar S/ {(precioTotal + totalConsumos).toFixed(2)}
           </Button>
         </div>
       </form>

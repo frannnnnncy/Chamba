@@ -358,6 +358,9 @@ productosRouter.get(
 
 // ============================================================================
 // Cuenta pendiente por habitación (ventas cargadas, aún no cobradas)
+// El filtro por r.estado evita que compras impagas de un huésped que ya hizo
+// check-out (y que el recepcionista olvidó cobrar) se le carguen al siguiente
+// ocupante de la misma habitación.
 // ============================================================================
 
 productosRouter.get(
@@ -372,6 +375,7 @@ productosRouter.get(
        JOIN productos p ON p.id = vp.producto_id
        JOIN reservas r ON r.id = vp.reserva_id
        WHERE r.habitacion_id = ? AND vp.pagado = 0
+         AND r.estado IN ('activa', 'fecha_abierta')
        ORDER BY vp.fecha_venta ASC`,
       [habitacionId]
     );
@@ -399,7 +403,8 @@ productosRouter.post(
       `UPDATE ventas_productos vp
        JOIN reservas r ON r.id = vp.reserva_id
        SET vp.metodo_pago = ?, vp.numero_operacion = ?, vp.pagado = 1, vp.pagado_en = NOW()
-       WHERE r.habitacion_id = ? AND vp.pagado = 0`,
+       WHERE r.habitacion_id = ? AND vp.pagado = 0
+         AND r.estado IN ('activa', 'fecha_abierta')`,
       [data.metodo_pago, data.numero_operacion ?? null, habitacionId]
     );
 

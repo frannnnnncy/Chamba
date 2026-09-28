@@ -49,14 +49,21 @@ export interface Habitacion {
   capacidad: number;
   bano_privado: number;
   tiene_ducha: number;
+  bano_con_jacuzzi: number;
   tiene_tv: number;
   tiene_cable_tv: number;
   tiene_control_remoto: number;
   tiene_wifi: number;
+  tiene_calefaccion: number;
+  tiene_ventana: number;
+  tiene_balcon: number;
+  activo: number;
   estado_ocupacion: EstadoOcupacion;
   estado_limpieza: EstadoLimpieza;
   precio_base_noche: string;
   notas: string | null;
+  camas: Cama[];
+  mobiliario: MobiliarioItem[];
 }
 
 export interface Cama {
@@ -64,9 +71,74 @@ export interface Cama {
   cantidad: number;
 }
 
-export interface HabitacionDetalle extends Habitacion {
-  camas: Cama[];
+export type TipoMobiliario =
+  | 'tv'
+  | 'closet'
+  | 'mesa'
+  | 'silla'
+  | 'velador'
+  | 'escritorio'
+  | 'sofa'
+  | 'espejo'
+  | 'cortina'
+  | 'caja_fuerte'
+  | 'frigobar'
+  | 'lampara'
+  | 'colchon'
+  | 'sabanas'
+  | 'frazada'
+  | 'colcha'
+  | 'almohada'
+  | 'aforo'
+  | 'colgador'
+  | 'tacho_basura'
+  | 'alfombra'
+  | 'repisa'
+  | 'otro';
+
+export type EstadoMobiliario = 'bueno' | 'danado' | 'faltante';
+
+export interface MobiliarioItem {
+  id?: number;
+  tipo_item: TipoMobiliario;
+  cantidad: number;
+  estado: EstadoMobiliario;
+  notas: string | null;
 }
+
+export const TIPO_MOBILIARIO_LABEL: Record<TipoMobiliario, string> = {
+  tv: 'TV',
+  closet: 'Closet / ropero',
+  mesa: 'Mesa',
+  silla: 'Silla',
+  velador: 'Velador',
+  escritorio: 'Escritorio',
+  sofa: 'Sofá / Sillón',
+  espejo: 'Espejo',
+  cortina: 'Cortina',
+  caja_fuerte: 'Caja fuerte',
+  frigobar: 'Frigobar',
+  lampara: 'Lámpara',
+  colchon: 'Colchón',
+  sabanas: 'Juego de sábanas',
+  frazada: 'Frazada / manta',
+  colcha: 'Colcha',
+  almohada: 'Almohada',
+  aforo: 'Aforo (funda cuerina)',
+  colgador: 'Colgador de ropa',
+  tacho_basura: 'Tacho de basura',
+  alfombra: 'Alfombra',
+  repisa: 'Repisa',
+  otro: 'Otro',
+};
+
+export const ESTADO_MOBILIARIO_LABEL: Record<EstadoMobiliario, string> = {
+  bueno: 'Bueno',
+  danado: 'Dañado',
+  faltante: 'Faltante',
+};
+
+export type HabitacionDetalle = Habitacion;
 
 export type EstadoLimpiezaRegistro =
   | 'pendiente'
@@ -150,7 +222,7 @@ export interface Cliente {
   email: string | null;
   direccion: string | null;
   tipo_cliente: TipoCliente;
-  descuento_porcentaje: string;
+  descuento_monto: string;
   total_estancias: number;
   monto_total_gastado: string;
   fecha_ultima_estancia: string | null;
@@ -171,7 +243,7 @@ export interface ClienteCreatePayload {
   email?: string | null;
   direccion?: string | null;
   tipo_cliente?: TipoCliente;
-  descuento_porcentaje?: number;
+  descuento_monto?: number;
 }
 
 export const MOTIVO_VIAJE_LABEL: Record<MotivoViaje, string> = {
@@ -265,6 +337,8 @@ export interface TemporadaConTarifas {
   fecha_inicio: string;
   fecha_fin: string;
   multiplicador_precio: string;
+  notas: string | null;
+  activo: number;
   tarifas: Array<{
     id: number;
     temporada_id: number;
@@ -570,4 +644,33 @@ export interface ComunicadoPayload {
   fecha_desde: string;
   fecha_hasta?: string | null;
   roles: RolDestinoComunicado[];
+}
+
+// ============================================================================
+// PAGOS DE TRABAJADORES
+// ============================================================================
+
+export type UnidadFrecuenciaPago = 'horas' | 'dias' | 'meses';
+export type TipoPagoTrabajador = 'regular' | 'horas';
+
+export interface EmpleadoPago {
+  usuario_id: number;
+  nombre: string;
+  rol: Rol;
+  unidad: UnidadFrecuenciaPago | null;
+  intervalo: number | null;
+  ultimo_pago_fecha: string | null;
+  ultimo_pago_monto: number | null;
+}
+
+export interface PagoTrabajadorRegistro {
+  id: number;
+  usuario_id: number;
+  tipo: TipoPagoTrabajador;
+  horas_trabajadas: number | null;
+  fecha_pago: string;
+  monto_pagado: number;
+  notas: string | null;
+  registrado_por_nombre: string;
+  creado_en: string;
 }

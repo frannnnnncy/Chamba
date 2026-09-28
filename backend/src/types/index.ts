@@ -3,7 +3,7 @@
  * Espejo de los ENUMs del schema SQL.
  */
 
-export type Rol = 'admin' | 'recepcionista' | 'limpieza';
+export type Rol = 'admin' | 'recepcionista' | 'limpieza' | 'lavanderia';
 
 export type EstadoOcupacion = 'disponible' | 'ocupada' | 'reservada' | 'fuera_de_servicio';
 

@@ -93,7 +93,7 @@ export default function CuentasPage() {
 
       <div className="flex-1 p-4 md:p-8 space-y-6">
         {/* Stats */}
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <Card>
             <CardContent className="p-4">
               <p className="text-xs text-text-muted uppercase">Total</p>

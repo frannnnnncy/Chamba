@@ -23,6 +23,7 @@ import { Button } from '../components/ui/Button';
 import { Label } from '../components/ui/Label';
 import { Input } from '../components/ui/Input';
 import { cn } from '../lib/cn';
+import { formatFechaLocal } from '../lib/fecha';
 
 // ----------------------------------------------------------------------------
 // Tipos
@@ -113,7 +114,7 @@ export default function PresupuestoPage() {
 
   return (
     <div className="flex-1 flex flex-col">
-      <Header title="Presupuesto" subtitle="Metas de inversión y gastos reales por categoría" />
+      <Header title="Presupuesto" description="Metas de inversión y gastos reales por categoría" />
 
       <div className="p-4 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -486,7 +487,7 @@ function ModalNuevoGasto({
 }) {
   const hoy = useMemo(() => {
     const t = new Date();
-    const hoyISO = t.toISOString().slice(0, 10);
+    const hoyISO = formatFechaLocal(t);
     // si el mes seleccionado no es el actual, usa el día 1 de ese mes como default
     return hoyISO.slice(0, 7) === mesDefault ? hoyISO : `${mesDefault}-01`;
   }, [mesDefault]);

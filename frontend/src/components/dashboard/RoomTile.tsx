@@ -71,11 +71,11 @@ const estadoStyles: Record<
     label: 'Reservada',
   },
   sucia: {
-    bg: 'bg-danger/10',
-    border: 'border-danger/50',
-    text: 'text-danger',
-    badgeBg: 'bg-danger',
-    iconBg: 'bg-danger/20',
+    bg: 'bg-fuchsia-500/10',
+    border: 'border-fuchsia-500/50',
+    text: 'text-fuchsia-500',
+    badgeBg: 'bg-fuchsia-500',
+    iconBg: 'bg-fuchsia-500/20',
     label: 'Por limpiar',
   },
   en_limpieza: {

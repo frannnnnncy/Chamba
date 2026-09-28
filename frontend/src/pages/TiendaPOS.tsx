@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 import { api } from "../services/api"; // mismo servicio que usan tus otras páginas (maneja el login correctamente)
 import {
@@ -150,11 +151,22 @@ const formatoSoles = new Intl.NumberFormat("es-PE", {
   currency: "PEN",
 });
 
+const CATEGORIAS_VALIDAS = new Set<string>(
+  GRUPOS_CATEGORIA.flatMap((g) => g.categorias.map((c) => c.key))
+);
+
 export default function TiendaPOS() {
+  const [searchParams] = useSearchParams();
+  const categoriaDesdeUrl = searchParams.get("categoria");
+  const categoriaInicial: CategoriaPos =
+    categoriaDesdeUrl && CATEGORIAS_VALIDAS.has(categoriaDesdeUrl)
+      ? (categoriaDesdeUrl as CategoriaPos)
+      : "cafeteria_autoservicio";
+
   const [productos, setProductos] = useState<Producto[]>([]);
   const [cargandoProductos, setCargandoProductos] = useState(true);
   const [reservasActivas, setReservasActivas] = useState<ReservaActiva[]>([]);
-  const [categoriaActiva, setCategoriaActiva] = useState<CategoriaPos>("cafeteria_autoservicio");
+  const [categoriaActiva, setCategoriaActiva] = useState<CategoriaPos>(categoriaInicial);
   const [busqueda, setBusqueda] = useState("");
   const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
 
@@ -220,6 +232,7 @@ export default function TiendaPOS() {
   const [modoVenta, setModoVenta] = useState<ModoVenta>("directa");
   const [reservaSeleccionada, setReservaSeleccionada] = useState<number | null>(null);
   const [metodoPago, setMetodoPago] = useState<"efectivo" | "yape">("efectivo");
+  const [numeroOperacion, setNumeroOperacion] = useState("");
   const [confirmando, setConfirmando] = useState(false);
 
   const productosFiltrados = useMemo(() => {
@@ -262,29 +275,39 @@ export default function TiendaPOS() {
 
   const puedeConfirmar =
     carrito.length > 0 &&
-    (modoVenta === "directa" || (modoVenta === "cuenta_habitacion" && reservaSeleccionada !== null));
+    (modoVenta === "cuenta_habitacion"
+      ? reservaSeleccionada !== null
+      : metodoPago !== "yape" || numeroOperacion.trim().length > 0);
 
   const [errorCobro, setErrorCobro] = useState<string | null>(null);
 
   async function confirmarCobro() {
     setConfirmando(true);
     setErrorCobro(null);
+    // El backend acepta un producto por llamada, así que mandamos uno por
+    // cada línea del carrito. Vamos quitando del carrito cada línea que ya
+    // se registró: si una falla a mitad de camino, un reintento solo reenvía
+    // lo que falta y no vuelve a cargarle al huésped lo que ya se cobró.
+    const pendientes = [...carrito];
     try {
-      // El backend acepta un producto por llamada, así que mandamos uno por
-      // cada línea del carrito (si alguno falla, avisamos cuál).
-      for (const item of carrito) {
+      while (pendientes.length > 0) {
+        const item = pendientes[0];
         await api.post("/productos/ventas", {
           producto_id: item.id,
           cantidad: item.cantidad,
           metodo_pago: modoVenta === "directa" ? metodoPago : "pendiente",
           reserva_id: modoVenta === "cuenta_habitacion" ? reservaSeleccionada : null,
           cliente_id: modoVenta === "directa" ? clienteSeleccionado : null,
+          numero_operacion:
+            modoVenta === "directa" && metodoPago === "yape" ? numeroOperacion.trim() : null,
         });
+        pendientes.shift();
+        setCarrito([...pendientes]);
       }
-      setCarrito([]);
       setReservaSeleccionada(null);
       setClienteSeleccionado(null);
       setModoVenta("directa");
+      setNumeroOperacion("");
     } catch (err: any) {
       console.error("Error registrando la venta:", err);
       setErrorCobro(
@@ -296,20 +319,21 @@ export default function TiendaPOS() {
   }
 
   return (
-    <div className="flex h-screen bg-bg-base text-text-primary">
-      {/* Rail de categorías, agrupado por sentido de uso */}
-      <aside className="flex w-24 flex-col gap-4 border-r border-border-color bg-bg-surface-2 py-4 sm:w-32">
-        <div className="flex items-center justify-center gap-1.5 px-2 pb-2 text-text-primary">
+    <div className="flex h-screen flex-col bg-bg-base text-text-primary md:flex-row">
+      {/* Rail de categorías, agrupado por sentido de uso.
+          En mobile es una barra horizontal con scroll; desde md es la columna original. */}
+      <aside className="flex shrink-0 gap-4 overflow-x-auto border-b border-border-color bg-bg-surface-2 px-3 py-3 md:w-24 md:flex-col md:overflow-x-visible md:overflow-y-auto md:border-b-0 md:border-r md:px-0 md:py-4 lg:w-32">
+        <div className="hidden shrink-0 items-center justify-center gap-1.5 px-2 pb-2 text-text-primary md:flex">
           <ShoppingBag className="h-4 w-4 text-accent" strokeWidth={2} />
           <span className="text-[11px] font-medium">Tiendita</span>
         </div>
 
         {GRUPOS_CATEGORIA.map((grupo) => (
-          <div key={grupo.titulo}>
-            <p className="mb-1 px-3 text-[10px] uppercase tracking-wide text-text-muted">
+          <div key={grupo.titulo} className="shrink-0">
+            <p className="mb-1 whitespace-nowrap px-1 text-[10px] uppercase tracking-wide text-text-muted md:px-3">
               {grupo.titulo}
             </p>
-            <div className="flex flex-col gap-0.5">
+            <div className="flex gap-1 md:flex-col md:gap-0.5">
               {grupo.categorias.map(({ key, label, icon: Icon }) => {
                 const activo = key === categoriaActiva;
                 return (
@@ -319,7 +343,7 @@ export default function TiendaPOS() {
                       setCategoriaActiva(key);
                       setBusqueda("");
                     }}
-                    className={`flex w-full flex-col items-center gap-1 px-1 py-2 text-[11px] transition-colors ${
+                    className={`flex w-16 shrink-0 flex-col items-center gap-1 px-1 py-2 text-[11px] transition-colors md:w-full ${
                       activo
                         ? "border-l-2 border-accent bg-accent/10 text-accent"
                         : "border-l-2 border-transparent text-text-secondary hover:bg-bg-elevated hover:text-text-primary"
@@ -388,9 +412,9 @@ export default function TiendaPOS() {
       </main>
 
       {/* Carrito */}
-      <aside className="flex w-80 flex-col border-l border-border-color bg-bg-surface">
-        <div className="flex-1 overflow-y-auto p-4">
-          <h2 className="mb-3 text-sm font-medium text-text-secondary">
+      <aside className="flex w-full shrink-0 flex-col border-t border-border-color bg-bg-surface md:w-96 md:border-l md:border-t-0">
+        <div className="max-h-64 overflow-y-auto p-5 md:max-h-none md:flex-1">
+          <h2 className="mb-3 text-base font-semibold text-text-primary">
             Pedido actual
           </h2>
 
@@ -444,7 +468,7 @@ export default function TiendaPOS() {
         </div>
 
         {/* Modo de venta + método de pago o cuenta + total + checkout */}
-        <div className="border-t border-border-color p-4">
+        <div className="border-t border-border-color p-5">
           {/* Toggle: venta directa vs cargo a cuenta de huésped */}
           <div className="mb-3 flex gap-2">
             <button
@@ -491,6 +515,21 @@ export default function TiendaPOS() {
               >
                 <Wallet className="h-5 w-5" /> Yape
               </button>
+
+              {metodoPago === "yape" && (
+                <div className="w-full">
+                  <label className="mb-1.5 block text-sm font-medium text-text-secondary">
+                    N° de operación (Yape)
+                  </label>
+                  <input
+                    type="text"
+                    value={numeroOperacion}
+                    onChange={(e) => setNumeroOperacion(e.target.value)}
+                    placeholder="Ej. 123456"
+                    className="w-full rounded-lg border border-border-color bg-bg-elevated px-3 py-3 text-base text-text-primary"
+                  />
+                </div>
+              )}
 
               <div className="w-full">
                 <label className="mb-1.5 block text-sm font-medium text-text-secondary">
@@ -561,8 +600,8 @@ export default function TiendaPOS() {
           )}
 
           <div className="mb-3 flex items-baseline justify-between">
-            <span className="text-sm text-text-secondary">Total</span>
-            <span className="text-xl font-semibold tabular-nums text-accent">
+            <span className="text-base text-text-secondary">Total</span>
+            <span className="text-2xl font-bold tabular-nums text-accent">
               {formatoSoles.format(total)}
             </span>
           </div>
@@ -576,7 +615,7 @@ export default function TiendaPOS() {
           <button
             onClick={confirmarCobro}
             disabled={!puedeConfirmar || confirmando}
-            className="w-full rounded-lg bg-success py-4 text-base font-semibold text-text-inverse transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="w-full rounded-lg bg-success py-5 text-lg font-bold text-text-inverse transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {confirmando
               ? "Registrando…"

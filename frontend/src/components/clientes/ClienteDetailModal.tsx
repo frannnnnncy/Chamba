@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
 import { Button } from '../ui/Button';
+import { ClienteIncidentesPanel } from './ClienteIncidentesPanel';
+import { ClienteHistorialEstanciasPanel } from './ClienteHistorialEstanciasPanel';
 import type { Cliente } from '../../types';
 import { MOTIVO_VIAJE_LABEL } from '../../types';
 
@@ -50,9 +52,9 @@ export function ClienteDetailModal({
               Cliente Temporal
             </div>
           )}
-          {esFrecuente && Number(cliente.descuento_porcentaje) > 0 && (
+          {esFrecuente && Number(cliente.descuento_monto) > 0 && (
             <div className="px-3 py-1 rounded-full bg-success/10 border border-success/40 text-success text-xs font-medium">
-              {Number(cliente.descuento_porcentaje).toFixed(1)}% de descuento
+              S/ {Number(cliente.descuento_monto).toFixed(2)} de descuento
             </div>
           )}
         </div>
@@ -122,6 +124,13 @@ export function ClienteDetailModal({
             </p>
           </div>
         )}
+
+        {/* Historial de estancias + notas/incidentes de recepción.
+            key=cliente.id fuerza a recargar los paneles al cambiar de
+            cliente, ya que este modal nunca se desmonta entre selecciones
+            (ver Clientes.tsx). */}
+        <ClienteHistorialEstanciasPanel key={`historial-${cliente.id}`} clienteId={cliente.id} />
+        <ClienteIncidentesPanel key={`incidentes-${cliente.id}`} clienteId={cliente.id} />
 
         {/* Botones */}
         <div className="flex justify-end gap-2 pt-2 border-t border-border-color">

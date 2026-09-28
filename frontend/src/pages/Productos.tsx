@@ -487,7 +487,7 @@ function VentasTab({
     ] as [string, Venta[]]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
       {diasOrdenados.map(([fecha, items]) => {
         const totalDia = items.reduce((sum, v) => sum + Number(v.subtotal), 0);
         return (
@@ -635,7 +635,7 @@ function CobrosTab({
   }, {});
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
       {Object.entries(porDia).map(([fecha, items]) => {
         const totalDia = items
           .filter((c) => !c.anulado)
