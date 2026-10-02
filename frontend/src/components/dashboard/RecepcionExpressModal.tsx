@@ -118,6 +118,12 @@ export function RecepcionExpressModal({
   const [nuevoAcompEdad, setNuevoAcompEdad] = useState('');
   const [horarioCheckOut, setHorarioCheckOut] = useState('11:00');
 
+  // "Cliente libre": check-in rápido sin datos, con comentario obligatorio.
+  // El admin puede desactivarlo desde Configuración.
+  const [clienteLibreActivo, setClienteLibreActivo] = useState(true);
+  const [modoLibre, setModoLibre] = useState(false);
+  const [comentarioLibre, setComentarioLibre] = useState('');
+
   // Consumos extra (ej. gaseosa, snacks) que se cargan y cobran junto con
   // el ingreso — usa el mismo /productos/ventas que la Tiendita.
   const [productos, setProductos] = useState<Producto[]>([]);
@@ -136,6 +142,7 @@ export function RecepcionExpressModal({
       .then((items) => {
         const item = items.find((i) => i.clave === 'horario_check_out');
         if (item?.valor) setHorarioCheckOut(item.valor);
+        setClienteLibreActivo(items.find((i) => i.clave === 'cliente_libre_activo')?.valor !== '0');
       })
       .catch(() => {});
   }, [open]);
@@ -159,6 +166,7 @@ export function RecepcionExpressModal({
     setAcompanantes([]); setNuevoAcompNombres(''); setNuevoAcompApellidos('');
     setNuevoAcompEsMenor(false); setNuevoAcompEdad('');
     setBusquedaProducto(''); setConsumosExtra([]);
+    setModoLibre(false); setComentarioLibre('');
     if (habitacion) setPrecioTotal(Number(habitacion.precio_base_noche) || 0);
   }, [open, habitacion]);
 
@@ -237,7 +245,10 @@ export function RecepcionExpressModal({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!habitacion) return;
-    if (!cliente && !modoNuevo) { toast.error('Selecciona o registra un cliente'); return; }
+    if (!cliente && !modoNuevo && !modoLibre) { toast.error('Selecciona o registra un cliente'); return; }
+    if (modoLibre && comentarioLibre.trim().length < 5) {
+      toast.error('Escribe un comentario (mínimo 5 caracteres) explicando por qué no se registran los datos'); return;
+    }
     if (modoNuevo && (!nuevoNumeroDoc.trim() || !nuevoNombres.trim() || !nuevoApellidos.trim())) {
       toast.error('Llena documento, nombres y apellidos del cliente'); return;
     }
@@ -270,7 +281,9 @@ export function RecepcionExpressModal({
         telefono_pago: telefonoPago.trim() || null,
         acompanantes,
       };
-      if (cliente) {
+      if (modoLibre) {
+        payload.cliente_libre = { comentario: comentarioLibre.trim() };
+      } else if (cliente) {
         payload.cliente_id = cliente.id;
       } else {
         payload.cliente_nuevo = {
@@ -333,6 +346,23 @@ export function RecepcionExpressModal({
               </div>
               <Button type="button" variant="ghost" size="sm" onClick={() => setCliente(null)}>Cambiar</Button>
             </div>
+          ) : modoLibre ? (
+            <div className="space-y-2 p-3 bg-warning/10 border border-warning/40 rounded-md">
+              <div className="flex justify-between items-center">
+                <p className="text-sm font-medium text-warning flex items-center gap-1.5">
+                  <AlertTriangle className="size-4" />Cliente libre — sin datos del huésped
+                </p>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setModoLibre(false)}>Registrar datos</Button>
+              </div>
+              <textarea
+                value={comentarioLibre}
+                onChange={(e) => setComentarioLibre(e.target.value)}
+                rows={2}
+                placeholder="Comentario obligatorio: por qué no se registran los datos ahora (ej. sin DNI a la mano, se completará luego)"
+                className="w-full px-3 py-2 rounded-md bg-bg-surface border border-border-color text-sm text-text-primary resize-none"
+              />
+              <p className="text-xs text-text-muted">Otro recepcionista podrá regularizar el registro después.</p>
+            </div>
           ) : modoNuevo ? (
             <div className="space-y-2 p-3 bg-bg-elevated rounded-md">
               <div className="flex justify-between items-center mb-2">
@@ -368,9 +398,16 @@ export function RecepcionExpressModal({
                   ))}
                 </div>
               )}
-              <Button type="button" variant="outline" size="sm" onClick={() => setModoNuevo(true)} className="mt-2">
-                <UserPlus className="size-3.5" />Cliente nuevo (no está registrado)
-              </Button>
+              <div className="flex gap-2 flex-wrap mt-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setModoNuevo(true)}>
+                  <UserPlus className="size-3.5" />Cliente nuevo (no está registrado)
+                </Button>
+                {clienteLibreActivo && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => setModoLibre(true)}>
+                    <Users className="size-3.5" />Cliente libre (sin datos)
+                  </Button>
+                )}
+              </div>
             </>
           )}
         </div>

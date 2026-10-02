@@ -292,6 +292,11 @@ const recepcionExpressSchema = z
       procedencia: z.string().max(100).nullable().optional(),
       telefono: z.string().max(20).nullable().optional(),
     }).optional(),
+    // Check-in rápido sin datos del huésped; el comentario es obligatorio
+    // para que otro recepcionista pueda regularizar el registro después.
+    cliente_libre: z.object({
+      comentario: z.string().min(5, 'Explica brevemente por qué no se registran los datos').max(500),
+    }).optional(),
     habitacion_id: z.number().int().positive(),
     tipo_estancia: z.enum(['por_noche', 'por_horas']),
     noches: z.number().int().positive().nullable().optional(),
@@ -303,8 +308,8 @@ const recepcionExpressSchema = z
     telefono_pago: z.string().max(20).nullable().optional(),
     acompanantes: z.array(acompananteInputSchema).max(10).optional().default([]),
   })
-  .refine((d) => !!d.cliente_id || !!d.cliente_nuevo, {
-    message: 'Falta cliente (cliente_id o cliente_nuevo)',
+  .refine((d) => !!d.cliente_id || !!d.cliente_nuevo || !!d.cliente_libre, {
+    message: 'Falta cliente (cliente_id, cliente_nuevo o cliente_libre)',
     path: ['cliente_id'],
   })
   .refine(
@@ -363,9 +368,29 @@ reservasRouter.post(
           );
           clienteId = ins.insertId;
         }
+      } else if (data.cliente_libre) {
+        const [libreConfig] = await conn.query<RowDataPacket[]>(
+          `SELECT valor FROM configuracion_hotel WHERE clave = 'cliente_libre_activo'`
+        );
+        if (libreConfig[0]?.valor === '0') {
+          throw new BadRequestError('La opción "cliente libre" está desactivada. Registra los datos del huésped.');
+        }
+        // Un cliente placeholder por estancia, con documento único, para
+        // regularizarlo después sin mezclar estancias de distintas personas.
+        const docLibre = `LIBRE-${Date.now()}`;
+        const [ins] = await conn.query<ResultSetHeader>(
+          `INSERT INTO clientes (tipo_documento, numero_documento, nombres, apellidos, nacionalidad, activo, tipo_cliente, notas)
+           VALUES ('Otros', ?, 'Cliente', 'Libre', 'Peruana', TRUE, 'temporal', ?)`,
+          [docLibre, `Check-in sin datos: ${data.cliente_libre.comentario}`]
+        );
+        clienteId = ins.insertId;
       } else {
-        throw new BadRequestError('Falta cliente_id o cliente_nuevo');
+        throw new BadRequestError('Falta cliente_id, cliente_nuevo o cliente_libre');
       }
+
+      const notasReserva = data.cliente_libre
+        ? [`CLIENTE LIBRE: ${data.cliente_libre.comentario}`, data.notas].filter(Boolean).join(' | ')
+        : data.notas ?? null;
 
       const ahora = new Date();
       const checkIn = formatDateTimeLocal(ahora);
@@ -412,7 +437,7 @@ reservasRouter.post(
           data.tipo_estancia === 'por_horas' ? data.horas ?? 1 : null,
           data.tipo_estancia, data.precio_total, data.precio_total,
           data.metodo_pago, data.numero_operacion ?? null, data.telefono_pago ?? null,
-          data.notas ?? null,
+          notasReserva,
         ]
       );
       const reservaId = resRes.insertId;

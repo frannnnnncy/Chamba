@@ -142,6 +142,31 @@ export default function ConfiguracionPage() {
             </CardContent>
           </Card>
         )}
+
+        {!loading && !error && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Recepción</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={items.cliente_libre_activo !== '0'}
+                  onChange={(e) => update('cliente_libre_activo', e.target.checked ? '1' : '0')}
+                  className="size-4 mt-1 accent-accent"
+                />
+                <span>
+                  <span className="text-sm font-medium text-text-primary">Permitir "Cliente libre" en Recepción Express</span>
+                  <span className="block text-xs text-text-muted mt-0.5">
+                    Permite hacer check-in sin llenar los datos del huésped (con un comentario obligatorio).
+                    Desactívalo cuando el personal ya se haya acostumbrado a registrar a todos los clientes.
+                  </span>
+                </span>
+              </label>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </>
   );
