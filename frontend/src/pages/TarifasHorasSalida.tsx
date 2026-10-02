@@ -43,7 +43,7 @@ export default function TarifasHorasSalidaPage() {
 
   const { data: existentes, loading, refetch } = useApi<TarifaFila[]>(
     () => api.get(`/tarifas-horas-salida?tipo=${tipo}`),
-    { immediate: true }
+    { immediate: true, deps: [tipo] }
   );
 
   const existentesDeEstaHora = (existentes ?? []).filter((f) => f.hora_entrada.slice(0, 5) === horaEntrada);

@@ -273,7 +273,7 @@ function ReportesSemanales() {
   const [semana, setSemana] = useState(lunesDeEstaSemana());
   const { data: reportes, loading, error, refetch } = useApi(
     () => api.get<ReporteSemanal[]>(`/recepcion/reportes-semanales?semana=${semana}`),
-    { immediate: true }
+    { immediate: true, deps: [semana] }
   );
   const { data: turnos } = useApi(() => api.get<Turno[]>('/personal/turnos'));
   const { data: usuarios } = useApi(() => api.get<Usuario[]>('/personal?rol=recepcionista'));

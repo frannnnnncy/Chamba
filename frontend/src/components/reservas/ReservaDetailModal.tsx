@@ -11,7 +11,10 @@ import {
   XCircle,
   RotateCcw,
   Package,
+  Users,
+  Baby,
 } from 'lucide-react';
+import { useApi } from '../../hooks/useApi';
 import { Modal } from '../dialogs/Modal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
@@ -177,6 +180,9 @@ export function ReservaDetailModal({ reserva, onClose, onCheckOut }: ReservaDeta
           )}
         </Section>
 
+        {/* Acompañantes (key: este modal no se desmonta entre reservas) */}
+        <AcompanantesSection key={reserva.id} reservaId={reserva.id} />
+
         {/* Artículos entregados */}
         {articulosEntregados.length > 0 && (
           <Section title="Artículos entregados" icon={Package}>
@@ -318,6 +324,38 @@ export function ReservaDetailModal({ reserva, onClose, onCheckOut }: ReservaDeta
         </div>
       </div>
     </Modal>
+  );
+}
+
+interface AcompananteRow {
+  id: number;
+  nombres: string;
+  apellidos: string;
+  es_menor_edad: boolean;
+  edad: number | null;
+}
+
+function AcompanantesSection({ reservaId }: { reservaId: number }) {
+  const { data } = useApi<AcompananteRow[]>(() => api.get(`/reservas/${reservaId}/acompanantes`));
+  const lista = data ?? [];
+  if (lista.length === 0) return null;
+
+  return (
+    <Section title="Acompañantes" icon={Users}>
+      <div className="space-y-1">
+        {lista.map((a) => (
+          <div key={a.id} className="flex items-center gap-2 text-sm text-text-primary">
+            {a.es_menor_edad ? <Baby className="size-3.5 text-accent shrink-0" /> : <User className="size-3.5 text-text-muted shrink-0" />}
+            <span>{a.nombres} {a.apellidos}</span>
+            {a.edad !== null && (
+              <span className="text-xs text-text-muted">
+                {a.es_menor_edad ? 'Menor · ' : ''}{a.edad} años
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    </Section>
   );
 }
 

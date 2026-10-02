@@ -117,8 +117,9 @@ reservasRouter.post(
 );
 
 // ============================================================================
-// GET /api/reservas/pasadas-de-hora — reservas por_horas activas cuyo
-// fecha_check_out ya pasó (para el banner de "cobrar hora extra" en el
+// GET /api/reservas/pasadas-de-hora — reservas por_horas o por_noche activas
+// (habitación aún ocupada) cuyo fecha_check_out ya pasó (para el banner de
+// "cobrar hora extra" en el
 // dashboard de recepción). Debe ir ANTES de "/:id" para no ser interceptada
 // por ese parámetro.
 // ============================================================================
@@ -127,7 +128,7 @@ reservasRouter.get(
   asyncHandler(async (_req, res) => {
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT
-         r.id, r.horas,
+         r.id, r.horas, r.tipo_estancia,
          h.numero AS habitacion_numero, h.piso AS habitacion_piso, h.id AS habitacion_id,
          CONCAT(c.nombres, ' ', c.apellidos) AS cliente_nombre,
          TIMESTAMPDIFF(MINUTE, r.fecha_check_out, NOW()) AS minutos_pasados
@@ -135,7 +136,8 @@ reservasRouter.get(
        JOIN habitaciones h ON h.id = r.habitacion_id
        JOIN clientes c ON c.id = r.cliente_id
        WHERE r.estado = 'activa'
-         AND r.tipo_estancia = 'por_horas'
+         AND r.tipo_estancia IN ('por_horas', 'por_noche')
+         AND h.estado_ocupacion = 'ocupada'
          AND r.fecha_check_out IS NOT NULL
          AND r.fecha_check_out < NOW()
        ORDER BY r.fecha_check_out ASC`

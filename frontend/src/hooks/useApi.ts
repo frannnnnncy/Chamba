@@ -9,13 +9,15 @@ interface UseApiState<T> {
 
 interface UseApiOptions {
   immediate?: boolean;
+  /** Valores de los que depende la consulta (ej. mes o fecha seleccionados): al cambiar, se vuelve a cargar. */
+  deps?: unknown[];
 }
 
 export function useApi<T>(
   fetcher: () => Promise<T>,
   options: UseApiOptions = {}
 ): UseApiState<T> & { refetch: () => void } {
-  const { immediate = true } = options;
+  const { immediate = true, deps = [] } = options;
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
 
@@ -43,7 +45,8 @@ export function useApi<T>(
         }
       });
     return () => { cancelled = true; };
-  }, [tick]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, ...deps]);
 
   const refetch = useCallback(() => setTick((t) => t + 1), []);
 

@@ -49,8 +49,9 @@ function lunesDeEstaSemana(): string {
 
 export function ReportesRecepcion() {
   const [semana, setSemana] = useState(lunesDeEstaSemana());
-  const { data: reportes, loading, refetch } = useApi<ReporteSemanal[]>(() =>
-    api.get(`/recepcion/reportes-semanales?semana=${semana}`)
+  const { data: reportes, loading, refetch } = useApi<ReporteSemanal[]>(
+    () => api.get(`/recepcion/reportes-semanales?semana=${semana}`),
+    { deps: [semana] }
   );
   const { data: turnos } = useApi<Turno[]>(() => api.get('/personal/turnos'));
   const { data: usuarios } = useApi<Usuario[]>(() => api.get('/personal?rol=recepcionista'));

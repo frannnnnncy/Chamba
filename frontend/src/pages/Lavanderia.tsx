@@ -169,57 +169,66 @@ function RegistroDiarioTab() {
   }
 
   return (
-    <Card className="max-w-xl">
-      <CardContent className="p-5 space-y-4">
-        <div>
-          <Label htmlFor="sabanas" className="flex items-center gap-1.5">
-            <BedDouble className="size-4 text-accent" />
-            Sábanas recibidas del nochero
-          </Label>
-          <Input
-            id="sabanas"
-            type="number"
-            min={0}
-            value={sabanas}
-            onChange={(e) => setSabanas(e.target.value === '' ? '' : Number(e.target.value))}
-            className="mt-1"
-          />
-        </div>
-
-        <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer">
-          <input type="checkbox" checked={tendido} onChange={(e) => setTendido(e.target.checked)} className="accent-accent size-4" />
-          <Moon className="size-4 text-accent shrink-0" />
-          Tendido de almohadas completado (antes de las 11:00 am)
-        </label>
-
-        {tendido && (
-          <div>
-            <Label htmlFor="hora-tendido" className="flex items-center gap-1.5">
-              <Clock className="size-4 text-accent" />
-              Hora del tendido
+    <Card className="max-w-4xl">
+      <CardContent className="p-5 space-y-5">
+        <div className="grid gap-4 md:grid-cols-2">
+          {/* Recepción de sábanas */}
+          <div className="rounded-lg border border-border-color bg-bg-elevated/40 p-4">
+            <Label htmlFor="sabanas" className="flex items-center gap-1.5">
+              <BedDouble className="size-4 text-accent" />
+              Sábanas recibidas del nochero
             </Label>
-            <Input id="hora-tendido" type="time" value={horaTendido} onChange={(e) => setHoraTendido(e.target.value)} className="mt-1" />
+            <Input
+              id="sabanas"
+              type="number"
+              min={0}
+              value={sabanas}
+              onChange={(e) => setSabanas(e.target.value === '' ? '' : Number(e.target.value))}
+              className="mt-2 text-lg"
+            />
           </div>
-        )}
 
-        <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer">
-          <input type="checkbox" checked={agua} onChange={(e) => setAgua(e.target.checked)} className="accent-accent size-4" />
-          <Droplets className="size-4 text-accent shrink-0" />
-          Agua verificada
-        </label>
+          {/* Tendido de almohadas */}
+          <div className={`rounded-lg border p-4 transition ${tendido ? 'border-success/50 bg-success/5' : 'border-border-color bg-bg-elevated/40'}`}>
+            <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer">
+              <input type="checkbox" checked={tendido} onChange={(e) => setTendido(e.target.checked)} className="accent-accent size-4" />
+              <Moon className="size-4 text-accent shrink-0" />
+              Tendido de almohadas completado (antes de las 11:00 am)
+            </label>
+            {tendido && (
+              <div className="mt-3">
+                <Label htmlFor="hora-tendido" className="flex items-center gap-1.5">
+                  <Clock className="size-4 text-accent" />
+                  Hora del tendido
+                </Label>
+                <Input id="hora-tendido" type="time" value={horaTendido} onChange={(e) => setHoraTendido(e.target.value)} className="mt-1" />
+              </div>
+            )}
+          </div>
 
-        <div>
-          <Label htmlFor="notas">Notas / requerimientos</Label>
-          <textarea
-            id="notas"
-            value={notas}
-            onChange={(e) => setNotas(e.target.value)}
-            rows={3}
-            className="w-full mt-1 px-3 py-2 rounded-md bg-bg-elevated border border-border-color text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent resize-none text-sm"
-          />
+          {/* Agua */}
+          <div className={`rounded-lg border p-4 transition ${agua ? 'border-success/50 bg-success/5' : 'border-border-color bg-bg-elevated/40'}`}>
+            <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer">
+              <input type="checkbox" checked={agua} onChange={(e) => setAgua(e.target.checked)} className="accent-accent size-4" />
+              <Droplets className="size-4 text-accent shrink-0" />
+              Agua verificada
+            </label>
+          </div>
+
+          {/* Notas */}
+          <div className="rounded-lg border border-border-color bg-bg-elevated/40 p-4">
+            <Label htmlFor="notas">Notas / requerimientos</Label>
+            <textarea
+              id="notas"
+              value={notas}
+              onChange={(e) => setNotas(e.target.value)}
+              rows={3}
+              className="w-full mt-1 px-3 py-2 rounded-md bg-bg-elevated border border-border-color text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent resize-none text-sm"
+            />
+          </div>
         </div>
 
-        <Button onClick={guardar} isLoading={guardando} className="w-full">
+        <Button onClick={guardar} isLoading={guardando} className="w-full" size="lg">
           <Save className="size-4" />
           Guardar registro de hoy
         </Button>

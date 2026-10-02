@@ -119,7 +119,7 @@ function SesionesDelDiaTab() {
   const [fecha, setFecha] = useState(hoyLocal());
   const { data, loading, error } = useApi<SesionDetalle[]>(
     () => api.get(`/reportes-personal/detalle?fecha=${fecha}`),
-    { immediate: true }
+    { immediate: true, deps: [fecha] }
   );
 
   function cambiarDia(delta: number) {

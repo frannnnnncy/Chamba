@@ -14,7 +14,10 @@ import {
   Trash2,
   AlertTriangle,
   Loader2,
+  Download,
 } from 'lucide-react';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
 import { Header } from '../components/layout/Header';
@@ -64,7 +67,7 @@ function formatSoles(n: number) {
 }
 
 function mesActualISO() {
-  return new Date().toISOString().slice(0, 7);
+  return formatFechaLocal(new Date()).slice(0, 7);
 }
 
 function mesLegible(mesAnio: string) {
@@ -108,13 +111,114 @@ function errorMessage(err: unknown, fallback: string) {
 
 type Tab = 'resumen' | 'gastos';
 
+interface ServicioPago {
+  nombre: string;
+  dia_del_mes: number;
+  monto_estimado: number | null;
+  pagado_este_mes: 0 | 1;
+  monto_pagado: number | null;
+}
+
 export default function PresupuestoPage() {
   const [tab, setTab] = useState<Tab>('resumen');
   const [mes, setMes] = useState(mesActualISO());
+  const [generandoPdf, setGenerandoPdf] = useState(false);
+
+  // Reporte mensual descargable: presupuesto vs gastado, gastos del mes y
+  // estado de los servicios recurrentes (luz, agua, internet...).
+  async function descargarReporte() {
+    setGenerandoPdf(true);
+    try {
+      const [resumen, gastos, servicios] = await Promise.all([
+        api.get<ResumenCategoria[]>(`/presupuesto/resumen?mes=${mes}`),
+        api.get<Gasto[]>(`/presupuesto/gastos?mes=${mes}`),
+        api.get<ServicioPago[]>('/compras-insumos/pagos').catch(() => [] as ServicioPago[]),
+      ]);
+
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      doc.setFillColor(30, 30, 40);
+      doc.rect(0, 0, 210, 24, 'F');
+      doc.setTextColor(255, 165, 0);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(16);
+      doc.text('REPORTE MENSUAL DE GASTOS Y PRESUPUESTO', 14, 12);
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(180, 180, 180);
+      doc.text(`${mesLegible(mes)} · Generado: ${new Date().toLocaleString('es-PE')}`, 14, 19);
+
+      const totalPresupuestado = resumen.reduce((s, r) => s + Number(r.presupuestado), 0);
+      const totalGastado = resumen.reduce((s, r) => s + Number(r.gastado), 0);
+
+      autoTable(doc, {
+        startY: 30,
+        head: [['Categoría', 'Presupuestado', 'Gastado', 'Disponible']],
+        body: resumen.map((r) => [
+          r.nombre,
+          formatSoles(Number(r.presupuestado)),
+          formatSoles(Number(r.gastado)),
+          formatSoles(Number(r.disponible)),
+        ]),
+        foot: [['TOTAL', formatSoles(totalPresupuestado), formatSoles(totalGastado), formatSoles(totalPresupuestado - totalGastado)]],
+        theme: 'striped',
+        headStyles: { fillColor: [30, 30, 40], textColor: [255, 165, 0] },
+        footStyles: { fillColor: [30, 30, 40], textColor: [255, 165, 0] },
+        styles: { fontSize: 9 },
+        columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
+      });
+
+      const tras = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+      autoTable(doc, {
+        startY: tras + 8,
+        head: [['Fecha', 'Categoría', 'Concepto', 'Monto']],
+        body: gastos.length > 0
+          ? gastos.map((g) => [g.fecha, g.categoria_nombre, g.concepto, formatSoles(Number(g.monto))])
+          : [['—', '—', 'Sin gastos registrados este mes', '—']],
+        theme: 'striped',
+        headStyles: { fillColor: [30, 30, 40], textColor: [255, 165, 0] },
+        styles: { fontSize: 8.5 },
+        columnStyles: { 3: { halign: 'right' } },
+      });
+
+      if (servicios.length > 0) {
+        const tras2 = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+        autoTable(doc, {
+          startY: tras2 + 8,
+          head: [['Servicio', 'Día de pago', 'Monto estimado', 'Estado (mes actual)', 'Pagado']],
+          body: servicios.map((s) => [
+            s.nombre,
+            String(s.dia_del_mes),
+            s.monto_estimado != null ? formatSoles(Number(s.monto_estimado)) : '—',
+            s.pagado_este_mes ? 'Pagado' : 'Pendiente',
+            s.monto_pagado != null ? formatSoles(Number(s.monto_pagado)) : '—',
+          ]),
+          theme: 'striped',
+          headStyles: { fillColor: [30, 30, 40], textColor: [255, 165, 0] },
+          styles: { fontSize: 8.5 },
+        });
+      }
+
+      doc.save(`reporte_gastos_${mes}.pdf`);
+      toast.success('Reporte descargado');
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudo generar el reporte'));
+    } finally {
+      setGenerandoPdf(false);
+    }
+  }
 
   return (
     <div className="flex-1 flex flex-col">
-      <Header title="Presupuesto" description="Metas de inversión y gastos reales por categoría" />
+      <Header
+        title="Presupuesto"
+        description="Metas de inversión y gastos reales por categoría"
+        actions={
+          <Button variant="outline" onClick={descargarReporte} isLoading={generandoPdf}>
+            <Download className="size-4" />
+            Reporte PDF
+          </Button>
+        }
+      />
 
       <div className="p-4 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -212,7 +316,7 @@ function EmptyState({ text }: { text: string }) {
 function Resumen({ mes }: { mes: string }) {
   const { data: resumen, loading, error, refetch } = useApi(
     () => api.get<ResumenCategoria[]>(`/presupuesto/resumen?mes=${mes}`),
-    { immediate: true }
+    { immediate: true, deps: [mes] }
   );
   const [modalMeta, setModalMeta] = useState<ResumenCategoria | null>(null);
   const [busy, setBusy] = useState(false);
@@ -383,7 +487,7 @@ function ModalMeta({
 function GastosRegistrados({ mes }: { mes: string }) {
   const { data: gastos, loading, error, refetch } = useApi(
     () => api.get<Gasto[]>(`/presupuesto/gastos?mes=${mes}`),
-    { immediate: true }
+    { immediate: true, deps: [mes] }
   );
   const { data: categorias } = useApi(() => api.get<CategoriaPresupuesto[]>('/presupuesto/categorias'));
   const [modalNuevo, setModalNuevo] = useState(false);

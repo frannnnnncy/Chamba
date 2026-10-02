@@ -225,7 +225,7 @@ function CalendarioNotificaciones() {
   const mesStr = String(mesIndex0 + 1).padStart(2, '0');
   const { data: eventos, loading } = useApi<EventoCalendario[]>(
     () => api.get(`/calendario/eventos?mes=${anio}-${mesStr}`),
-    { immediate: true }
+    { immediate: true, deps: [anio, mesStr] }
   );
 
   const eventosPorDia = new Map<string, EventoCalendario[]>();

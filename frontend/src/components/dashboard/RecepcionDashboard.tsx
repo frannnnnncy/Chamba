@@ -196,7 +196,7 @@ export function RecepcionDashboard() {
                   <div>
                     <p className="text-sm font-medium text-text-primary">{r.cliente_nombre}</p>
                     <p className="text-xs text-text-secondary">
-                      Piso {r.habitacion_piso} · {r.horas}h contratada{r.horas !== 1 ? 's' : ''}
+                      Piso {r.habitacion_piso} · {r.horas ? `${r.horas}h contratada${r.horas !== 1 ? 's' : ''}` : 'Pasó la hora de salida'}
                     </p>
                   </div>
                 </div>

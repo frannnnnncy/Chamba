@@ -22,7 +22,7 @@ import { cn } from '../lib/cn';
 import { hoyLocal } from '../lib/fecha';
 import type { Reserva, EstadoReserva, EstadoPago } from '../types';
 
-type FiltroEstado = 'todas' | 'activa' | 'fecha_abierta' | 'check_out' | 'cancelada';
+type FiltroEstado = 'todas' | 'activa' | 'fecha_abierta' | 'check_out' | 'cancelada' | 'no_show';
 
 export default function ReservasPage() {
   const { data, loading, error, refetch } = useApi<Reserva[]>(() =>
@@ -158,6 +158,12 @@ export default function ReservasPage() {
               onClick={() => setFiltro('cancelada')}
             >
               Canceladas
+            </FiltroChip>
+            <FiltroChip
+              active={filtro === 'no_show'}
+              onClick={() => setFiltro('no_show')}
+            >
+              No show
             </FiltroChip>
           </div>
           <div className="relative flex-1 min-w-[260px]">
