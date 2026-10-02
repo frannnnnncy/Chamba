@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import { toast } from 'sonner';
-import { Plus, Calendar, Search, Loader2, Download } from 'lucide-react';
+import { Plus, Calendar, Search, Loader2, Download, List, CalendarDays } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useApi } from '../hooks/useApi';
@@ -12,6 +12,7 @@ import { Input } from '../components/ui/Input';
 import { Card, CardContent } from '../components/ui/Card';
 import { NuevaReservaModal } from '../components/reservas/NuevaReservaModal';
 import { ReservaDetailModal } from '../components/reservas/ReservaDetailModal';
+import { ReservasCalendario } from '../components/reservas/ReservasCalendario';
 import {
   ESTADO_PAGO_LABEL,
   ESTADO_RESERVA_LABEL,
@@ -33,6 +34,7 @@ export default function ReservasPage() {
   const [busqueda, setBusqueda] = useState('');
   const [creando, setCreando] = useState(false);
   const [seleccionada, setSeleccionada] = useState<Reserva | null>(null);
+  const [vista, setVista] = useState<'lista' | 'calendario'>('lista');
 
   // Tiempo real: nuevas reservas
   useEffect(() => {
@@ -167,6 +169,24 @@ export default function ReservasPage() {
               className="pl-9"
             />
           </div>
+          <div className="flex gap-1 p-1 rounded-md bg-bg-elevated border border-border-color shrink-0">
+            <button
+              type="button"
+              onClick={() => setVista('lista')}
+              className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium transition',
+                vista === 'lista' ? 'bg-accent/15 text-accent' : 'text-text-secondary hover:text-text-primary')}
+            >
+              <List className="size-4" />Lista
+            </button>
+            <button
+              type="button"
+              onClick={() => setVista('calendario')}
+              className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium transition',
+                vista === 'calendario' ? 'bg-accent/15 text-accent' : 'text-text-secondary hover:text-text-primary')}
+            >
+              <CalendarDays className="size-4" />Calendario
+            </button>
+          </div>
         </div>
 
         {/* Loading */}
@@ -206,7 +226,7 @@ export default function ReservasPage() {
         )}
 
         {/* Lista */}
-        {!loading && reservasFiltradas.length > 0 && (
+        {!loading && reservasFiltradas.length > 0 && vista === 'lista' && (
           <div className="space-y-2">
             {reservasFiltradas.map((r) => (
               <ReservaListItem
@@ -216,6 +236,11 @@ export default function ReservasPage() {
               />
             ))}
           </div>
+        )}
+
+        {/* Calendario */}
+        {!loading && reservasFiltradas.length > 0 && vista === 'calendario' && (
+          <ReservasCalendario reservas={reservasFiltradas} onSeleccionar={setSeleccionada} />
         )}
       </div>
 
