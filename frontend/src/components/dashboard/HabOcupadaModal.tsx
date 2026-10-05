@@ -14,7 +14,6 @@ import {
   AlertCircle,
   XCircle,
   Clock,
-  Plus,
   Moon,
   Sparkles,
   ShoppingBag,

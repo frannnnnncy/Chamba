@@ -135,7 +135,7 @@ cobrosRouter.post(
        WHERE recepcionista_id = ? AND DATE(fecha) = CURDATE() AND anulado = FALSE`,
       [req.user!.userId]
     );
-    const acumuladoHoy = Number(acumuladoRows[0].total) || 0;
+    const acumuladoHoy = Number(acumuladoRows[0]?.total) || 0;
     const totalConEsteCobro = acumuladoHoy + data.monto;
 
     if (totalConEsteCobro > topeBoletaDiario) {
@@ -180,6 +180,7 @@ cobrosRouter.post(
     );
 
     const cobroCreado = rows[0];
+    if (!cobroCreado) throw new NotFoundError('No se pudo leer el cobro recién creado');
 
     // 🔔 Emitir notificación SOLO al room del admin
     try {
@@ -221,8 +222,9 @@ cobrosRouter.post(
       'SELECT id, anulado, codigo FROM cobros WHERE id = ?',
       [id]
     );
-    if (exist.length === 0) throw new NotFoundError('Cobro no encontrado');
-    if (exist[0].anulado) throw new BadRequestError('El cobro ya está anulado');
+    const cobro = exist[0];
+    if (!cobro) throw new NotFoundError('Cobro no encontrado');
+    if (cobro.anulado) throw new BadRequestError('El cobro ya está anulado');
 
     await db.query(
       `UPDATE cobros
@@ -236,7 +238,7 @@ cobrosRouter.post(
       const io = getIO();
       io.to('admins').emit('cobro:anulado', {
         id,
-        codigo: exist[0].codigo,
+        codigo: cobro.codigo,
         motivo,
       });
     } catch (err) {
@@ -296,10 +298,10 @@ cobrosRouter.get(
        WHERE recepcionista_id = ? AND DATE(fecha) = CURDATE() AND anulado = FALSE`,
       [req.user!.userId]
     );
-    const total = Number(rows[0].total) || 0;
+    const total = Number(rows[0]?.total) || 0;
     res.json({
       total_hoy: total,
-      num_cobros: Number(rows[0].num_cobros) || 0,
+      num_cobros: Number(rows[0]?.num_cobros) || 0,
       tope,
       restante: Math.max(0, tope - total),
       porcentaje: Math.min(100, (total / tope) * 100),

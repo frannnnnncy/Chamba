@@ -63,7 +63,7 @@ categoriasTiendaRouter.post(
     const [maxOrden] = await db.query<RowDataPacket[]>(
       'SELECT COALESCE(MAX(orden), 0) AS maxOrden FROM categorias_tienda'
     );
-    const orden = data.orden ?? (maxOrden[0].maxOrden as number) + 1;
+    const orden = data.orden ?? Number(maxOrden[0]?.maxOrden ?? 0) + 1;
 
     const [result] = await db.query<ResultSetHeader>(
       'INSERT INTO categorias_tienda (value, label, orden) VALUES (?, ?, ?)',
@@ -122,14 +122,15 @@ categoriasTiendaRouter.delete(
       'SELECT value FROM categorias_tienda WHERE id = ?',
       [id]
     );
-    if (rows.length === 0) throw new NotFoundError('Categoría no encontrada');
-    const value = rows[0].value as string;
+    const categoria = rows[0];
+    if (!categoria) throw new NotFoundError('Categoría no encontrada');
+    const value = categoria.value as string;
 
     const [enUso] = await db.query<RowDataPacket[]>(
       'SELECT COUNT(*) AS total FROM productos WHERE categoria_pos = ?',
       [value]
     );
-    const total = enUso[0].total as number;
+    const total = Number(enUso[0]?.total ?? 0);
     if (total > 0) {
       throw new BadRequestError(
         `No se puede eliminar: hay ${total} producto(s) en esta categoría. Reasígnalos primero.`

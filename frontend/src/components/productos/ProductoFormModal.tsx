@@ -48,17 +48,6 @@ const CATEGORIAS_POS: { value: string; label: string }[] = [
   { value: 'otros', label: 'Otros' },
 ];
 
-const SUGERENCIAS_CATEGORIA = [
-  'general',
-  'aseo personal',
-  'comida',
-  'bebidas',
-  'snacks',
-  'ropa de cama',
-  'amenities',
-  'servicios',
-];
-
 export function ProductoFormModal({
   open,
   producto,

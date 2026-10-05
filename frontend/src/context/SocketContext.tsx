@@ -38,9 +38,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
   // Suscribir a eventos del backend cuando hay usuario
   useEffect(() => {
-    if (!user) return;
+    if (!user) return undefined;
     const socket = getSocket();
-    if (!socket) return;
+    if (!socket) return undefined;
 
     // ── Eventos GLOBALES con notificación toast automática ──
     // Estos se emiten para que TODOS los suscriptores reciban + se muestra toast.
@@ -94,6 +94,15 @@ export function SocketProvider({ children }: { children: ReactNode }) {
         toastFor: ['admin', 'recepcionista'],
         style: 'info',
         makeToast: (p) => `📅 Nueva reserva ${p.codigo}`,
+      },
+      {
+        event: 'cobro:nuevo',
+        // Sin toast acá — cada consumidor decide qué mostrar
+        makeToast: () => '',
+      },
+      {
+        event: 'cobro:anulado',
+        makeToast: () => '',
       },
     ];
 

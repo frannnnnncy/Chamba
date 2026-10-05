@@ -80,7 +80,7 @@ async function revisarCuotaLimpieza() {
       `SELECT TIME(NOW()) >= ? AS ya_paso`,
       [cuota.hora_reporte_limite]
     );
-    if (!horaActualRows[0].ya_paso) continue;
+    if (!horaActualRows[0]?.ya_paso) continue;
 
     const [conteoRows] = await db.query<RowDataPacket[]>(
       `SELECT COUNT(DISTINCT lr.habitacion_id) AS total
@@ -90,7 +90,7 @@ async function revisarCuotaLimpieza() {
          AND DATE(lr.fecha_fin_limpieza) = CURDATE()`,
       [cuota.turno_id]
     );
-    const cantidadLimpiadas = Number(conteoRows[0].total) || 0;
+    const cantidadLimpiadas = Number(conteoRows[0]?.total) || 0;
 
     if (cantidadLimpiadas < cuota.cantidad_objetivo) {
       try {

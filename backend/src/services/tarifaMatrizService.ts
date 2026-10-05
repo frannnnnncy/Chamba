@@ -43,7 +43,7 @@ export function determinarTurno(horaCheckin: Date): Turno {
 }
 
 function horaAMinutos(hhmmss: string): number {
-  const [h, m] = hhmmss.split(":").map(Number);
+  const [h = 0, m = 0] = hhmmss.split(":").map(Number);
   return h * 60 + m;
 }
 
@@ -140,5 +140,7 @@ function elegirTramoCheckout(
     }
   }
   // Ningún tramo alcanza -> usar "hasta mañana" si existe, si no el tramo más caro
-  return hastaManana ?? conHora[conHora.length - 1];
+  const respaldo = hastaManana ?? conHora[conHora.length - 1] ?? tramos[0];
+  if (!respaldo) throw new Error("No hay tramos de tarifa configurados");
+  return respaldo;
 }

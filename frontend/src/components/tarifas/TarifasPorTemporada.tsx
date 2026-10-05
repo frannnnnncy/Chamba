@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Calendar, Loader2, Plus, Trash2, ToggleLeft, ToggleRight } from 'lucide-react';
 import { api, ApiError } from '../../services/api';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
+import { Card, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Label } from '../ui/Label';
@@ -16,20 +16,6 @@ interface PeriodoEspecial {
   activo: number;
   created_at: string;
 }
-
-const TIPO_COLOR: Record<string, string> = {
-  semana:        'bg-blue-500/10 border-blue-500/40 text-blue-400',
-  fiestas:       'bg-orange-500/10 border-orange-500/40 text-orange-400',
-  agosto:        'bg-red-500/10 border-red-500/40 text-red-400',
-  personalizado: 'bg-purple-500/10 border-purple-500/40 text-purple-400',
-};
-
-const TIPO_LABEL: Record<string, string> = {
-  semana:        'Fin de semana / Semana especial',
-  fiestas:       'Fiestas regionales',
-  agosto:        'Agosto / Fiestas Patrias',
-  personalizado: 'Personalizado',
-};
 
 function formatDate(s: string): string {
   return new Date(s).toLocaleDateString('es-PE', {
@@ -295,11 +281,4 @@ function PeriodoCard({
       </div>
     </div>
   );
-}
-
-// formatDate movida arriba
-function formatDate_unused(s: string): string {
-  return new Date(s).toLocaleDateString('es-PE', {
-    day: 'numeric', month: 'short', year: 'numeric',
-  });
 }

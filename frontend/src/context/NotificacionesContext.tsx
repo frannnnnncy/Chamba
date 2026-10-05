@@ -46,7 +46,7 @@ const NotificacionesContext = createContext<NotificacionesContextType | null>(nu
 
 export function NotificacionesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const { socket } = useSocket();
+  const { on } = useSocket();
   const [notificaciones, setNotificaciones] = useState<NotificacionCobro[]>([]);
   const [alertasSistema, setAlertasSistema] = useState<AlertaSistema[]>([]);
 
@@ -83,7 +83,7 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
 
   // Escuchar nuevos cobros vía socket (solo admin)
   useEffect(() => {
-    if (!socket || user?.rol !== 'admin') return;
+    if (user?.rol !== 'admin') return undefined;
 
     const handleCobroNuevo = (data: Omit<NotificacionCobro, 'leido'>) => {
       setNotificaciones((prev) => [{ ...data, leido: false }, ...prev].slice(0, 50));
@@ -116,14 +116,15 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
       });
     };
 
-    socket.on('cobro:nuevo', handleCobroNuevo);
-    socket.on('cobro:anulado', handleCobroAnulado);
+    const offNuevo = on('cobro:nuevo', handleCobroNuevo);
+    const offAnulado = on('cobro:anulado', handleCobroAnulado);
 
     return () => {
-      socket.off('cobro:nuevo', handleCobroNuevo);
-      socket.off('cobro:anulado', handleCobroAnulado);
+      offNuevo();
+      offAnulado();
     };
-  }, [socket, user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, user]);
 
   const noLeidas = notificaciones.filter((n) => !n.leido).length;
 

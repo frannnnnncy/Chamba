@@ -54,8 +54,6 @@ export function MetodoPagoFields({
   idPrefix = 'mp',
   onConfirmadoChange,
 }: MetodoPagoFieldsProps) {
-  const requiereOperacion = REQUIERE_OPERACION.includes(metodo);
-
   // Estado local para efectivo
   const [montoRecibido, setMontoRecibido] = useState<string>('');
   const vuelto =

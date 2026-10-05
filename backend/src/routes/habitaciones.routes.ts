@@ -493,10 +493,11 @@ habitacionesRouter.patch(
       'SELECT estado_ocupacion, numero FROM habitaciones WHERE id = ?',
       [id]
     );
-    if (hab.length === 0) throw new NotFoundError('Habitación no encontrada');
-    if (hab[0].estado_ocupacion === 'ocupada') {
+    const habitacion = hab[0];
+    if (!habitacion) throw new NotFoundError('Habitación no encontrada');
+    if (habitacion.estado_ocupacion === 'ocupada') {
       throw new BadRequestError(
-        `No se puede desactivar la habitación ${hab[0].numero} porque está ocupada`
+        `No se puede desactivar la habitación ${habitacion.numero} porque está ocupada`
       );
     }
 

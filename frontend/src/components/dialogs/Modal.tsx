@@ -26,7 +26,7 @@ export function Modal({
   size = 'md',
 }: ModalProps) {
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -35,7 +35,7 @@ export function Modal({
   }, [open, onClose]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
     const original = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {

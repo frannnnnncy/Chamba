@@ -15,7 +15,7 @@ import {
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
 import { Header } from '../components/layout/Header';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
+import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Label } from '../components/ui/Label';

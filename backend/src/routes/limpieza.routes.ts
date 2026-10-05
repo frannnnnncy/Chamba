@@ -93,8 +93,8 @@ limpiezaRouter.post(
       'SELECT id, numero FROM habitaciones WHERE id = ? AND activo = TRUE',
       [habitacion_id]
     );
-    if (habs.length === 0) throw new NotFoundError('Habitación no encontrada');
     const hab = habs[0];
+    if (!hab) throw new NotFoundError('Habitación no encontrada');
 
     const [result] = await db.query<ResultSetHeader>(
       `INSERT INTO limpieza_registros (habitacion_id, estado, notas_limpieza)

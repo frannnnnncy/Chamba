@@ -209,9 +209,10 @@ reservasRouter.post(
       `SELECT codigo FROM reservas WHERE codigo LIKE CONCAT('R-', YEAR(NOW()), '-%') ORDER BY id DESC LIMIT 1`
     );
     let numero = 1;
-    if (ultima.length > 0) {
-      const partes = ultima[0].codigo.split('-');
-      numero = parseInt(partes[partes.length - 1], 10) + 1;
+    const ultimoCodigo = ultima[0]?.codigo as string | undefined;
+    if (ultimoCodigo) {
+      const partes = ultimoCodigo.split('-');
+      numero = parseInt(partes[partes.length - 1] ?? '0', 10) + 1;
     }
     const codigo = `R-${new Date().getFullYear()}-${String(numero).padStart(5, '0')}`;
 
@@ -339,8 +340,8 @@ reservasRouter.post(
       `SELECT id, numero, estado_ocupacion, estado_limpieza, activo FROM habitaciones WHERE id = ?`,
       [data.habitacion_id]
     );
-    if (habs.length === 0) throw new NotFoundError('Habitación no encontrada');
     const hab = habs[0];
+    if (!hab) throw new NotFoundError('Habitación no encontrada');
     if (!hab.activo) throw new BadRequestError('La habitación está inactiva');
     if (hab.estado_ocupacion !== 'disponible') throw new BadRequestError(`La habitación ${hab.numero} no está disponible (${hab.estado_ocupacion})`);
     if (hab.estado_limpieza !== 'limpia') throw new BadRequestError(`La habitación ${hab.numero} no está limpia todavía`);
@@ -357,12 +358,13 @@ reservasRouter.post(
       } else if (data.cliente_nuevo) {
         const cn = data.cliente_nuevo;
         const [dup] = await conn.query<RowDataPacket[]>('SELECT id FROM clientes WHERE tipo_documento = ? AND numero_documento = ?', [cn.tipo_documento, cn.numero_documento]);
-        if (dup.length > 0) {
+        const existente = dup[0];
+        if (existente) {
           await conn.query(
             `UPDATE clientes SET activo = TRUE, nombres = ?, apellidos = ?, nacionalidad = ?, procedencia = ?, telefono = ? WHERE id = ?`,
-            [cn.nombres, cn.apellidos, cn.nacionalidad, cn.procedencia ?? null, cn.telefono ?? null, dup[0].id]
+            [cn.nombres, cn.apellidos, cn.nacionalidad, cn.procedencia ?? null, cn.telefono ?? null, existente.id]
           );
-          clienteId = dup[0].id;
+          clienteId = existente.id;
         } else {
           const [ins] = await conn.query<ResultSetHeader>(
             `INSERT INTO clientes (tipo_documento, numero_documento, nombres, apellidos, nacionalidad, procedencia, telefono, activo, tipo_cliente) VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, 'temporal')`,
@@ -417,9 +419,10 @@ reservasRouter.post(
         `SELECT codigo FROM reservas WHERE codigo LIKE CONCAT('R-', YEAR(NOW()), '-%') ORDER BY id DESC LIMIT 1`
       );
       let numero = 1;
-      if (ultima.length > 0) {
-        const partes = ultima[0].codigo.split('-');
-        numero = parseInt(partes[partes.length - 1], 10) + 1;
+      const ultimoCodigo = ultima[0]?.codigo as string | undefined;
+      if (ultimoCodigo) {
+        const partes = ultimoCodigo.split('-');
+        numero = parseInt(partes[partes.length - 1] ?? '0', 10) + 1;
       }
       const codigo = `R-${new Date().getFullYear()}-${String(numero).padStart(5, '0')}`;
 
@@ -510,8 +513,8 @@ reservasRouter.post(
     const [reservas] = await db.query<RowDataPacket[]>(
       `SELECT id, codigo, habitacion_id, estado FROM reservas WHERE id = ?`, [id]
     );
-    if (reservas.length === 0) throw new NotFoundError('Reserva no encontrada');
     const reserva = reservas[0];
+    if (!reserva) throw new NotFoundError('Reserva no encontrada');
 
     if (reserva.estado === 'check_out') throw new BadRequestError('La reserva ya tiene check-out');
     if (reserva.estado === 'cancelada') throw new BadRequestError('La reserva está cancelada');
@@ -558,8 +561,8 @@ reservasRouter.post(
     const [rows] = await db.query<RowDataPacket[]>(
       'SELECT id, codigo, habitacion_id, estado FROM reservas WHERE id = ?', [id]
     );
-    if (rows.length === 0) throw new NotFoundError('Reserva no encontrada');
     const reserva = rows[0];
+    if (!reserva) throw new NotFoundError('Reserva no encontrada');
 
     if (reserva.estado === 'cancelada') throw new BadRequestError('La reserva ya está cancelada');
     if (reserva.estado === 'check_out') throw new BadRequestError('La reserva ya tiene check-out');
@@ -610,8 +613,8 @@ reservasRouter.post(
     const [rows] = await db.query<RowDataPacket[]>(
       'SELECT id, codigo, precio_total, monto_pagado, estado_pago, estado FROM reservas WHERE id = ?', [id]
     );
-    if (rows.length === 0) throw new NotFoundError('Reserva no encontrada');
     const reserva = rows[0];
+    if (!reserva) throw new NotFoundError('Reserva no encontrada');
 
     if (reserva.estado !== 'activa') throw new BadRequestError('Solo se puede cobrar en reservas activas');
 
@@ -660,8 +663,8 @@ reservasRouter.post(
     const [rows] = await db.query<RowDataPacket[]>(
       'SELECT id, codigo, precio_total, monto_pagado, estado_pago, estado FROM reservas WHERE id = ?', [id]
     );
-    if (rows.length === 0) throw new NotFoundError('Reserva no encontrada');
     const reserva = rows[0];
+    if (!reserva) throw new NotFoundError('Reserva no encontrada');
 
     if (reserva.estado !== 'cancelada') throw new BadRequestError('Solo se puede hacer devolución en reservas canceladas');
     if (monto > Number(reserva.monto_pagado)) throw new BadRequestError(`El monto a devolver (S/ ${monto}) no puede ser mayor al monto pagado (S/ ${reserva.monto_pagado})`);

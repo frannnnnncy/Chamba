@@ -246,8 +246,9 @@ productosRouter.post(
          ORDER BY fecha_check_in DESC LIMIT 1`,
         [data.habitacion_id]
       );
-      if (reservas.length > 0) {
-        reservaId = reservas[0].id;
+      const reservaActiva = reservas[0];
+      if (reservaActiva) {
+        reservaId = reservaActiva.id;
       }
     }
 

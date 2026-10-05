@@ -74,7 +74,10 @@ personalRouter.put(
     const id = Number(req.params.id);
     const data = turnoUpdateSchema.parse(req.body);
     const campos = Object.keys(data);
-    if (campos.length === 0) return res.json({ ok: true });
+    if (campos.length === 0) {
+      res.json({ ok: true });
+      return;
+    }
     const sets = campos.map((c) => `${c} = ?`).join(', ');
     const [result] = await db.query<any>(
       `UPDATE turnos SET ${sets} WHERE id = ?`,
@@ -242,7 +245,7 @@ personalRouter.get(
     );
 
     const [horaActualRows] = await db.query<RowDataPacket[]>(`SELECT TIME(NOW()) AS ahora`);
-    const horaActual: string = horaActualRows[0].ahora;
+    const horaActual: string = horaActualRows[0]?.ahora ?? '00:00:00';
 
     const resultado = rows.map((r) => {
       const cruzaMedianoche = r.hora_inicio > r.hora_fin;

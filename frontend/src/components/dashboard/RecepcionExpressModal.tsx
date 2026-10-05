@@ -131,7 +131,7 @@ export function RecepcionExpressModal({
   const [consumosExtra, setConsumosExtra] = useState<ConsumoExtra[]>([]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
     const interval = setInterval(() => setHoraActual(new Date()), 60_000);
     return () => clearInterval(interval);
   }, [open]);

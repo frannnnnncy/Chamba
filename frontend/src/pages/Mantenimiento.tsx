@@ -87,7 +87,6 @@ export default function MantenimientoPage() {
   }
 
   async function asignarTarea(item: EstadoItem, usuarioId: number) {
-    const clave = `${item.habitacion_id}-${item.tarea_id}`;
     setAsignandoId(null);
     try {
       await api.post('/mantenimiento/asignar', {

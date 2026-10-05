@@ -21,16 +21,14 @@ export function CobroRapidoCard() {
   const [open, setOpen] = useState(false);
   const habitaciones = useApi<Habitacion[]>(() => api.get('/habitaciones'));
   const resumen = useApi<CobroResumenHoy>(() => api.get('/cobros/resumen/hoy'));
-  const { socket } = useSocket();
+  const { on } = useSocket();
 
   // Refrescar automáticamente cuando llega un cobro nuevo por cualquier vía
   // (Cobro Rápido, Recepción Express, cobrar saldo, extensiones, etc.)
   useEffect(() => {
-    if (!socket) return;
-    const handler = () => resumen.refetch();
-    socket.on('cobro:nuevo', handler);
-    return () => { socket.off('cobro:nuevo', handler); };
-  }, [socket]);
+    return on('cobro:nuevo', () => resumen.refetch());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
 
   // Refrescar al cerrar el modal
   const handleSaved = () => {

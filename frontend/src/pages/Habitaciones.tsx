@@ -250,7 +250,6 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
   onActivar: (e: React.MouseEvent) => void;
 }) {
   const activa = !!hab.activo;
-  const fueraServicio = hab.estado_ocupacion === 'fuera_de_servicio';
 
   const estadoStyles = {
     disponible_limpia: 'border-success bg-success/10',

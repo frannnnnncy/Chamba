@@ -105,7 +105,8 @@ comprasInsumosRouter.post(
       );
     } catch (e: any) {
       if (e.code === 'ER_DUP_ENTRY') {
-        return res.status(400).json({ error: 'Este pago ya fue registrado este mes' });
+        res.status(400).json({ error: 'Este pago ya fue registrado este mes' });
+        return;
       }
       throw e;
     }
@@ -171,7 +172,10 @@ comprasInsumosRouter.put(
     const id = Number(req.params.id);
     const data = comprasUpsertSchema.partial().parse(req.body);
     const campos = Object.keys(data);
-    if (campos.length === 0) return res.json({ ok: true });
+    if (campos.length === 0) {
+      res.json({ ok: true });
+      return;
+    }
     const sets = campos.map((c) => `${c} = ?`).join(', ');
     const [result] = await db.query<ResultSetHeader>(
       `UPDATE compras_frecuencia SET ${sets} WHERE id = ?`,
