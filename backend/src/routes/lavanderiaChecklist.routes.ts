@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { db } from '../config/db.js';
 import type { RowDataPacket } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { NotFoundError } from '../utils/errors.js';
 import { formatFechaLocal, fechaOperativaTurno } from '../utils/fecha.js';
 
@@ -96,6 +96,7 @@ const marcarLavSchema = z.object({
 
 lavanderiaChecklistRouter.post(
   '/marcar',
+  requireRole('admin', 'lavanderia'),
   asyncHandler(async (req, res) => {
     const data = marcarLavSchema.parse(req.body);
 

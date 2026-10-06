@@ -77,6 +77,7 @@ const registroSchema = z.object({
 // Crea o actualiza el registro del día (upsert por fecha)
 lavanderiaRouter.post(
   '/registro',
+  requireRole('admin', 'lavanderia'),
   asyncHandler(async (req, res) => {
     const data = registroSchema.parse(req.body);
     await db.query(

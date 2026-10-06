@@ -116,6 +116,7 @@ const marcarSchema = z.object({
 // POST /api/recepcion/checklist/marcar — marca/desmarca un ítem del turno en curso
 recepcionRouter.post(
   '/checklist/marcar',
+  requireRole('admin', 'recepcionista'),
   asyncHandler(async (req, res) => {
     const data = marcarSchema.parse(req.body);
 

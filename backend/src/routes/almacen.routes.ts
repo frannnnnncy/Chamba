@@ -15,7 +15,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { NotFoundError, BadRequestError } from '../utils/errors.js';
 
 export const almacenRouter = Router();
-almacenRouter.use(requireAuth);
+almacenRouter.use(requireAuth, requireRole('admin'));
 
 // ============================================================================
 // Stock

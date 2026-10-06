@@ -11,12 +11,12 @@ import { z } from 'zod';
 import { db } from '../config/db.js';
 import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { NotFoundError, BadRequestError } from '../utils/errors.js';
 import { hoyLocal } from '../utils/fecha.js';
 
 export const presupuestoRouter = Router();
-presupuestoRouter.use(requireAuth);
+presupuestoRouter.use(requireAuth, requireRole('admin'));
 
 const mesAnioSchema = z.string().regex(/^\d{4}-\d{2}$/, 'Formato esperado: YYYY-MM');
 
