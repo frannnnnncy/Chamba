@@ -52,6 +52,7 @@ interface LlegadaHoy {
 
 function formatMinutos(min: number): string {
   if (min < 60) return `${min} min`;
+  if (min >= 2880) return `${Math.floor(min / 1440)} días`;
   const h = Math.floor(min / 60);
   const m = min % 60;
   return m > 0 ? `${h}h ${m}min` : `${h}h`;
@@ -188,19 +189,19 @@ export function RecepcionDashboard() {
           </div>
           <div className="space-y-2">
             {pasadasDeHora.map(r => (
-              <div key={r.id} className="flex items-center justify-between bg-bg-elevated rounded-md px-3 py-2">
-                <div className="flex items-center gap-3">
-                  <div className="size-9 rounded-md bg-danger/15 flex items-center justify-center">
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 bg-bg-elevated rounded-md px-3 py-2">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="size-9 shrink-0 rounded-md bg-danger/15 flex items-center justify-center">
                     <span className="text-sm font-bold text-danger">{r.habitacion_numero}</span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-medium text-text-primary">{r.cliente_nombre}</p>
                     <p className="text-xs text-text-secondary">
                       Piso {r.habitacion_piso} · {r.horas ? `${r.horas}h contratada${r.horas !== 1 ? 's' : ''}` : 'Pasó la hora de salida'}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 shrink-0 ml-auto">
                   <button
                     onClick={() => setModalCobroExtra(r)}
                     className="text-xs font-medium px-2.5 py-1 rounded-md bg-danger/15 text-danger hover:bg-danger/25 transition-colors shrink-0"
