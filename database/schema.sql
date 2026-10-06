@@ -210,7 +210,7 @@ CREATE TABLE tarifas_franjas (
 CREATE TABLE temporadas (
   id              INT AUTO_INCREMENT PRIMARY KEY,
   nombre          VARCHAR(80) NOT NULL UNIQUE,
-  tipo            ENUM('regular','fiestas_patrias','año_nuevo','semana_santa','temporada_alta','otro') NOT NULL DEFAULT 'otro',
+  tipo            ENUM('regular','fiestas_patrias','ano_nuevo','semana_santa','temporada_alta','otro') NOT NULL DEFAULT 'otro',
   fecha_inicio    DATE NOT NULL,
   fecha_fin       DATE NOT NULL,
   -- Multiplicador o sobreprecio sobre la tarifa por noche

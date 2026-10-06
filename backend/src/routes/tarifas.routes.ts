@@ -306,7 +306,7 @@ tarifasRouter.get(
 
 const createTemporadaSchema = z.object({
   nombre: z.string().min(1).max(80),
-  tipo: z.enum(['regular', 'fiestas_patrias', 'año_nuevo', 'semana_santa', 'temporada_alta', 'otro']).default('otro'),
+  tipo: z.enum(['regular', 'fiestas_patrias', 'ano_nuevo', 'semana_santa', 'temporada_alta', 'otro']).default('otro'),
   fecha_inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   fecha_fin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   multiplicador_precio: z.number().min(0).optional(),

@@ -30,7 +30,7 @@ const TIPOS: TipoHabitacion[] = [
 const TIPO_TEMPORADA_LABEL: Record<string, string> = {
   regular: 'Regular',
   fiestas_patrias: 'Fiestas Patrias',
-  año_nuevo: 'Año Nuevo',
+  ano_nuevo: 'Año Nuevo',
   semana_santa: 'Semana Santa',
   temporada_alta: 'Temporada alta',
   otro: 'Otro',
