@@ -697,6 +697,27 @@ reservasRouter.post(
 // (Ver acompananteInputSchema más arriba, compartido con recepcion-express)
 // ============================================================================
 
+// GET /api/reservas/:id/tarifas-extra — precios de 1/2/3 horas extra según el
+// tipo de habitación de la reserva (los usa el panel "Extender horas").
+reservasRouter.get(
+  '/:id/tarifas-extra',
+  asyncHandler(async (req, res) => {
+    const reservaId = Number(req.params.id);
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT te.horas_extra, te.precio
+       FROM reservas r
+       JOIN habitaciones h ON h.id = r.habitacion_id
+       JOIN tarifas_horas_extra te ON te.tipo_habitacion = h.tipo
+       WHERE r.id = ?
+       ORDER BY te.horas_extra`,
+      [reservaId]
+    );
+    res.json({
+      tarifas: rows.map((r) => ({ horas_extra: Number(r.horas_extra), precio: Number(r.precio) })),
+    });
+  })
+);
+
 // GET /api/reservas/:id/acompanantes
 reservasRouter.get(
   '/:id/acompanantes',

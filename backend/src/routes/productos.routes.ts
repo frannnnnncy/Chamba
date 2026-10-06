@@ -357,6 +357,26 @@ productosRouter.get(
   })
 );
 
+// Resumen del día para las tarjetas del dashboard: solo cuenta lo ya cobrado
+// (las ventas "pendiente" cargadas a una habitación entran cuando se liquidan).
+productosRouter.get(
+  '/ventas/resumen/hoy',
+  requireRole('admin', 'recepcionista'),
+  asyncHandler(async (_req, res) => {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT
+         COUNT(*) AS total_ventas,
+         COALESCE(SUM(subtotal), 0) AS total_monto
+       FROM ventas_productos
+       WHERE pagado = 1 AND DATE(COALESCE(pagado_en, fecha_venta)) = CURDATE()`
+    );
+    res.json({
+      total_ventas: Number(rows[0]?.total_ventas) || 0,
+      total_monto: Number(rows[0]?.total_monto) || 0,
+    });
+  })
+);
+
 // ============================================================================
 // Cuenta pendiente por habitación (ventas cargadas, aún no cobradas)
 // El filtro por r.estado evita que compras impagas de un huésped que ya hizo
