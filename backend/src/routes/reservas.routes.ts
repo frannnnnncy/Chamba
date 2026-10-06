@@ -61,7 +61,7 @@ reservasRouter.get(
 // ============================================================================
 // GET /api/reservas/llegan-hoy — reservas programables (creadas con fecha de
 // check-in futura) cuyo día de llegada ya es hoy y el huésped aún no se ha
-// presentado (la habitación sigue en 'reservada', no 'ocupada'). Debe ir
+// presentado (la habitación aún no está 'ocupada'). Debe ir
 // ANTES de "/:id" para no ser interceptada por ese parámetro.
 // ============================================================================
 reservasRouter.get(
@@ -78,7 +78,7 @@ reservasRouter.get(
        JOIN habitaciones h ON h.id = r.habitacion_id
        JOIN clientes c ON c.id = r.cliente_id
        WHERE r.estado = 'activa'
-         AND h.estado_ocupacion = 'reservada'
+         AND h.estado_ocupacion <> 'ocupada'
          AND DATE(r.fecha_check_in) = ?
        ORDER BY r.fecha_check_in ASC`,
       [hoy]
@@ -100,10 +100,14 @@ reservasRouter.post(
     if (!reserva) throw new NotFoundError('Reserva no encontrada');
     if (reserva.estado !== 'activa') throw new BadRequestError('Esta reserva ya no está activa');
 
-    await db.query(
-      `UPDATE habitaciones SET estado_ocupacion = 'ocupada' WHERE id = ? AND estado_ocupacion = 'reservada'`,
+    const [llegada] = await db.query<ResultSetHeader>(
+      `UPDATE habitaciones SET estado_ocupacion = 'ocupada'
+       WHERE id = ? AND estado_ocupacion IN ('reservada', 'disponible')`,
       [reserva.habitacion_id]
     );
+    if (llegada.affectedRows === 0) {
+      throw new BadRequestError('La habitación ya figura como ocupada (¿ya se registró la llegada?)');
+    }
 
     try {
       const io = getIO();
@@ -203,7 +207,34 @@ reservasRouter.post(
       'SELECT estado_ocupacion, numero FROM habitaciones WHERE id = ? AND activo = TRUE',
       [data.habitacion_id]
     );
-    if (habs.length === 0) throw new NotFoundError('Habitación no encontrada');
+    const habitacion = habs[0];
+    if (!habitacion) throw new NotFoundError('Habitación no encontrada');
+
+    const checkIn = new Date(data.fecha_check_in);
+    const ahora = new Date();
+    const llegaAhora = checkIn <= ahora;
+
+    // Si el huésped entra ya, la habitación debe estar libre.
+    if (llegaAhora && habitacion.estado_ocupacion === 'ocupada') {
+      throw new BadRequestError(`La habitación ${habitacion.numero} está ocupada en este momento`);
+    }
+
+    // Sin cruces con otras reservas activas de la misma habitación (una sin
+    // salida definida se asume de 1 día).
+    const [cruces] = await db.query<RowDataPacket[]>(
+      `SELECT codigo FROM reservas
+       WHERE habitacion_id = ? AND estado = 'activa'
+         AND fecha_check_in < COALESCE(?, DATE_ADD(?, INTERVAL 1 DAY))
+         AND COALESCE(fecha_check_out, DATE_ADD(fecha_check_in, INTERVAL 1 DAY)) > ?
+       LIMIT 1`,
+      [data.habitacion_id, data.fecha_check_out ?? null, data.fecha_check_in, data.fecha_check_in]
+    );
+    const cruce = cruces[0];
+    if (cruce) {
+      throw new BadRequestError(
+        `La habitación ${habitacion.numero} ya tiene la reserva ${cruce.codigo} en esas fechas`
+      );
+    }
 
     const [ultima] = await db.query<RowDataPacket[]>(
       `SELECT codigo FROM reservas WHERE codigo LIKE CONCAT('R-', YEAR(NOW()), '-%') ORDER BY id DESC LIMIT 1`
@@ -247,14 +278,16 @@ reservasRouter.post(
       }
     }
 
-    if (data.fecha_check_in) {
-      const checkIn = new Date(data.fecha_check_in);
-      const ahora = new Date();
-      if (checkIn <= ahora) {
-        await db.query("UPDATE habitaciones SET estado_ocupacion = 'ocupada' WHERE id = ?", [data.habitacion_id]);
-      } else {
-        await db.query("UPDATE habitaciones SET estado_ocupacion = 'reservada' WHERE id = ?", [data.habitacion_id]);
-      }
+    // El estado de la habitación solo cambia si la llegada es hoy. Una reserva
+    // para otro día no debe bloquear la habitación (ni pisar al huésped actual)
+    // hasta ese día; el aviso de llegada la recoge por fecha.
+    if (llegaAhora) {
+      await db.query("UPDATE habitaciones SET estado_ocupacion = 'ocupada' WHERE id = ?", [data.habitacion_id]);
+    } else if (
+      formatFechaLocal(checkIn) === formatFechaLocal(ahora) &&
+      habitacion.estado_ocupacion === 'disponible'
+    ) {
+      await db.query("UPDATE habitaciones SET estado_ocupacion = 'reservada' WHERE id = ?", [data.habitacion_id]);
     }
 
     res.status(201).json({ ok: true, id: result.insertId, codigo });
@@ -573,14 +606,25 @@ reservasRouter.post(
       `UPDATE reservas SET estado = ?, notas = CONCAT(IFNULL(notas,''), ' | ', ?, ': ', ?) WHERE id = ?`,
       [nuevoEstado, etiqueta, motivo ?? 'Sin motivo', id]
     );
-    await db.query(
-      `UPDATE habitaciones SET estado_ocupacion = 'disponible' WHERE id = ? AND estado_ocupacion != 'ocupada'`,
-      [reserva.habitacion_id]
+    // Solo se libera la habitación si no hay otra reserva en curso o para hoy:
+    // cancelar una reserva futura no debe tocar a quien está hospedado ahora.
+    const [otras] = await db.query<RowDataPacket[]>(
+      `SELECT id FROM reservas
+       WHERE habitacion_id = ? AND id <> ? AND estado IN ('activa', 'fecha_abierta')
+         AND DATE(fecha_check_in) <= CURDATE()
+       LIMIT 1`,
+      [reserva.habitacion_id, id]
     );
-    await db.query(
-      `UPDATE habitaciones SET estado_ocupacion = 'disponible', estado_limpieza = 'sucia' WHERE id = ? AND estado_ocupacion = 'ocupada'`,
-      [reserva.habitacion_id]
-    );
+    if (otras.length === 0) {
+      await db.query(
+        `UPDATE habitaciones SET estado_ocupacion = 'disponible' WHERE id = ? AND estado_ocupacion != 'ocupada'`,
+        [reserva.habitacion_id]
+      );
+      await db.query(
+        `UPDATE habitaciones SET estado_ocupacion = 'disponible', estado_limpieza = 'sucia' WHERE id = ? AND estado_ocupacion = 'ocupada'`,
+        [reserva.habitacion_id]
+      );
+    }
 
     try {
       const io = getIO();
