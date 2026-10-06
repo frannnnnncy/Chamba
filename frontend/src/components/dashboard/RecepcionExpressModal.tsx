@@ -252,6 +252,10 @@ export function RecepcionExpressModal({
     if (modoNuevo && (!nuevoNumeroDoc.trim() || !nuevoNombres.trim() || !nuevoApellidos.trim())) {
       toast.error('Llena documento, nombres y apellidos del cliente'); return;
     }
+    // Datos escritos en "nuevo acompañante" sin pulsar Agregar se perderían en silencio
+    if (nuevoAcompNombres.trim() || nuevoAcompApellidos.trim() || nuevoAcompEdad.trim()) {
+      toast.error('Tienes un acompañante escrito sin agregar: pulsa "Agregar" o bórralo antes de registrar'); return;
+    }
     if (precioTotal <= 0) { toast.error('El precio total debe ser mayor a 0'); return; }
     if (tipoEstancia === 'por_horas' && tarifaActual && !tarifaActual.disponible) {
       toast.error('No hay tarifa disponible para la franja horaria actual'); return;

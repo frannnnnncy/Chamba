@@ -181,7 +181,7 @@ export function RecepcionDashboard() {
             <Clock className="size-5 text-danger shrink-0" />
             <div>
               <p className="text-text-primary font-semibold">
-                {pasadasDeHora.length} habitación{pasadasDeHora.length !== 1 ? 'es' : ''} con cliente{pasadasDeHora.length !== 1 ? 's' : ''} pasado{pasadasDeHora.length !== 1 ? 's' : ''} de hora
+                {pasadasDeHora.length} {pasadasDeHora.length !== 1 ? 'habitaciones' : 'habitación'} con cliente{pasadasDeHora.length !== 1 ? 's' : ''} pasado{pasadasDeHora.length !== 1 ? 's' : ''} de hora
               </p>
               <p className="text-xs text-text-secondary">Requieren atención — extender, cobrar hora extra, o hacer check-out</p>
             </div>

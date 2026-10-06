@@ -138,21 +138,21 @@ export function RoomTile({ habitacion, onClick, size = 'md' }: RoomTileProps) {
         !isClickable && 'cursor-default'
       )}
     >
-      <div className="flex items-center justify-between gap-2 mb-2.5">
+      <div className="mb-2.5 space-y-1.5">
         <div className="flex items-center gap-2 min-w-0">
           <div className={cn('size-8 rounded-lg flex items-center justify-center shrink-0', styles.iconBg)}>
             <BedDouble className={cn('size-4', styles.text)} />
           </div>
           <div className="min-w-0">
-            <p className="font-bold text-text-primary text-base leading-tight">{habitacion.numero}</p>
+            <p className="font-bold text-text-primary text-lg leading-tight">{habitacion.numero}</p>
             {!tieneHuesped && (
-              <p className="text-[10px] text-text-muted uppercase tracking-wide truncate">
+              <p className="text-[11px] text-text-muted uppercase tracking-wide truncate">
                 {TIPO_HABITACION_LABEL[habitacion.tipo]}
               </p>
             )}
           </div>
         </div>
-        <span className={cn('text-[10px] font-bold px-2 py-1 rounded-md uppercase tracking-wide text-white shrink-0', styles.badgeBg)}>
+        <span className={cn('inline-block max-w-full truncate text-[11px] font-bold px-2 py-1 rounded-md uppercase tracking-wide text-white', styles.badgeBg)}>
           {styles.label}
         </span>
       </div>
@@ -162,9 +162,6 @@ export function RoomTile({ habitacion, onClick, size = 'md' }: RoomTileProps) {
           <div className={cn('size-9 rounded-full flex items-center justify-center', styles.iconBg)}>
             <Check className={cn('size-4', styles.text)} />
           </div>
-          <p className={cn('text-xs font-medium', styles.text)}>
-            {visual === 'disponible' ? 'Disponible' : styles.label}
-          </p>
         </div>
       ) : (
         <div className="flex-1 space-y-2">
@@ -174,19 +171,17 @@ export function RoomTile({ habitacion, onClick, size = 'md' }: RoomTileProps) {
           </p>
 
           {(entrada || salida) && (
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               {entrada && (
                 <div className="bg-info/10 rounded-md px-2 py-1">
-                  <p className="text-[9px] font-semibold text-info uppercase tracking-wide">Entrada</p>
-                  <p className="text-[11px] font-medium text-text-primary leading-tight">{entrada.dia}</p>
-                  <p className="text-[10px] text-text-secondary leading-tight">{entrada.hora}</p>
+                  <p className="text-[11px] font-semibold text-info uppercase tracking-wide">Entrada</p>
+                  <p className="text-xs font-medium text-text-primary leading-tight">{entrada.dia} · {entrada.hora}</p>
                 </div>
               )}
               {salida && (
                 <div className="bg-warning/10 rounded-md px-2 py-1">
-                  <p className="text-[9px] font-semibold text-warning uppercase tracking-wide">Salida</p>
-                  <p className="text-[11px] font-medium text-text-primary leading-tight">{salida.dia}</p>
-                  <p className="text-[10px] text-text-secondary leading-tight">{salida.hora}</p>
+                  <p className="text-[11px] font-semibold text-warning uppercase tracking-wide">Salida</p>
+                  <p className="text-xs font-medium text-text-primary leading-tight">{salida.dia} · {salida.hora}</p>
                 </div>
               )}
             </div>

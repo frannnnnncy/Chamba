@@ -139,7 +139,7 @@ export default function HabitacionesPage() {
     <>
       <Header
         title="Habitaciones"
-        description={`${habsFiltradas.length} habitación${habsFiltradas.length !== 1 ? 'es' : ''} ${filtroEstado !== 'todas' ? `· ${FILTROS.find(f => f.value === filtroEstado)?.label}` : 'activas'}`}
+        description={`${habsFiltradas.length} ${habsFiltradas.length !== 1 ? 'habitaciones' : 'habitación'} ${filtroEstado !== 'todas' ? `· ${FILTROS.find(f => f.value === filtroEstado)?.label}` : 'activas'}`}
         actions={esAdmin && (
           <Button onClick={() => setCreando(true)}>
             <Plus className="size-4" />Nueva habitación
@@ -192,7 +192,7 @@ export default function HabitacionesPage() {
           Object.entries(porPiso).sort(([a], [b]) => Number(a) - Number(b)).map(([piso, items]) => (
             <div key={piso}>
               <h2 className="text-sm font-semibold text-text-primary mb-3">
-                Piso {piso} · {items.length} habitación{items.length !== 1 ? 'es' : ''}
+                Piso {piso} · {items.length} {items.length !== 1 ? 'habitaciones' : 'habitación'}
               </h2>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {items.map(h => (
