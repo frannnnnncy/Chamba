@@ -44,7 +44,7 @@ function getEstadoVisual(
 
 const estadoStyles: Record<
   EstadoVisual,
-  { bg: string; border: string; text: string; badgeBg: string; iconBg: string; label: string }
+  { bg: string; border: string; text: string; badgeBg: string; iconBg: string; swatch: string; label: string }
 > = {
   disponible: {
     bg: 'bg-success/10',
@@ -52,6 +52,7 @@ const estadoStyles: Record<
     text: 'text-success',
     badgeBg: 'bg-success/15',
     iconBg: 'bg-success/20',
+    swatch: 'bg-success',
     label: 'Disponible',
   },
   ocupada: {
@@ -60,6 +61,7 @@ const estadoStyles: Record<
     text: 'text-danger',
     badgeBg: 'bg-danger',
     iconBg: 'bg-danger/20',
+    swatch: 'bg-danger',
     label: 'Ocupada',
   },
   reservada: {
@@ -68,6 +70,7 @@ const estadoStyles: Record<
     text: 'text-warning',
     badgeBg: 'bg-warning',
     iconBg: 'bg-warning/20',
+    swatch: 'bg-warning',
     label: 'Reservada',
   },
   sucia: {
@@ -76,6 +79,7 @@ const estadoStyles: Record<
     text: 'text-fuchsia-500',
     badgeBg: 'bg-fuchsia-500',
     iconBg: 'bg-fuchsia-500/20',
+    swatch: 'bg-fuchsia-500',
     label: 'Por limpiar',
   },
   en_limpieza: {
@@ -84,14 +88,16 @@ const estadoStyles: Record<
     text: 'text-cyan-500',
     badgeBg: 'bg-cyan-500',
     iconBg: 'bg-cyan-500/20',
+    swatch: 'bg-cyan-500',
     label: 'En limpieza',
   },
   pendiente_validacion: {
-    bg: 'bg-accent/10',
-    border: 'border-accent/50',
-    text: 'text-accent',
-    badgeBg: 'bg-accent',
-    iconBg: 'bg-accent/20',
+    bg: 'bg-info/10',
+    border: 'border-info/50',
+    text: 'text-info',
+    badgeBg: 'bg-info',
+    iconBg: 'bg-info/20',
+    swatch: 'bg-info',
     label: 'Validar',
   },
   fuera: {
@@ -100,6 +106,7 @@ const estadoStyles: Record<
     text: 'text-text-muted',
     badgeBg: 'bg-text-muted',
     iconBg: 'bg-bg-elevated',
+    swatch: 'bg-text-muted',
     label: 'Fuera',
   },
 };
@@ -205,16 +212,13 @@ export function RoomLegend() {
   ];
 
   return (
-    <div className="flex flex-wrap gap-3 text-xs">
+    <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
       {items.map(({ visual }) => {
         const s = estadoStyles[visual];
         return (
           <div key={visual} className="flex items-center gap-1.5">
-            <span
-              className={cn('size-3 rounded border', s.bg, s.border)}
-              aria-hidden
-            />
-            <span className="text-text-secondary">{s.label}</span>
+            <span className={cn('size-4 rounded', s.swatch)} aria-hidden />
+            <span className="text-text-primary font-medium">{s.label}</span>
           </div>
         );
       })}

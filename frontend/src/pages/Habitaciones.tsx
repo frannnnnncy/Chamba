@@ -45,10 +45,10 @@ type FiltroEstado = 'todas' | 'disponible' | 'ocupada' | 'reservada' | 'por_limp
 const FILTROS: { value: FiltroEstado; label: string; color: string }[] = [
   { value: 'todas', label: 'Todas', color: 'bg-bg-elevated border-border-color text-text-secondary' },
   { value: 'disponible', label: 'Disponibles', color: 'bg-success/10 border-success/40 text-success' },
-  { value: 'ocupada', label: 'Ocupadas', color: 'bg-info/10 border-info/40 text-info' },
-  { value: 'reservada', label: 'Reservadas', color: 'bg-purple-500/10 border-purple-500/40 text-purple-400' },
-  { value: 'por_limpiar', label: 'Por limpiar', color: 'bg-warning/10 border-warning/40 text-warning' },
-  { value: 'en_limpieza', label: 'En limpieza', color: 'bg-accent/10 border-accent/40 text-accent' },
+  { value: 'ocupada', label: 'Ocupadas', color: 'bg-danger/10 border-danger/40 text-danger' },
+  { value: 'reservada', label: 'Reservadas', color: 'bg-warning/10 border-warning/40 text-warning' },
+  { value: 'por_limpiar', label: 'Por limpiar', color: 'bg-fuchsia-500/10 border-fuchsia-500/40 text-fuchsia-500' },
+  { value: 'en_limpieza', label: 'En limpieza', color: 'bg-cyan-500/10 border-cyan-500/40 text-cyan-500' },
 ];
 
 export default function HabitacionesPage() {
@@ -253,10 +253,10 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
 
   const estadoStyles = {
     disponible_limpia: 'border-success bg-success/10',
-    disponible_sucia: 'border-warning bg-warning/10',
-    ocupada: 'border-info bg-info/10',
-    reservada: 'border-purple-500 bg-purple-500/10',
-    fuera_de_servicio: 'border-danger bg-danger/10',
+    disponible_sucia: 'border-fuchsia-500 bg-fuchsia-500/10',
+    ocupada: 'border-danger bg-danger/10',
+    reservada: 'border-warning bg-warning/10',
+    fuera_de_servicio: 'border-border-color bg-bg-elevated',
   };
 
   const getEstadoKey = () => {
@@ -330,17 +330,17 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
           <span className={cn(
             'text-xs px-2 py-0.5 rounded-full border font-medium',
             hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'limpia' && 'bg-success/10 border-success/40 text-success',
-            hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'sucia' && 'bg-warning/10 border-warning/40 text-warning',
-            hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'en_limpieza' && 'bg-accent/10 border-accent/40 text-accent',
-            hab.estado_ocupacion === 'ocupada' && 'bg-info/10 border-info/40 text-info',
-            hab.estado_ocupacion === 'reservada' && 'bg-purple-500/10 border-purple-500/40 text-purple-400',
-            hab.estado_ocupacion === 'fuera_de_servicio' && 'bg-danger/10 border-danger/40 text-danger',
+            hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'sucia' && 'bg-fuchsia-500/10 border-fuchsia-500/40 text-fuchsia-500',
+            hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'en_limpieza' && 'bg-cyan-500/10 border-cyan-500/40 text-cyan-500',
+            hab.estado_ocupacion === 'ocupada' && 'bg-danger/10 border-danger/40 text-danger',
+            hab.estado_ocupacion === 'reservada' && 'bg-warning/10 border-warning/40 text-warning',
+            hab.estado_ocupacion === 'fuera_de_servicio' && 'bg-bg-elevated border-border-color text-text-muted',
           )}>
             {hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'limpia' && '✓ Disponible'}
             {hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'sucia' && '⚡ Por limpiar'}
             {hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'en_limpieza' && '🧹 En limpieza'}
-            {hab.estado_ocupacion === 'ocupada' && '🔵 Ocupada'}
-            {hab.estado_ocupacion === 'reservada' && '🟣 Reservada'}
+            {hab.estado_ocupacion === 'ocupada' && '🔴 Ocupada'}
+            {hab.estado_ocupacion === 'reservada' && '🟡 Reservada'}
             {hab.estado_ocupacion === 'fuera_de_servicio' && '⛔ Fuera de servicio'}
             {!activa && ' · Inactiva'}
           </span>
@@ -349,7 +349,7 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
 
         {/* Fecha reservada */}
         {hab.estado_ocupacion === 'reservada' && hab.fecha_check_in && (
-          <div className="text-xs font-medium px-2 py-1 rounded-md bg-purple-500/10 text-purple-400 border border-purple-500/30 flex items-center gap-1.5">
+          <div className="text-xs font-medium px-2 py-1 rounded-md bg-warning/10 text-warning border border-warning/30 flex items-center gap-1.5">
             <Calendar className="size-3.5" />
             Reservada para: {new Date(hab.fecha_check_in).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
             {hab.fecha_check_in && ` · ${new Date(hab.fecha_check_in).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}`}

@@ -71,35 +71,35 @@ export function HabitacionesFiltros({
         <Chip
           active={filtros.estado === 'ocupada'}
           onClick={() => onChange({ ...filtros, estado: 'ocupada' })}
-          color="info"
+          color="danger"
         >
           Ocupadas
         </Chip>
         <Chip
           active={filtros.estado === 'reservada'}
           onClick={() => onChange({ ...filtros, estado: 'reservada' })}
-          color="purple"
+          color="warning"
         >
           Reservadas
         </Chip>
         <Chip
           active={filtros.estado === 'sucia'}
           onClick={() => onChange({ ...filtros, estado: 'sucia' })}
-          color="warning"
+          color="fuchsia"
         >
           Sucias
         </Chip>
         <Chip
           active={filtros.estado === 'en_limpieza'}
           onClick={() => onChange({ ...filtros, estado: 'en_limpieza' })}
-          color="info"
+          color="cyan"
         >
           En limpieza
         </Chip>
         <Chip
           active={filtros.estado === 'pendiente_validacion'}
           onClick={() => onChange({ ...filtros, estado: 'pendiente_validacion' })}
-          color="accent"
+          color="info"
         >
           Por validar
         </Chip>
@@ -144,7 +144,7 @@ function FilterRow({
   );
 }
 
-type ChipColor = 'default' | 'success' | 'info' | 'warning' | 'danger' | 'accent' | 'purple';
+type ChipColor = 'default' | 'success' | 'info' | 'warning' | 'danger' | 'accent' | 'purple' | 'fuchsia' | 'cyan';
 
 function Chip({
   children,
@@ -165,6 +165,8 @@ function Chip({
     danger: 'bg-danger/20 text-danger border-danger/50',
     accent: 'bg-accent/20 text-accent border-accent/50',
     purple: 'bg-purple-500/20 text-purple-400 border-purple-500/50',
+    fuchsia: 'bg-fuchsia-500/20 text-fuchsia-500 border-fuchsia-500/50',
+    cyan: 'bg-cyan-500/20 text-cyan-500 border-cyan-500/50',
   };
 
   return (
