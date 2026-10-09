@@ -19,6 +19,8 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { Modal } from '../dialogs/Modal';
+import { CobroHoraExtraModal } from './CobroHoraExtraModal';
+import { minutosPasados, formatTiempoPasado } from '../../lib/tiempoExtra';
 import { Button } from '../ui/Button';
 import { Label } from '../ui/Label';
 import { Input } from '../ui/Input';
@@ -82,6 +84,7 @@ export function HabOcupadaModal({
   const [loading, setLoading] = useState(false);
   const [busyCheckout, setBusyCheckout] = useState(false);
   const [panelAbierto, setPanelAbierto] = useState<PanelAbierto>(null);
+  const [cobroTiempoExtraAbierto, setCobroTiempoExtraAbierto] = useState(false);
 
   // Cobro saldo
   const [metodoPago, setMetodoPago] = useState<MetodoPagoExt>('efectivo');
@@ -345,6 +348,7 @@ export function HabOcupadaModal({
   };
 
   return (
+    <>
     <Modal open={open} onClose={onClose}
       title={`Habitación ${habitacion.numero} ocupada`}
       description={`Piso ${habitacion.piso} · ${TIPO_HABITACION_LABEL[habitacion.tipo]}`}
@@ -361,6 +365,26 @@ export function HabOcupadaModal({
 
         {!loading && ocupante && (
           <>
+            {/* Pasado de hora: cobrar tiempo extra */}
+            {minutosPasados(ocupante.fecha_check_out) > 0 && (
+              <div className="rounded-lg border-2 border-orange-500/50 bg-orange-500/10 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <div className="size-10 shrink-0 rounded-full bg-orange-500/20 flex items-center justify-center">
+                    <Clock className="size-5 text-orange-500" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-orange-500">
+                      Pasó su hora de salida hace {formatTiempoPasado(minutosPasados(ocupante.fecha_check_out))}
+                    </p>
+                    <p className="text-xs text-text-secondary">Cobra horas, día entero o un monto manual; o haz el check-out.</p>
+                  </div>
+                </div>
+                <Button onClick={() => setCobroTiempoExtraAbierto(true)} className="bg-orange-500 hover:bg-orange-600 text-white">
+                  Cobrar tiempo extra
+                </Button>
+              </div>
+            )}
+
             {/* Cliente */}
             <div className="bg-bg-elevated rounded-md p-4 space-y-3">
               <div className="flex items-center gap-2">
@@ -666,6 +690,19 @@ export function HabOcupadaModal({
         )}
       </div>
     </Modal>
+    {cobroTiempoExtraAbierto && ocupante && habitacion && (
+      <CobroHoraExtraModal
+        reservaId={ocupante.reserva_id}
+        clienteNombre={`${ocupante.nombres} ${ocupante.apellidos}`}
+        habitacionNumero={habitacion.numero}
+        onClose={() => setCobroTiempoExtraAbierto(false)}
+        onGuardado={() => {
+          api.get<OcupanteInfo | null>(`/habitaciones/${habitacion.id}/ocupante`).then(setOcupante).catch(() => {});
+          onCheckedOut?.();
+        }}
+      />
+    )}
+    </>
   );
 }
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAhora } from '../../hooks/useAhora';
 import { RoomTile } from './RoomTile';
 import { HabVaciaModal } from './HabVaciaModal';
 import { HabOcupadaModal } from './HabOcupadaModal';
@@ -12,6 +13,7 @@ interface RoomsByFloorProps {
 }
 
 export function RoomsByFloor({ habitaciones, onChange }: RoomsByFloorProps) {
+  const ahora = useAhora();
   const [habSeleccionada, setHabSeleccionada] = useState<Habitacion | null>(null);
   const [tipoModal, setTipoModal] = useState<'vacia' | 'ocupada' | null>(null);
 
@@ -62,6 +64,7 @@ export function RoomsByFloor({ habitaciones, onChange }: RoomsByFloorProps) {
                       key={h.id}
                       habitacion={h}
                       onClick={handleClick}
+                      ahora={ahora}
                     />
                   ))}
               </div>

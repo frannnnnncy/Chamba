@@ -28,6 +28,8 @@ import { HabVaciaModal } from '../components/dashboard/HabVaciaModal';
 import { CobroRapidoModal } from '../components/cobros/CobroRapidoModal';
 import { TIPO_HABITACION_LABEL } from '../types';
 import { cn } from '../lib/cn';
+import { useAhora } from '../hooks/useAhora';
+import { minutosPasados, formatTiempoPasado } from '../lib/tiempoExtra';
 import type { Habitacion } from '../types';
 
 // El GET /habitaciones ya trae al huésped/reserva actual vía LEFT JOIN
@@ -52,6 +54,7 @@ const FILTROS: { value: FiltroEstado; label: string; color: string }[] = [
 ];
 
 export default function HabitacionesPage() {
+  useAhora(); // refresca cada minuto para que el aviso de "pasada de hora" se actualice solo
   const { user } = useAuth();
   const esAdmin = user?.rol === 'admin';
   const [searchParams, setSearchParams] = useSearchParams();
@@ -260,6 +263,10 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
     fuera_de_servicio: 'border-border-color bg-bg-elevated',
   };
 
+  const minutosVencida =
+    hab.estado_ocupacion === 'ocupada' ? minutosPasados(hab.fecha_check_out) : 0;
+  const vencida = minutosVencida > 0;
+
   const getEstadoKey = () => {
     if (hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'limpia') return 'disponible_limpia';
     if (hab.estado_ocupacion === 'disponible') return 'disponible_sucia';
@@ -271,7 +278,9 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
       className={cn(
         'transition cursor-pointer hover:shadow-md hover:scale-[1.02] border-2',
         !activa && 'opacity-60',
-        estadoStyles[getEstadoKey()] || 'border-border-color'
+        vencida
+          ? 'border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/40'
+          : estadoStyles[getEstadoKey()] || 'border-border-color'
       )}
       onClick={onClick}
     >
@@ -333,14 +342,16 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
             hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'limpia' && 'bg-success/10 border-success/40 text-success',
             hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'sucia' && 'bg-fuchsia-500/10 border-fuchsia-500/40 text-fuchsia-500',
             hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'en_limpieza' && 'bg-cyan-500/10 border-cyan-500/40 text-cyan-500',
-            hab.estado_ocupacion === 'ocupada' && 'bg-danger/10 border-danger/40 text-danger',
+            hab.estado_ocupacion === 'ocupada' && !vencida && 'bg-danger/10 border-danger/40 text-danger',
+            vencida && 'bg-orange-500 border-orange-500 text-white animate-pulse',
             hab.estado_ocupacion === 'reservada' && 'bg-warning/10 border-warning/40 text-warning',
             hab.estado_ocupacion === 'fuera_de_servicio' && 'bg-bg-elevated border-border-color text-text-muted',
           )}>
             {hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'limpia' && '✓ Disponible'}
             {hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'sucia' && '⚡ Por limpiar'}
             {hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'en_limpieza' && '🧹 En limpieza'}
-            {hab.estado_ocupacion === 'ocupada' && '🔴 Ocupada'}
+            {hab.estado_ocupacion === 'ocupada' && !vencida && '🔴 Ocupada'}
+            {vencida && `⏱ Pasada de hora · +${formatTiempoPasado(minutosVencida)}`}
             {hab.estado_ocupacion === 'reservada' && '🟡 Reservada'}
             {hab.estado_ocupacion === 'fuera_de_servicio' && '⛔ Fuera de servicio'}
             {!activa && ' · Inactiva'}

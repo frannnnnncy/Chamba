@@ -1,5 +1,6 @@
 import { BedDouble, User, Check } from 'lucide-react';
 import { cn } from '../../lib/cn';
+import { minutosPasados, formatTiempoPasado } from '../../lib/tiempoExtra';
 import type {
   Habitacion,
   EstadoOcupacion,
@@ -18,6 +19,8 @@ interface RoomTileProps {
   habitacion: HabitacionConHuesped;
   onClick?: ((habitacion: Habitacion) => void) | undefined;
   size?: 'sm' | 'md';
+  /** Hora actual (ms) para marcar las habitaciones pasadas de hora; por defecto, ahora mismo */
+  ahora?: number;
 }
 
 type EstadoVisual =
@@ -27,14 +30,16 @@ type EstadoVisual =
   | 'sucia'
   | 'en_limpieza'
   | 'pendiente_validacion'
+  | 'vencida'
   | 'fuera';
 
 function getEstadoVisual(
   ocupacion: EstadoOcupacion,
-  limpieza: EstadoLimpieza
+  limpieza: EstadoLimpieza,
+  vencida = false
 ): EstadoVisual {
   if (ocupacion === 'fuera_de_servicio') return 'fuera';
-  if (ocupacion === 'ocupada') return 'ocupada';
+  if (ocupacion === 'ocupada') return vencida ? 'vencida' : 'ocupada';
   if (ocupacion === 'reservada') return 'reservada';
   if (limpieza === 'limpieza_pendiente_validacion') return 'pendiente_validacion';
   if (limpieza === 'en_limpieza') return 'en_limpieza';
@@ -100,6 +105,15 @@ const estadoStyles: Record<
     swatch: 'bg-info',
     label: 'Validar',
   },
+  vencida: {
+    bg: 'bg-orange-500/15',
+    border: 'border-orange-500 ring-2 ring-orange-500/40',
+    text: 'text-orange-500',
+    badgeBg: 'bg-orange-500 animate-pulse',
+    iconBg: 'bg-orange-500/25',
+    swatch: 'bg-orange-500',
+    label: 'Pasada de hora',
+  },
   fuera: {
     bg: 'bg-bg-elevated',
     border: 'border-border-color',
@@ -120,10 +134,15 @@ function formatFecha(fecha: string | null | undefined): { dia: string; hora: str
   };
 }
 
-export function RoomTile({ habitacion, onClick, size = 'md' }: RoomTileProps) {
+export function RoomTile({ habitacion, onClick, size = 'md', ahora }: RoomTileProps) {
+  const minutosVencida =
+    habitacion.estado_ocupacion === 'ocupada'
+      ? minutosPasados(habitacion.fecha_check_out, ahora ?? Date.now())
+      : 0;
   const visual = getEstadoVisual(
     habitacion.estado_ocupacion,
-    habitacion.estado_limpieza
+    habitacion.estado_limpieza,
+    minutosVencida > 0
   );
   const styles = estadoStyles[visual];
   const isClickable = !!onClick;
@@ -177,6 +196,12 @@ export function RoomTile({ habitacion, onClick, size = 'md' }: RoomTileProps) {
             {habitacion.huesped_nombre}
           </p>
 
+          {visual === 'vencida' && (
+            <p className="text-xs font-bold text-orange-500 tabular-nums">
+              ⏱ +{formatTiempoPasado(minutosVencida)} pasado
+            </p>
+          )}
+
           {(entrada || salida) && (
             <div className="grid grid-cols-1 gap-1.5">
               {entrada && (
@@ -204,6 +229,7 @@ export function RoomLegend() {
   const items: Array<{ visual: EstadoVisual }> = [
     { visual: 'disponible' },
     { visual: 'ocupada' },
+    { visual: 'vencida' },
     { visual: 'reservada' },
     { visual: 'sucia' },
     { visual: 'en_limpieza' },

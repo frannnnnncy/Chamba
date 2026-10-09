@@ -243,7 +243,7 @@ productosRouter.post(
       const [reservas] = await db.query<RowDataPacket[]>(
         `SELECT id FROM reservas
          WHERE habitacion_id = ? AND estado IN ('activa','fecha_abierta')
-         ORDER BY fecha_check_in DESC LIMIT 1`,
+         ORDER BY (fecha_check_in <= NOW()) DESC, fecha_check_in DESC LIMIT 1`,
         [data.habitacion_id]
       );
       const reservaActiva = reservas[0];

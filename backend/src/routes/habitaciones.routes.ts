@@ -34,7 +34,15 @@ habitacionesRouter.get(
          (r.precio_total - r.monto_pagado) AS monto_pendiente
        FROM habitaciones h
        LEFT JOIN reservas r
-         ON r.habitacion_id = h.id AND r.estado IN ('activa', 'fecha_abierta')
+         ON r.id = (
+           SELECT r2.id FROM reservas r2
+           WHERE r2.habitacion_id = h.id
+             AND r2.estado IN ('activa', 'fecha_abierta')
+             AND h.estado_ocupacion IN ('ocupada', 'reservada')
+           ORDER BY (h.estado_ocupacion = 'ocupada' AND r2.fecha_check_in <= NOW()) DESC,
+                    ABS(TIMESTAMPDIFF(MINUTE, r2.fecha_check_in, NOW())) ASC
+           LIMIT 1
+         )
        LEFT JOIN clientes c ON c.id = r.cliente_id
        ${whereClause}
        ORDER BY h.piso, h.numero`
@@ -162,7 +170,7 @@ habitacionesRouter.get(
        JOIN clientes c ON c.id = r.cliente_id
        LEFT JOIN usuarios u ON u.id = r.recepcionista_id
        WHERE r.habitacion_id = ? AND r.estado IN ('activa','fecha_abierta')
-       ORDER BY r.fecha_check_in DESC
+       ORDER BY (r.fecha_check_in <= NOW()) DESC, r.fecha_check_in DESC
        LIMIT 1`,
       [id]
     );

@@ -153,6 +153,13 @@ reservasRouter.get(
          AND h.estado_ocupacion = 'ocupada'
          AND r.fecha_check_out IS NOT NULL
          AND r.fecha_check_out < NOW()
+         AND NOT EXISTS (
+           SELECT 1 FROM reservas r2
+           WHERE r2.habitacion_id = r.habitacion_id
+             AND r2.estado IN ('activa', 'fecha_abierta')
+             AND r2.fecha_check_in > r.fecha_check_in
+             AND r2.fecha_check_in <= NOW()
+         )
        ORDER BY r.fecha_check_out ASC`
     );
     res.json(rows);
