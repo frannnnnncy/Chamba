@@ -100,6 +100,14 @@ reservasRouter.post(
     if (!reserva) throw new NotFoundError('Reserva no encontrada');
     if (reserva.estado !== 'activa') throw new BadRequestError('Esta reserva ya no está activa');
 
+    const [limpieza] = await db.query<RowDataPacket[]>(
+      'SELECT numero, estado_limpieza FROM habitaciones WHERE id = ?', [reserva.habitacion_id]
+    );
+    const habLlegada = limpieza[0];
+    if (habLlegada && habLlegada.estado_limpieza !== 'limpia') {
+      throw new BadRequestError(`La habitación ${habLlegada.numero} aún no está limpia, no se puede hacer el check-in`);
+    }
+
     const [llegada] = await db.query<ResultSetHeader>(
       `UPDATE habitaciones SET estado_ocupacion = 'ocupada'
        WHERE id = ? AND estado_ocupacion IN ('reservada', 'disponible')`,

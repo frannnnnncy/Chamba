@@ -78,6 +78,10 @@ export function RoomsByFloor({ habitaciones, onChange }: RoomsByFloorProps) {
           cerrarModales();
           onChange?.();
         }}
+        onLlegada={(h) => {
+          setHabSeleccionada(h);
+          setTipoModal('ocupada');
+        }}
       />
 
       <HabOcupadaModal

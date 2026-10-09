@@ -223,6 +223,7 @@ export default function HabitacionesPage() {
         onClose={cerrarModales}
         onCobroRapido={(h) => { setCobroHab(h); setCobroOpen(true); }}
         onChange={() => { cerrarModales(); habs.refetch(); }}
+        onLlegada={(h) => { setHabSeleccionada(h); setTipoModal('ocupada'); }}
       />
       <HabOcupadaModal
         open={tipoModal === 'ocupada'}

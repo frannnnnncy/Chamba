@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BedDouble,
@@ -13,14 +13,38 @@ import {
   CalendarClock,
   ShoppingBag,
   Coffee,
+  LogIn,
+  UserX,
+  User,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Modal } from '../dialogs/Modal';
 import { Button } from '../ui/Button';
+import { api, ApiError } from '../../services/api';
 import { RecepcionExpressModal } from './RecepcionExpressModal';
 import { NuevaReservaModal } from '../reservas/NuevaReservaModal';
 import { TIPO_HABITACION_LABEL } from '../../types';
 import type { Habitacion } from '../../types';
 import { cn } from '../../lib/cn';
+
+interface ReservaPendiente {
+  reserva_id: number;
+  codigo: string;
+  fecha_check_in: string;
+  fecha_check_out: string | null;
+  tipo_estancia: string;
+  precio_total: string | number;
+  monto_pagado: string | number;
+  llega_hoy: boolean;
+  nombres: string;
+  apellidos: string;
+  telefono: string | null;
+}
+
+function fechaHora(valor: string): string {
+  const d = new Date(valor);
+  return `${d.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' })} · ${d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}`;
+}
 
 interface HabVaciaModalProps {
   open: boolean;
@@ -29,6 +53,8 @@ interface HabVaciaModalProps {
   onCobroRapido?: (h: Habitacion) => void;
   /** Refresca el dashboard tras una recepción */
   onChange?: () => void;
+  /** Se llama tras registrar la llegada de una reserva (para abrir la habitación ya ocupada) */
+  onLlegada?: (h: Habitacion) => void;
 }
 
 export function HabVaciaModal({
@@ -37,16 +63,89 @@ export function HabVaciaModal({
   onClose,
   onCobroRapido,
   onChange,
+  onLlegada,
 }: HabVaciaModalProps) {
   const [recepcionOpen, setRecepcionOpen] = useState(false);
   const [reservaProgramableOpen, setReservaProgramableOpen] = useState(false);
   const navigate = useNavigate();
+
+  // Reserva pendiente de esta habitación (si la hay): permite registrar la llegada
+  const [pendiente, setPendiente] = useState<ReservaPendiente | null>(null);
+  const [busyLlegada, setBusyLlegada] = useState(false);
+  const [noShowAbierto, setNoShowAbierto] = useState(false);
+  const [motivoNoShow, setMotivoNoShow] = useState('');
+  const [busyNoShow, setBusyNoShow] = useState(false);
+  const [pendienteCargado, setPendienteCargado] = useState(false);
+  const [busyLiberar, setBusyLiberar] = useState(false);
+
+  const habitacionId = habitacion?.id;
+  const ocupacion = habitacion?.estado_ocupacion;
+  useEffect(() => {
+    setPendiente(null);
+    setPendienteCargado(false);
+    setNoShowAbierto(false);
+    setMotivoNoShow('');
+    if (!open || !habitacionId || (ocupacion !== 'reservada' && ocupacion !== 'disponible')) return undefined;
+    let cancelado = false;
+    api.get<ReservaPendiente | null>(`/habitaciones/${habitacionId}/reserva-pendiente`)
+      .then((r) => { if (!cancelado) { setPendiente(r); setPendienteCargado(true); } })
+      .catch(() => { if (!cancelado) setPendiente(null); });
+    return () => { cancelado = true; };
+  }, [open, habitacionId, ocupacion]);
+
+  async function registrarLlegada() {
+    if (!pendiente || !habitacion) return;
+    setBusyLlegada(true);
+    try {
+      await api.post(`/reservas/${pendiente.reserva_id}/marcar-llegada`);
+      toast.success(`Llegada registrada · Habitación ${habitacion.numero} ocupada`);
+      onChange?.();
+      onClose();
+      onLlegada?.({ ...habitacion, estado_ocupacion: 'ocupada' });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'No se pudo registrar la llegada');
+    } finally {
+      setBusyLlegada(false);
+    }
+  }
+
+  async function liberarHabitacion() {
+    if (!habitacion) return;
+    setBusyLiberar(true);
+    try {
+      await api.post(`/habitaciones/${habitacion.id}/liberar`);
+      toast.success(`Habitación ${habitacion.numero} liberada`);
+      onChange?.();
+      onClose();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'No se pudo liberar la habitación');
+    } finally {
+      setBusyLiberar(false);
+    }
+  }
+
+  async function marcarNoShow() {
+    if (!pendiente) return;
+    if (motivoNoShow.trim().length < 3) { toast.error('Escribe un motivo (mínimo 3 caracteres)'); return; }
+    setBusyNoShow(true);
+    try {
+      await api.post(`/reservas/${pendiente.reserva_id}/cancelar`, { motivo: motivoNoShow.trim(), no_show: true });
+      toast.success('Reserva cerrada: el cliente no se presentó');
+      onChange?.();
+      onClose();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'No se pudo cerrar la reserva');
+    } finally {
+      setBusyNoShow(false);
+    }
+  }
 
   if (!habitacion) return null;
 
   const esDisponible =
     habitacion.estado_ocupacion === 'disponible' &&
     habitacion.estado_limpieza === 'limpia';
+  const reservada = habitacion.estado_ocupacion === 'reservada';
   const porLimpiar = habitacion.estado_limpieza === 'sucia';
   const enLimpieza = habitacion.estado_limpieza === 'en_limpieza';
   const pendienteValidacion =
@@ -68,6 +167,7 @@ export function HabVaciaModal({
             className={cn(
               'rounded-md p-4 border',
               esDisponible && 'bg-success/10 border-success/40',
+              reservada && 'bg-warning/10 border-warning/40',
               porLimpiar && 'bg-warning/10 border-warning/40',
               enLimpieza && 'bg-info/10 border-info/40',
               pendienteValidacion && 'bg-accent/10 border-accent/40',
@@ -83,7 +183,13 @@ export function HabVaciaModal({
                   </p>
                 </>
               )}
-              {porLimpiar && (
+              {reservada && (
+                <>
+                  <CalendarClock className="size-5 text-warning" />
+                  <p className="font-semibold text-warning">Habitación reservada</p>
+                </>
+              )}
+              {porLimpiar && !reservada && (
                 <>
                   <Sparkles className="size-5 text-warning" />
                   <p className="font-semibold text-warning">
@@ -115,7 +221,13 @@ export function HabVaciaModal({
             <p className="text-sm text-text-secondary">
               {esDisponible &&
                 'Lista para asignar a un huésped. Usa "Recepción Express" para alquilarla ahora mismo.'}
-              {porLimpiar &&
+              {reservada &&
+                (pendienteCargado && !pendiente
+                  ? 'Figura como reservada, pero no se encontró ninguna reserva activa.'
+                  : porLimpiar
+                    ? 'Hay una reserva para esta habitación, pero falta limpiarla antes del check-in.'
+                    : 'Hay una reserva para esta habitación. Cuando el cliente se presente, registra su llegada.')}
+              {porLimpiar && !reservada &&
                 'Falta limpiarla antes de poder asignar a un huésped.'}
               {enLimpieza &&
                 'El personal de limpieza está trabajando en esta habitación.'}
@@ -125,6 +237,97 @@ export function HabVaciaModal({
                 'En construcción o reparación. El admin puede reactivarla.'}
             </p>
           </div>
+
+          {/* Reserva pendiente: registrar la llegada del cliente */}
+          {pendiente && (
+            <div className="rounded-md border-2 border-warning/50 bg-warning/5 p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs uppercase tracking-wide text-warning font-semibold">
+                    Reserva {pendiente.codigo}
+                  </p>
+                  <p className="text-base font-semibold text-text-primary flex items-center gap-1.5 mt-0.5">
+                    <User className="size-4 text-text-muted shrink-0" />
+                    <span className="truncate">{pendiente.nombres} {pendiente.apellidos}</span>
+                  </p>
+                  {pendiente.telefono && <p className="text-xs text-text-secondary mt-0.5">Tel. {pendiente.telefono}</p>}
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-xs text-text-muted">Pagado</p>
+                  <p className="text-sm font-semibold tabular-nums text-text-primary">
+                    S/ {Number(pendiente.monto_pagado).toFixed(2)} <span className="text-text-muted font-normal">de {Number(pendiente.precio_total).toFixed(2)}</span>
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="bg-info/10 rounded-md px-2 py-1.5">
+                  <p className="text-info font-semibold uppercase tracking-wide">Llega</p>
+                  <p className="text-text-primary font-medium">{fechaHora(pendiente.fecha_check_in)}</p>
+                </div>
+                {pendiente.fecha_check_out && (
+                  <div className="bg-warning/10 rounded-md px-2 py-1.5">
+                    <p className="text-warning font-semibold uppercase tracking-wide">Sale</p>
+                    <p className="text-text-primary font-medium">{fechaHora(pendiente.fecha_check_out)}</p>
+                  </div>
+                )}
+              </div>
+
+              {(pendiente.llega_hoy || reservada) ? (
+                <Button
+                  onClick={registrarLlegada}
+                  isLoading={busyLlegada}
+                  disabled={porLimpiar || enLimpieza || pendienteValidacion}
+                  className="w-full"
+                >
+                  <LogIn className="size-4" />
+                  Registrar llegada (check-in)
+                </Button>
+              ) : (
+                <p className="text-xs text-text-secondary">Aún no es el día de llegada. Podrás registrar el check-in ese día.</p>
+              )}
+              {(porLimpiar || enLimpieza || pendienteValidacion) && (pendiente.llega_hoy || reservada) && (
+                <p className="text-xs text-warning">La habitación debe estar limpia y validada para hacer el check-in.</p>
+              )}
+
+              {!noShowAbierto ? (
+                <button
+                  type="button"
+                  onClick={() => setNoShowAbierto(true)}
+                  className="w-full text-xs text-text-secondary hover:text-danger transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <UserX className="size-3.5" />
+                  El cliente no se presentó / cancelar reserva
+                </button>
+              ) : (
+                <div className="space-y-2 pt-2 border-t border-border-color">
+                  <input
+                    value={motivoNoShow}
+                    onChange={(e) => setMotivoNoShow(e.target.value)}
+                    placeholder="Motivo (ej. no llegó, llamó para cancelar)"
+                    className="w-full px-3 py-2 rounded-md border border-border-color bg-bg-elevated text-sm text-text-primary"
+                  />
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setNoShowAbierto(false)} className="flex-1">Volver</Button>
+                    <Button variant="danger" size="sm" onClick={marcarNoShow} isLoading={busyNoShow} className="flex-1">
+                      <UserX className="size-4" />
+                      Cerrar reserva
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Marcada como reservada pero sin ninguna reserva activa */}
+          {reservada && pendienteCargado && !pendiente && (
+            <div className="rounded-md border border-border-color bg-bg-elevated p-4 space-y-2">
+              <p className="text-sm text-text-primary font-medium">Esta habitación figura como reservada, pero no tiene ninguna reserva activa.</p>
+              <p className="text-xs text-text-secondary">Probablemente quedó marcada por una reserva anterior. Libérala para poder usarla.</p>
+              <Button onClick={liberarHabitacion} isLoading={busyLiberar} className="w-full">
+                Liberar habitación
+              </Button>
+            </div>
+          )}
 
           {/* Información de la habitación */}
           <div className="bg-bg-elevated rounded-md p-4 space-y-3">

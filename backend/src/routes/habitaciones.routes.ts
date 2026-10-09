@@ -176,6 +176,64 @@ habitacionesRouter.get(
 );
 
 // ============================================================================
+// GET /api/habitaciones/:id/reserva-pendiente - reserva activa que aún no
+// llega (o que debió llegar) a una habitación que no está ocupada. La usa el
+// modal de habitaciones reservadas para registrar la llegada del cliente.
+// ============================================================================
+habitacionesRouter.get(
+  '/:id/reserva-pendiente',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT
+         r.id AS reserva_id, r.codigo, r.fecha_check_in, r.fecha_check_out,
+         r.tipo_estancia, r.noches, r.horas, r.precio_total, r.monto_pagado,
+         r.estado_pago, r.notas,
+         (DATE(r.fecha_check_in) <= CURDATE()) AS llega_hoy,
+         c.id AS cliente_id, c.nombres, c.apellidos, c.telefono,
+         c.tipo_documento, c.numero_documento
+       FROM reservas r
+       JOIN clientes c ON c.id = r.cliente_id
+       WHERE r.habitacion_id = ? AND r.estado = 'activa'
+       ORDER BY ABS(TIMESTAMPDIFF(MINUTE, r.fecha_check_in, NOW())) ASC
+       LIMIT 1`,
+      [id]
+    );
+    const reserva = rows[0];
+    res.json(reserva ? { ...reserva, llega_hoy: !!reserva.llega_hoy } : null);
+  })
+);
+
+// ============================================================================
+// POST /api/habitaciones/:id/liberar - quita la marca "reservada" de una
+// habitación que quedó así sin tener una reserva activa (datos viejos o una
+// reserva cancelada a mano). Si SÍ hay una reserva activa, no se libera.
+// ============================================================================
+habitacionesRouter.post(
+  '/:id/liberar',
+  requireRole('admin', 'recepcionista'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const [activas] = await db.query<RowDataPacket[]>(
+      `SELECT codigo FROM reservas WHERE habitacion_id = ? AND estado = 'activa' LIMIT 1`,
+      [id]
+    );
+    const activa = activas[0];
+    if (activa) {
+      throw new BadRequestError(
+        `La habitación tiene la reserva ${activa.codigo} activa: registra la llegada o ciérrala primero`
+      );
+    }
+    const [result] = await db.query<ResultSetHeader>(
+      `UPDATE habitaciones SET estado_ocupacion = 'disponible' WHERE id = ? AND estado_ocupacion = 'reservada'`,
+      [id]
+    );
+    if (result.affectedRows === 0) throw new BadRequestError('La habitación no figura como reservada');
+    res.json({ ok: true });
+  })
+);
+
+// ============================================================================
 // POST /api/habitaciones - crear nueva (admin)
 // ============================================================================
 const tipoHabEnum = z.enum([
