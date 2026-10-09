@@ -11,6 +11,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { NotFoundError, BadRequestError } from '../utils/errors.js';
 import { getIO } from '../sockets/index.js';
 import { formatDateTimeLocal, formatFechaLocal } from '../utils/fecha.js';
+import { registrarExtension } from '../services/tiempoExtraService.js';
 
 export const reservasRouter = Router();
 
@@ -767,6 +768,59 @@ reservasRouter.get(
     res.json({
       tarifas: rows.map((r) => ({ horas_extra: Number(r.horas_extra), precio: Number(r.precio) })),
     });
+  })
+);
+
+// ============================================================================
+// Extensiones de estadía (modal de habitación ocupada). Cada una registra su
+// cobro en `cobros` y corre la hora de salida de la reserva.
+// ============================================================================
+const extensionPagoSchema = {
+  monto: z.number().positive(),
+  metodo_pago: z.enum(['efectivo', 'tarjeta', 'yape', 'plin', 'transferencia', 'online']),
+  numero_operacion: z.string().max(50).nullable().optional(),
+  telefono_pago: z.string().max(20).nullable().optional(),
+};
+
+async function horaCheckOutConfigurada(): Promise<string> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT valor FROM configuracion_hotel WHERE clave = 'horario_check_out'`
+  );
+  const valor = String(rows[0]?.valor ?? '11:00');
+  return /^\d{1,2}:\d{2}/.test(valor) ? valor.slice(0, 5).padStart(5, '0') : '11:00';
+}
+
+function pagoDe(d: { metodo_pago: 'efectivo' | 'tarjeta' | 'yape' | 'plin' | 'transferencia' | 'online'; numero_operacion?: string | null | undefined; telefono_pago?: string | null | undefined }) {
+  return { metodo_pago: d.metodo_pago, numero_operacion: d.numero_operacion ?? null, telefono_pago: d.telefono_pago ?? null };
+}
+
+reservasRouter.post(
+  '/:id/extension-horas',
+  requireRole('admin', 'recepcionista'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const d = z.object({ horas_extra: z.number().int().min(1).max(12), ...extensionPagoSchema }).parse(req.body);
+    res.status(201).json(await registrarExtension(req.user!.userId, id, 'horas', d.horas_extra, d.monto, pagoDe(d), await horaCheckOutConfigurada()));
+  })
+);
+
+reservasRouter.post(
+  '/:id/extension-noches',
+  requireRole('admin', 'recepcionista'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const d = z.object({ noches_extra: z.number().int().min(1).max(30), ...extensionPagoSchema }).parse(req.body);
+    res.status(201).json(await registrarExtension(req.user!.userId, id, 'noches', d.noches_extra, d.monto, pagoDe(d), await horaCheckOutConfigurada()));
+  })
+);
+
+reservasRouter.post(
+  '/:id/convertir-a-noche',
+  requireRole('admin', 'recepcionista'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const d = z.object(extensionPagoSchema).parse(req.body);
+    res.status(201).json(await registrarExtension(req.user!.userId, id, 'convertir_a_noche', 1, d.monto, pagoDe(d), await horaCheckOutConfigurada()));
   })
 );
 
