@@ -71,9 +71,9 @@ const METODO_COLOR: Record<string, string> = {
 };
 
 const TIPO_LABEL: Record<string, string> = {
-  cobro: 'Cobro directo',
+  cobro: 'Cobro',
   venta: 'Venta producto',
-  reserva: 'Pago reserva',
+  reserva: 'Reserva anterior',
 };
 
 const TIPO_COLOR: Record<string, string> = {
@@ -396,9 +396,9 @@ export default function CajaPage() {
 
             {/* Desglose por tipo */}
             <div className="grid sm:grid-cols-3 gap-3">
-              <CardTipo tipo="cobros" label="Cobros directos" total={resumen.por_tipo.cobros} icon={Receipt} />
+              <CardTipo tipo="cobros" label="Cobros (check-in y extras)" total={resumen.por_tipo.cobros} icon={Receipt} />
               <CardTipo tipo="ventas" label="Ventas productos" total={resumen.por_tipo.ventas} icon={ShoppingCart} />
-              <CardTipo tipo="reservas" label="Pagos reservas" total={resumen.por_tipo.reservas} icon={Calendar} />
+              <CardTipo tipo="reservas" label="Reservas anteriores (sin cobro)" total={resumen.por_tipo.reservas} icon={Calendar} />
             </div>
 
             {/* Filtros + tabla */}
@@ -408,9 +408,9 @@ export default function CajaPage() {
                   <Filter className="size-4 text-text-muted" />
                   <select value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)} className="h-9 px-3 rounded-md bg-bg-elevated border border-border-color text-text-primary text-sm">
                     <option value="todos">Todos los tipos</option>
-                    <option value="cobro">Solo cobros directos</option>
+                    <option value="cobro">Solo cobros</option>
                     <option value="venta">Solo ventas productos</option>
-                    <option value="reserva">Solo pagos reservas</option>
+                    <option value="reserva">Solo reservas anteriores</option>
                   </select>
                   <select value={filtroMetodo} onChange={(e) => setFiltroMetodo(e.target.value)} className="h-9 px-3 rounded-md bg-bg-elevated border border-border-color text-text-primary text-sm">
                     <option value="todos">Todos los métodos</option>

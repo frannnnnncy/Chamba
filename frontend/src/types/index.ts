@@ -525,6 +525,11 @@ export interface ReporteIngresos {
     ingresos_reservas: string | number;
     pagado_reservas: string | number;
   };
+  /** Cobros rápidos sin reserva (el hospedaje y el tiempo extra ya van en "reservas") */
+  cobros_directos?: {
+    num_cobros: number;
+    ingresos_cobros: string | number;
+  };
   ventas: {
     num_ventas: number;
     ingresos_ventas: string | number;

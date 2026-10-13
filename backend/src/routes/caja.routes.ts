@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../config/db.js';
 import type { RowDataPacket } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { COBERTURA_COBROS_JOIN, SIN_COBRO_SQL } from '../utils/ingresos.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
 export const cajaRouter = Router();
@@ -101,17 +102,18 @@ cajaRouter.get(
 
     const [reservas] = await db.query<RowDataPacket[]>(
       `SELECT
-         r.id, r.codigo, r.precio_total, r.monto_pagado,
+         r.id, r.codigo, r.precio_total, ${SIN_COBRO_SQL} AS monto_pagado,
          r.metodo_pago, r.numero_operacion, r.fecha_check_in AS fecha,
          r.estado_pago,
          CONCAT(c.nombres,' ',c.apellidos) AS cliente_display,
          h.numero AS habitacion_numero,
          CONCAT(u.nombres,' ',u.apellidos) AS recepcionista_nombre
        FROM reservas r
+       ${COBERTURA_COBROS_JOIN}
        JOIN clientes c ON c.id = r.cliente_id
        JOIN habitaciones h ON h.id = r.habitacion_id
        LEFT JOIN usuarios u ON u.id = r.recepcionista_id
-       WHERE ${wR.join(' AND ')} AND r.monto_pagado > 0
+       WHERE ${wR.join(' AND ')} AND ${SIN_COBRO_SQL} > 0
        ORDER BY r.fecha_check_in DESC`,
       pR
     );
@@ -151,7 +153,7 @@ cajaRouter.get(
         tipo: 'reserva' as const,
         fecha: r.fecha,
         codigo: r.codigo,
-        descripcion: `Pago de reserva (Hab. ${r.habitacion_numero})`,
+        descripcion: `Pago de reserva anterior, sin cobro registrado (Hab. ${r.habitacion_numero})`,
         monto: Number(r.monto_pagado),
         metodo_pago: r.metodo_pago,
         numero_operacion: r.numero_operacion,
@@ -219,11 +221,12 @@ cajaRouter.get(
     // Reservas
     const wR = buildWhere(
       'r.fecha_check_in',
-      "r.estado IN ('activa','check_out','fecha_abierta') AND r.monto_pagado > 0 AND r.metodo_pago IS NOT NULL"
+      `r.estado IN ('activa','check_out','fecha_abierta') AND ${SIN_COBRO_SQL} > 0 AND r.metodo_pago IS NOT NULL`
     );
+    // Solo la parte de la reserva que no está en cobros (el resto ya entra por "Cobros")
     const [reservasResumen] = await db.query<RowDataPacket[]>(
-      `SELECT r.metodo_pago, COUNT(*) AS num, COALESCE(SUM(r.monto_pagado),0) AS total
-       FROM reservas r ${wR.sql}
+      `SELECT r.metodo_pago, COUNT(*) AS num, COALESCE(SUM(${SIN_COBRO_SQL}),0) AS total
+       FROM reservas r ${COBERTURA_COBROS_JOIN} ${wR.sql}
        GROUP BY r.metodo_pago`,
       wR.params
     );

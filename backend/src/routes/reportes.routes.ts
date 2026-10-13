@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../config/db.js';
 import type { RowDataPacket } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { COBERTURA_COBROS_JOIN, SIN_COBRO_SQL, ESTADOS_CONTADOS_SQL } from '../utils/ingresos.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
 export const reportesRouter = Router();
@@ -114,14 +115,41 @@ reportesRouter.get(
       return { sql: w.length > 0 ? 'WHERE ' + w.join(' AND ') : '', params: p };
     };
 
+    // Fechas sobre un campo cualquiera (cobros por fecha de pago, reservas por check-in)
+    const filtroFechas = (campo: string): { sql: string; params: unknown[] } => {
+      const w: string[] = [];
+      const p: unknown[] = [];
+      if (desde) { w.push(`DATE(${campo}) >= ?`); p.push(desde); }
+      if (hasta) { w.push(`DATE(${campo}) <= ?`); p.push(hasta); }
+      return { sql: w.length > 0 ? ' AND ' + w.join(' AND ') : '', params: p };
+    };
+
+    // Reservas del período (conteo; el dinero sale de los cobros, ver más abajo)
     const wR1 = buildReservasWhere();
     const [reservas] = await db.query<RowDataPacket[]>(
-      `SELECT
-         COUNT(*) AS num_reservas,
-         COALESCE(SUM(precio_total), 0) AS ingresos_reservas,
-         COALESCE(SUM(monto_pagado), 0) AS pagado_reservas
-       FROM reservas ${wR1.sql}`,
+      `SELECT COUNT(*) AS num_reservas FROM reservas ${wR1.sql}`,
       wR1.params
+    );
+
+    // 1) Cobros (fuente de verdad): pagos de reserva, tiempo extra, cobros directos y devoluciones (negativas)
+    const fC = filtroFechas('c.fecha');
+    const [cobrosPorMetodo] = await db.query<RowDataPacket[]>(
+      `SELECT c.metodo_pago, c.tipo_cobro, COUNT(*) AS num, COALESCE(SUM(c.monto), 0) AS total
+       FROM cobros c
+       WHERE c.anulado = FALSE${fC.sql}
+       GROUP BY c.metodo_pago, c.tipo_cobro`,
+      fC.params
+    );
+
+    // 2) Pagos de reservas anteriores que no tienen cobro registrado
+    const fR = filtroFechas('r.fecha_check_in');
+    const [historicas] = await db.query<RowDataPacket[]>(
+      `SELECT r.metodo_pago, COUNT(*) AS num, COALESCE(SUM(${SIN_COBRO_SQL}), 0) AS total
+       FROM reservas r
+       ${COBERTURA_COBROS_JOIN}
+       WHERE ${ESTADOS_CONTADOS_SQL} AND ${SIN_COBRO_SQL} > 0 AND r.metodo_pago IS NOT NULL${fR.sql}
+       GROUP BY r.metodo_pago`,
+      fR.params
     );
 
     const wV = buildVentasWhere();
@@ -133,41 +161,51 @@ reportesRouter.get(
       wV.params
     );
 
-    const wR2 = buildReservasWhere();
-    const extraWhere = wR2.sql
-      ? `${wR2.sql} AND metodo_pago IS NOT NULL`
-      : 'WHERE metodo_pago IS NOT NULL';
+    // Hospedaje = pagos de reserva + tiempo extra/extensiones + devoluciones + reservas anteriores
+    // Cobros directos = cobros rápidos sin reserva
+    const esDirecto = (t: unknown) => t === 'venta_directa';
+    const hospedajeCobros = cobrosPorMetodo
+      .filter((r) => !esDirecto(r.tipo_cobro))
+      .reduce((s, r) => s + Number(r.total || 0), 0);
+    const directos = cobrosPorMetodo
+      .filter((r) => esDirecto(r.tipo_cobro))
+      .reduce((s, r) => s + Number(r.total || 0), 0);
+    const numDirectos = cobrosPorMetodo
+      .filter((r) => esDirecto(r.tipo_cobro))
+      .reduce((s, r) => s + Number(r.num || 0), 0);
+    const hospedajeHistorico = historicas.reduce((s, r) => s + Number(r.total || 0), 0);
+    const hospedaje = hospedajeCobros + hospedajeHistorico;
 
-    const [porMetodo] = await db.query<RowDataPacket[]>(
-      `SELECT
-         metodo_pago,
-         COUNT(*) AS num,
-         COALESCE(SUM(monto_pagado), 0) AS total
-       FROM reservas ${extraWhere}
-       GROUP BY metodo_pago
-       ORDER BY total DESC`,
-      wR2.params
-    );
+    const metodos = new Map<string, { num: number; total: number }>();
+    for (const r of [...cobrosPorMetodo, ...historicas]) {
+      const m = r.metodo_pago as string;
+      const acc = metodos.get(m) ?? { num: 0, total: 0 };
+      acc.num += Number(r.num) || 0;
+      acc.total += Number(r.total) || 0;
+      metodos.set(m, acc);
+    }
+    const porMetodo = Array.from(metodos.entries())
+      .map(([metodo_pago, v]) => ({ metodo_pago, num: v.num, total: v.total }))
+      .sort((a, b) => b.total - a.total);
 
-    const totalGeneral =
-      Number(reservas[0]?.pagado_reservas || 0) +
-      Number(ventas[0]?.ingresos_ventas || 0);
+    const totalGeneral = hospedaje + directos + Number(ventas[0]?.ingresos_ventas || 0);
 
     res.json({
       reservas: {
         num_reservas: Number(reservas[0]?.num_reservas) || 0,
-        ingresos_reservas: Number(reservas[0]?.ingresos_reservas) || 0,
-        pagado_reservas: Number(reservas[0]?.pagado_reservas) || 0,
+        // Cobrado por hospedaje (pagos de reserva, tiempo extra y devoluciones); ya no es el precio de lista
+        ingresos_reservas: hospedaje,
+        pagado_reservas: hospedaje,
+      },
+      cobros_directos: {
+        num_cobros: numDirectos,
+        ingresos_cobros: directos,
       },
       ventas: {
         num_ventas: Number(ventas[0]?.num_ventas) || 0,
         ingresos_ventas: Number(ventas[0]?.ingresos_ventas) || 0,
       },
-      por_metodo: porMetodo.map((m) => ({
-        metodo_pago: m.metodo_pago,
-        num: Number(m.num) || 0,
-        total: Number(m.total) || 0,
-      })),
+      por_metodo: porMetodo,
       total_general: totalGeneral,
     });
   })
@@ -221,15 +259,35 @@ reportesRouter.get(
         timeFilter = `(TIME(r.fecha_check_in) >= '${t.inicio}' OR TIME(r.fecha_check_in) < '${t.fin}')`;
       }
 
+      // Dinero de hospedaje = cobros de pago de reserva (por hora del cobro) + lo que las
+      // reservas anteriores pagaron sin cobro registrado (por hora de check-in)
+      // Solo cuentan reservas no canceladas (igual que Caja)
+      const SIN_COBRO_CONTADO = `(CASE WHEN ${ESTADOS_CONTADOS_SQL} THEN ${SIN_COBRO_SQL} ELSE 0 END)`;
+      const timeFilterC = timeFilter.replace(/r\.fecha_check_in/g, 'c.fecha');
+      const dateWhereC = dateWhere.replace(/r\./g, 'c.').replace(/fecha_check_in/g, 'fecha');
+
       const [reservas] = await db.query<RowDataPacket[]>(
         `SELECT
            COUNT(*) AS num_reservas,
-           COALESCE(SUM(r.monto_pagado), 0) AS ingresos,
-           COALESCE(SUM(CASE WHEN r.tipo_estancia = 'por_noche' THEN r.monto_pagado ELSE 0 END), 0) AS ingresos_noches,
-           COALESCE(SUM(CASE WHEN r.tipo_estancia = 'por_horas' THEN r.monto_pagado ELSE 0 END), 0) AS ingresos_horas,
+           COALESCE(SUM(${SIN_COBRO_CONTADO}), 0) AS ingresos,
+           COALESCE(SUM(CASE WHEN r.tipo_estancia = 'por_noche' THEN ${SIN_COBRO_CONTADO} ELSE 0 END), 0) AS ingresos_noches,
+           COALESCE(SUM(CASE WHEN r.tipo_estancia = 'por_horas' THEN ${SIN_COBRO_CONTADO} ELSE 0 END), 0) AS ingresos_horas,
            COUNT(DISTINCT r.recepcionista_id) AS num_recepcionistas
          FROM reservas r
+         ${COBERTURA_COBROS_JOIN}
          WHERE ${timeFilter} ${dateWhere}`,
+        dateParams
+      );
+
+      const [anticipos] = await db.query<RowDataPacket[]>(
+        `SELECT
+           COALESCE(SUM(c.monto), 0) AS ingresos,
+           COALESCE(SUM(CASE WHEN r.tipo_estancia = 'por_noche' THEN c.monto ELSE 0 END), 0) AS ingresos_noches,
+           COALESCE(SUM(CASE WHEN r.tipo_estancia = 'por_horas' THEN c.monto ELSE 0 END), 0) AS ingresos_horas
+         FROM cobros c
+         LEFT JOIN reservas r ON r.id = c.reserva_id
+         WHERE c.anulado = FALSE AND c.tipo_cobro = 'anticipo_reserva'
+           AND ${timeFilterC} ${dateWhereC}`,
         dateParams
       );
 
@@ -238,8 +296,8 @@ reportesRouter.get(
            COUNT(*) AS num_cobros,
            COALESCE(SUM(c.monto), 0) AS ingresos_cobros
          FROM cobros c
-         WHERE ${timeFilter.replace(/r\.fecha_check_in/g, 'c.fecha')}
-        ${dateWhere.replace(/r\./g, 'c.').replace(/fecha_check_in/g, 'fecha')}`,
+         WHERE c.anulado = FALSE AND (c.tipo_cobro IS NULL OR c.tipo_cobro <> 'anticipo_reserva')
+           AND ${timeFilterC} ${dateWhereC}`,
          dateParams
       );
 
@@ -260,11 +318,14 @@ reportesRouter.get(
         turno: t.nombre,
         horario: `${t.inicio.slice(0,5)} - ${t.fin.slice(0,5)}`,
         num_reservas: Number(reservas[0]?.num_reservas) || 0,
-        ingresos: Number(reservas[0]?.ingresos) || 0,
-        ingresos_noches: Number(reservas[0]?.ingresos_noches) || 0,
-        ingresos_horas: Number(reservas[0]?.ingresos_horas) || 0,
+        ingresos: (Number(reservas[0]?.ingresos) || 0) + (Number(anticipos[0]?.ingresos) || 0),
+        ingresos_noches: (Number(reservas[0]?.ingresos_noches) || 0) + (Number(anticipos[0]?.ingresos_noches) || 0),
+        ingresos_horas: (Number(reservas[0]?.ingresos_horas) || 0) + (Number(anticipos[0]?.ingresos_horas) || 0),
         ingresos_cobros: Number(cobros[0]?.ingresos_cobros) || 0,
-        total: (Number(reservas[0]?.ingresos) || 0) + (Number(cobros[0]?.ingresos_cobros) || 0),
+        total:
+          (Number(reservas[0]?.ingresos) || 0) +
+          (Number(anticipos[0]?.ingresos) || 0) +
+          (Number(cobros[0]?.ingresos_cobros) || 0),
         personal: personal.map(p => ({
           nombre: p.nombre,
           reservas_atendidas: Number(p.reservas_atendidas) || 0,

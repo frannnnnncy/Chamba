@@ -302,7 +302,8 @@ export default function ReportesPage() {
       startY: 38,
       head: [['Categoría', 'Cantidad', 'Monto']],
       body: [
-        ['Reservas (hospedaje)', ingresos.reservas.num_reservas, `S/ ${Number(ingresos.reservas.ingresos_reservas).toFixed(2)}`],
+        ['Hospedaje (pagos, tiempo extra y devoluciones)', ingresos.reservas.num_reservas, `S/ ${Number(ingresos.reservas.ingresos_reservas).toFixed(2)}`],
+        ['Cobros directos', ingresos.cobros_directos?.num_cobros ?? 0, `S/ ${Number(ingresos.cobros_directos?.ingresos_cobros ?? 0).toFixed(2)}`],
         ['Ventas de productos', ingresos.ventas.num_ventas, `S/ ${Number(ingresos.ventas.ingresos_ventas).toFixed(2)}`],
         ['TOTAL GENERAL', '', `S/ ${Number(ingresos.total_general).toFixed(2)}`],
       ],
@@ -530,7 +531,7 @@ export default function ReportesPage() {
                   </Button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <Card>
                     <CardContent className="p-5">
                       <div className="flex items-center gap-3 mb-2">
@@ -547,6 +548,13 @@ export default function ReportesPage() {
                       <p className="text-xs text-text-muted mb-1">Ingresos por Hospedaje</p>
                       <p className="text-xl font-bold text-text-primary tabular-nums">S/ {Number(ingresos.reservas.ingresos_reservas).toFixed(2)}</p>
                       <p className="text-xs text-text-secondary mt-1">{ingresos.reservas.num_reservas} reservas</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="p-5">
+                      <p className="text-xs text-text-muted mb-1">Cobros directos</p>
+                      <p className="text-xl font-bold text-text-primary tabular-nums">S/ {Number(ingresos.cobros_directos?.ingresos_cobros ?? 0).toFixed(2)}</p>
+                      <p className="text-xs text-text-secondary mt-1">{ingresos.cobros_directos?.num_cobros ?? 0} cobros</p>
                     </CardContent>
                   </Card>
                   <Card>
