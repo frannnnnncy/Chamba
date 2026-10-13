@@ -1,5 +1,5 @@
 ﻿import { useState, useRef, useEffect } from 'react';
-import { Bell, Receipt, X, CheckCheck, Smartphone, PackageX, Clock, ClipboardList, AlertTriangle } from 'lucide-react';
+import { Bell, Receipt, X, CheckCheck, Smartphone, PackageX, Clock, ClipboardList, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
 import { useNotificaciones } from '../../context/NotificacionesContext';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/cn';
@@ -9,6 +9,7 @@ export function NotificacionesBell() {
   const { notificaciones, noLeidas, marcarTodasLeidas, limpiarNotificaciones, alertasSistema, resolverAlerta } =
     useNotificaciones();
   const [open, setOpen] = useState(false);
+  const [stockAbierto, setStockAbierto] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Cerrar al hacer click fuera
@@ -27,6 +28,50 @@ export function NotificacionesBell() {
 
   // Solo mostrar para admin
   if (user?.rol !== 'admin') return null;
+
+  // Las alertas de stock bajo son una por producto (decenas): se agrupan en una sola fila
+  const alertasStock = alertasSistema
+    .filter((a) => a.tipo === 'stock_bajo')
+    .sort((a, b) => (a.prioridad === 'critica' ? 0 : 1) - (b.prioridad === 'critica' ? 0 : 1));
+  const otrasAlertas = alertasSistema.filter((a) => a.tipo !== 'stock_bajo');
+  const sinStock = alertasStock.filter((a) => a.prioridad === 'critica').length;
+  // El contador cuenta el grupo de stock como 1 aviso
+  const totalAvisos = noLeidas + otrasAlertas.length + (alertasStock.length > 0 ? 1 : 0);
+
+  const renderAlerta = (a: (typeof alertasSistema)[number]) => {
+    const IconoTipo =
+      a.tipo === 'stock_bajo' ? PackageX :
+      a.tipo === 'pago_por_vencer' ? Clock :
+      a.tipo === 'checklist_pendiente' ? ClipboardList :
+      AlertTriangle;
+    const colorTexto =
+      a.prioridad === 'critica' ? 'text-danger' :
+      a.prioridad === 'advertencia' ? 'text-warning' :
+      'text-info';
+    const colorFondo =
+      a.prioridad === 'critica' ? 'bg-danger/15' :
+      a.prioridad === 'advertencia' ? 'bg-warning/15' :
+      'bg-info/15';
+    return (
+      <div key={a.id} className="p-3 border-b border-border-color/40 flex items-start gap-2">
+        <div className={cn('size-8 rounded-md flex items-center justify-center shrink-0', colorFondo)}>
+          <IconoTipo className={cn('size-4', colorTexto)} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium text-text-primary">{a.titulo}</p>
+          <p className="text-xs text-text-secondary">{a.mensaje}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => resolverAlerta(a.id)}
+          className="text-text-muted hover:text-danger p-1 rounded hover:bg-bg-elevated shrink-0"
+          title="Marcar como resuelta"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+    );
+  };
 
   const handleToggle = () => {
     if (!open) {
@@ -51,9 +96,9 @@ export function NotificacionesBell() {
         aria-label="Notificaciones"
       >
         <Bell className={cn('size-4', noLeidas > 0 ? 'text-accent' : 'text-text-secondary')} />
-        {(noLeidas + alertasSistema.length) > 0 && (
+        {totalAvisos > 0 && (
           <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold flex items-center justify-center">
-            {(noLeidas + alertasSistema.length) > 99 ? '99+' : (noLeidas + alertasSistema.length)}
+            {totalAvisos > 99 ? '99+' : totalAvisos}
           </span>
         )}
       </button>
@@ -68,40 +113,31 @@ export function NotificacionesBell() {
                 </h3>
               </div>
               <div className="max-h-[240px] overflow-y-auto">
-                {alertasSistema.map((a) => {
-                  const IconoTipo =
-                    a.tipo === 'stock_bajo' ? PackageX :
-                    a.tipo === 'pago_por_vencer' ? Clock :
-                    a.tipo === 'checklist_pendiente' ? ClipboardList :
-                    AlertTriangle;
-                  const colorTexto =
-                    a.prioridad === 'critica' ? 'text-danger' :
-                    a.prioridad === 'advertencia' ? 'text-warning' :
-                    'text-info';
-                  const colorFondo =
-                    a.prioridad === 'critica' ? 'bg-danger/15' :
-                    a.prioridad === 'advertencia' ? 'bg-warning/15' :
-                    'bg-info/15';
-                  return (
-                    <div key={a.id} className="p-3 border-b border-border-color/40 flex items-start gap-2">
-                      <div className={cn('size-8 rounded-md flex items-center justify-center shrink-0', colorFondo)}>
-                        <IconoTipo className={cn('size-4', colorTexto)} />
+                {otrasAlertas.map(renderAlerta)}
+
+                {alertasStock.length > 0 && (
+                  <div className="border-b border-border-color/40">
+                    <button
+                      type="button"
+                      onClick={() => setStockAbierto((v) => !v)}
+                      className="w-full p-3 flex items-center gap-2 text-left hover:bg-bg-elevated/60 transition"
+                    >
+                      <div className={cn('size-8 rounded-md flex items-center justify-center shrink-0', sinStock > 0 ? 'bg-danger/15' : 'bg-warning/15')}>
+                        <PackageX className={cn('size-4', sinStock > 0 ? 'text-danger' : 'text-warning')} />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-text-primary">{a.titulo}</p>
-                        <p className="text-xs text-text-secondary">{a.mensaje}</p>
+                        <p className="text-sm font-medium text-text-primary">
+                          {alertasStock.length} producto{alertasStock.length !== 1 ? 's' : ''} con stock bajo
+                        </p>
+                        <p className="text-xs text-text-secondary">
+                          {sinStock > 0 ? `${sinStock} sin stock · ` : ''}toca para {stockAbierto ? 'ocultar' : 'ver la lista'}
+                        </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => resolverAlerta(a.id)}
-                        className="text-text-muted hover:text-danger p-1 rounded hover:bg-bg-elevated shrink-0"
-                        title="Marcar como resuelta"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
+                      {stockAbierto ? <ChevronUp className="size-4 text-text-muted" /> : <ChevronDown className="size-4 text-text-muted" />}
+                    </button>
+                    {stockAbierto && <div className="bg-bg-elevated/30">{alertasStock.map(renderAlerta)}</div>}
+                  </div>
+                )}
               </div>
             </div>
           )}

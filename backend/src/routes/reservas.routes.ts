@@ -11,7 +11,8 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { NotFoundError, BadRequestError } from '../utils/errors.js';
 import { getIO } from '../sockets/index.js';
 import { formatDateTimeLocal, formatFechaLocal } from '../utils/fecha.js';
-import { registrarExtension } from '../services/tiempoExtraService.js';
+import { registrarExtension, leerReservaExtra } from '../services/tiempoExtraService.js';
+import { calcularTarifaMatriz, type TipoHabitacion } from '../services/tarifaMatrizService.js';
 
 export const reservasRouter = Router();
 
@@ -830,6 +831,37 @@ reservasRouter.post(
     const id = Number(req.params.id);
     const d = z.object(extensionPagoSchema).parse(req.body);
     res.status(201).json(await registrarExtension(req.user!.userId, id, 'convertir_a_noche', 1, d.monto, pagoDe(d), await horaCheckOutConfigurada()));
+  })
+);
+
+// GET /api/reservas/:id/tarifa-franja-actual — precio sugerido para convertir una
+// estadía por horas en noche completa: la tarifa "hasta mañana" de la matriz de
+// gerencia según el tipo de habitación y la hora en que entró el huésped.
+reservasRouter.get(
+  '/:id/tarifa-franja-actual',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const reserva = await leerReservaExtra(id);
+    const entrada = new Date(reserva.fecha_check_in.replace(' ', 'T'));
+
+    let franja: string | null = null;
+    let precioSugerido = reserva.precio_base_noche;
+    try {
+      // Una salida a las 23:59 no la alcanza ningún tramo por hora: devuelve el tramo "hasta mañana"
+      const salida = new Date(entrada);
+      salida.setHours(23, 59, 0, 0);
+      const t = await calcularTarifaMatriz(reserva.habitacion_tipo as TipoHabitacion, entrada, salida);
+      franja = t.turno;
+      if (t.tramoCheckout === 'HASTA_MAÑANA') precioSugerido = Number(t.precio);
+    } catch {
+      // Sin tarifa en la matriz para ese tipo/turno: se queda el precio base de la habitación
+    }
+
+    res.json({
+      franja,
+      precio_sugerido: precioSugerido,
+      precio_base_noche: reserva.precio_base_noche,
+    });
   })
 );
 
