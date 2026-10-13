@@ -22,8 +22,6 @@ export const notificacionesRouter = Router();
 
 notificacionesRouter.use(requireAuth);
 
-const UMBRAL_STOCK_BAJO = 5;
-
 // ============================================================================
 // Chequeos automáticos — cada uno revisa una condición del sistema y
 // crea/actualiza/resuelve notificaciones. Agregar uno nuevo (lavandería,
@@ -32,13 +30,26 @@ const UMBRAL_STOCK_BAJO = 5;
 // ============================================================================
 
 async function revisarStockBajo() {
-  // Crear/actualizar alertas para productos con stock bajo
+  // Productos por debajo de SU stock mínimo (editable por producto), con lo que se
+  // vendió en los últimos 30 días para distinguir lo urgente de lo que no se mueve.
   const [productosStockBajo] = await db.query<RowDataPacket[]>(
-    `SELECT id, nombre, stock FROM productos WHERE activo = TRUE AND stock < ?`,
-    [UMBRAL_STOCK_BAJO]
+    `SELECT p.id, p.nombre, p.stock, p.stock_minimo,
+            COALESCE((
+              SELECT SUM(v.cantidad) FROM ventas_productos v
+              WHERE v.producto_id = p.id AND v.fecha_venta >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+            ), 0) AS vendidos_30d
+     FROM productos p
+     WHERE p.activo = TRUE AND p.stock < p.stock_minimo`
   );
 
   for (const p of productosStockBajo) {
+    const vendidos = Number(p.vendidos_30d) || 0;
+    const stock = Number(p.stock);
+    // Sin stock = crítica · se está vendiendo = reponer pronto · sin ventas recientes = solo informativa
+    const prioridad = stock === 0 ? 'critica' : vendidos > 0 ? 'advertencia' : 'info';
+    const ventas = vendidos > 0 ? `se vendieron ${vendidos} en 30 días` : 'sin ventas en 30 días';
+    const mensaje = stock === 0 ? `Sin stock — ${ventas}` : `Quedan ${stock} (mínimo ${p.stock_minimo}) — ${ventas}`;
+
     await db.query(
       `INSERT INTO notificaciones_sistema (tipo, titulo, mensaje, prioridad, entidad_tabla, entidad_id, resuelta, resuelta_en)
        VALUES ('stock_bajo', ?, ?, ?, 'productos', ?, 0, NULL)
@@ -48,25 +59,18 @@ async function revisarStockBajo() {
          prioridad = VALUES(prioridad),
          resuelta = 0,
          resuelta_en = NULL`,
-      [
-        `Stock bajo: ${p.nombre}`,
-        `Quedan ${p.stock} unidad${p.stock === 1 ? '' : 'es'} — revisar reposición`,
-        p.stock === 0 ? 'critica' : 'advertencia',
-        p.id,
-      ]
+      [`Stock bajo: ${p.nombre}`, mensaje, prioridad, p.id]
     );
   }
 
-  // Resolver automáticamente las que ya no aplican (el stock se repuso)
+  // Resolver automáticamente las que ya no aplican (se repuso el stock, subió el mínimo o se desactivó el producto)
   await db.query(
     `UPDATE notificaciones_sistema n
      JOIN productos p ON p.id = n.entidad_id AND n.entidad_tabla = 'productos'
      SET n.resuelta = 1, n.resuelta_en = NOW()
-     WHERE n.tipo = 'stock_bajo' AND n.resuelta = 0 AND p.stock >= ?`,
-    [UMBRAL_STOCK_BAJO]
+     WHERE n.tipo = 'stock_bajo' AND n.resuelta = 0 AND (p.stock >= p.stock_minimo OR p.activo = FALSE)`
   );
 }
-
 
 async function revisarCuotaLimpieza() {
   const [cuotas] = await db.query<RowDataPacket[]>(

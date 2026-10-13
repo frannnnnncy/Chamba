@@ -39,6 +39,7 @@ const registrarSchema = z
     reserva_id: z.number().int().positive(),
     modalidad: z.enum(['horas', 'dia_entero', 'manual']).default('horas'),
     horas_extra: z.number().int().min(1).max(12).optional(),
+    dias: z.number().int().min(1).max(365).optional(),
     monto: z.number().min(0).optional(),
     cobrado: z.boolean(),
     justificacion: z.string().max(1000).optional(),
@@ -67,10 +68,11 @@ cobrosHoraExtraRouter.post(
   requireRole('admin', 'recepcionista'),
   asyncHandler(async (req, res) => {
     const data = registrarSchema.parse(req.body);
-    const resultado = await registrarTiempoExtra(req.user!.userId, {
+    const resultado = await registrarTiempoExtra(req.user!.userId, req.user!.rol, {
       reserva_id: data.reserva_id,
       modalidad: data.modalidad,
       horas_extra: data.horas_extra,
+      dias: data.dias,
       monto: data.monto,
       cobrado: data.cobrado,
       justificacion: data.justificacion,

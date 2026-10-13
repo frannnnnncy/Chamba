@@ -810,7 +810,7 @@ reservasRouter.post(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const d = z.object({ horas_extra: z.number().int().min(1).max(12), ...extensionPagoSchema }).parse(req.body);
-    res.status(201).json(await registrarExtension(req.user!.userId, id, 'horas', d.horas_extra, d.monto, pagoDe(d), await horaCheckOutConfigurada()));
+    res.status(201).json(await registrarExtension(req.user!.userId, req.user!.rol, id, 'horas', d.horas_extra, d.monto, pagoDe(d), await horaCheckOutConfigurada()));
   })
 );
 
@@ -820,7 +820,7 @@ reservasRouter.post(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const d = z.object({ noches_extra: z.number().int().min(1).max(30), ...extensionPagoSchema }).parse(req.body);
-    res.status(201).json(await registrarExtension(req.user!.userId, id, 'noches', d.noches_extra, d.monto, pagoDe(d), await horaCheckOutConfigurada()));
+    res.status(201).json(await registrarExtension(req.user!.userId, req.user!.rol, id, 'noches', d.noches_extra, d.monto, pagoDe(d), await horaCheckOutConfigurada()));
   })
 );
 
@@ -830,7 +830,7 @@ reservasRouter.post(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const d = z.object(extensionPagoSchema).parse(req.body);
-    res.status(201).json(await registrarExtension(req.user!.userId, id, 'convertir_a_noche', 1, d.monto, pagoDe(d), await horaCheckOutConfigurada()));
+    res.status(201).json(await registrarExtension(req.user!.userId, req.user!.rol, id, 'convertir_a_noche', 1, d.monto, pagoDe(d), await horaCheckOutConfigurada()));
   })
 );
 

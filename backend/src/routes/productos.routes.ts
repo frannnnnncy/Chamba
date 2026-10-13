@@ -29,6 +29,8 @@ const updateProductoSchema = z.object({
   descripcion: z.string().nullable().optional(),
   precio: z.number().min(0).optional(),
   stock: z.number().min(0).int().optional(),
+  /** Se avisa para reponer cuando el stock baja de esta cantidad */
+  stock_minimo: z.number().min(0).int().optional(),
   unidad_medida: z.string().max(20).optional(),
   categoria: z.string().max(50).optional(),
   categoria_pos: z.string().max(30).optional(),
@@ -80,6 +82,7 @@ const createProductoSchema = z.object({
   descripcion: z.string().nullable().optional(),
   precio: z.number().min(0),
   stock: z.number().min(0).int().default(0),
+  stock_minimo: z.number().min(0).int().default(5),
   unidad_medida: z.string().max(20).default('unidad'),
   categoria: z.string().max(50).default('general'),
   categoria_pos: z.string().max(30).default('otros'),
@@ -92,13 +95,14 @@ productosRouter.post(
   asyncHandler(async (req, res) => {
     const data = createProductoSchema.parse(req.body);
     const [result] = await db.query<ResultSetHeader>(
-      `INSERT INTO productos (nombre, descripcion, precio, stock, unidad_medida, categoria, categoria_pos, contenido, activo)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
+      `INSERT INTO productos (nombre, descripcion, precio, stock, stock_minimo, unidad_medida, categoria, categoria_pos, contenido, activo)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
       [
         data.nombre,
         data.descripcion ?? null,
         data.precio,
         data.stock,
+        data.stock_minimo,
         data.unidad_medida,
         data.categoria,
         data.categoria_pos,

@@ -49,6 +49,10 @@ export interface OpcionesTiempoExtra {
   horas_pasadas: number;
   tarifas_horas: { horas: number; precio: number }[];
   precio_dia_entero: number;
+  /** Días que se pasó, redondeados hacia arriba (0 si aún no se pasa) */
+  dias_pasados: number;
+  /** Costo de toda la estadía extra: días pasados × precio de un día (mínimo 1 día) */
+  total_dias_sugerido: number;
   /** Modalidad que conviene según cuánto se pasó */
   recomendada: 'horas' | 'dia_entero';
 }
@@ -99,6 +103,7 @@ export async function opcionesTiempoExtra(reservaId: number): Promise<OpcionesTi
   const tarifas = await tarifasHorasExtra(reserva.habitacion_tipo);
   const minutos = Math.max(0, reserva.minutos_pasados);
   const horasPasadas = minutos > 0 ? Math.ceil(minutos / 60) : 0;
+  const diasPasados = minutos > 0 ? Math.ceil(minutos / 1440) : 0;
   const maxHoras = tarifas.length > 0 ? Math.max(...tarifas.map((t) => t.horas)) : 0;
   return {
     reserva_id: reserva.id,
@@ -108,7 +113,10 @@ export async function opcionesTiempoExtra(reservaId: number): Promise<OpcionesTi
     horas_pasadas: horasPasadas,
     tarifas_horas: tarifas,
     precio_dia_entero: reserva.precio_base_noche,
-    recomendada: tarifas.length > 0 && horasPasadas <= maxHoras ? 'horas' : 'dia_entero',
+    dias_pasados: diasPasados,
+    total_dias_sugerido: Math.max(diasPasados, 1) * reserva.precio_base_noche,
+    // Pasó un día completo o más: lo que corresponde es cobrar los días, no horas sueltas
+    recomendada: minutos < 1440 && tarifas.length > 0 && horasPasadas <= maxHoras ? 'horas' : 'dia_entero',
   };
 }
 
@@ -125,6 +133,7 @@ export async function precioHorasExtra(tipoHabitacion: string, horas: number): P
 export async function insertarCobroExtra(
   conn: PoolConnection,
   userId: number,
+  rol: string,
   reserva: ReservaExtra,
   concepto: string,
   monto: number,
@@ -144,7 +153,8 @@ export async function insertarCobroExtra(
     [userId]
   );
   const acumuladoHoy = Number(acumulado[0]?.total) || 0;
-  if (acumuladoHoy + monto > tope) {
+  // El tope de boleta diario es de recepción; el admin puede cobrar montos mayores (ej. varios días)
+  if (rol !== 'admin' && acumuladoHoy + monto > tope) {
     throw new BadRequestError(
       `Este cobro superaría el tope diario de S/${tope.toFixed(2)}. ` +
         `Llevas S/${acumuladoHoy.toFixed(2)} hoy — quedan S/${Math.max(0, tope - acumuladoHoy).toFixed(2)} disponibles.`
@@ -204,13 +214,15 @@ export interface RegistroTiempoExtra {
   reserva_id: number;
   modalidad: 'horas' | 'dia_entero' | 'manual';
   horas_extra?: number | undefined;
+  /** Días a cobrar en la modalidad dia_entero (por defecto, los que se pasó) */
+  dias?: number | undefined;
   monto?: number | undefined;
   cobrado: boolean;
   justificacion?: string | undefined;
   pago?: DatosPago | undefined;
 }
 
-export async function registrarTiempoExtra(userId: number, datos: RegistroTiempoExtra) {
+export async function registrarTiempoExtra(userId: number, rol: string, datos: RegistroTiempoExtra) {
   const conn = (await db.getConnection()) as PoolConnection;
   try {
     await conn.beginTransaction();
@@ -221,6 +233,7 @@ export async function registrarTiempoExtra(userId: number, datos: RegistroTiempo
     // El monto lo define el servidor para "horas" y "día entero"; solo "manual" lo escribe recepción
     let monto: number;
     let horas = 0;
+    let dias = 0;
     let concepto: string;
     if (datos.modalidad === 'horas') {
       horas = datos.horas_extra ?? 0;
@@ -229,9 +242,13 @@ export async function registrarTiempoExtra(userId: number, datos: RegistroTiempo
       monto = precio;
       concepto = `Hora extra (${horas}h) - Hab. ${reserva.habitacion_numero} - ${reserva.codigo}`;
     } else if (datos.modalidad === 'dia_entero') {
-      monto = reserva.precio_base_noche;
-      if (monto <= 0) throw new BadRequestError('La habitación no tiene precio base para cobrar un día entero');
-      concepto = `Día entero adicional - Hab. ${reserva.habitacion_numero} - ${reserva.codigo}`;
+      if (reserva.precio_base_noche <= 0) throw new BadRequestError('La habitación no tiene precio base para cobrar un día entero');
+      dias = datos.dias ?? Math.max(1, Math.ceil(Math.max(0, reserva.minutos_pasados) / 1440));
+      monto = reserva.precio_base_noche * dias;
+      concepto =
+        dias === 1
+          ? `Día entero adicional - Hab. ${reserva.habitacion_numero} - ${reserva.codigo}`
+          : `${dias} días adicionales - Hab. ${reserva.habitacion_numero} - ${reserva.codigo}`;
     } else {
       monto = datos.monto ?? 0;
       if (monto <= 0) throw new BadRequestError('Escribe el monto a cobrar');
@@ -248,14 +265,14 @@ export async function registrarTiempoExtra(userId: number, datos: RegistroTiempo
     let cobroId: number | null = null;
     if (datos.cobrado) {
       if (!datos.pago) throw new BadRequestError('Indica el método de pago');
-      cobroId = await insertarCobroExtra(conn, userId, reserva, concepto, monto, datos.pago);
+      cobroId = await insertarCobroExtra(conn, userId, rol, reserva, concepto, monto, datos.pago);
     }
 
     await conn.query(
       `INSERT INTO cobros_hora_extra
-         (reserva_id, modalidad, horas_extra, monto, cobrado, cobro_id, justificacion, registrado_por)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [reserva.id, datos.modalidad, horas, monto, datos.cobrado ? 1 : 0, cobroId, justificacion, userId]
+         (reserva_id, modalidad, horas_extra, dias, monto, cobrado, cobro_id, justificacion, registrado_por)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [reserva.id, datos.modalidad, horas, dias || null, monto, datos.cobrado ? 1 : 0, cobroId, justificacion, userId]
     );
 
     // Se corre la hora de salida para que el aviso de "pasado de hora" se apague
@@ -264,7 +281,7 @@ export async function registrarTiempoExtra(userId: number, datos: RegistroTiempo
       if (datos.modalidad === 'horas') {
         await conn.query('UPDATE reservas SET fecha_check_out = DATE_ADD(fecha_check_out, INTERVAL ? HOUR) WHERE id = ?', [horas, reserva.id]);
       } else if (datos.modalidad === 'dia_entero') {
-        await conn.query('UPDATE reservas SET fecha_check_out = DATE_ADD(fecha_check_out, INTERVAL 1 DAY) WHERE id = ?', [reserva.id]);
+        await conn.query('UPDATE reservas SET fecha_check_out = DATE_ADD(fecha_check_out, INTERVAL ? DAY) WHERE id = ?', [dias, reserva.id]);
       }
     }
 
@@ -287,6 +304,7 @@ export type TipoExtension = 'horas' | 'noches' | 'convertir_a_noche';
 
 export async function registrarExtension(
   userId: number,
+  rol: string,
   reservaId: number,
   tipo: TipoExtension,
   cantidad: number,
@@ -334,7 +352,7 @@ export async function registrarExtension(
       );
     }
 
-    const cobroId = await insertarCobroExtra(conn, userId, reserva, concepto, monto, pago);
+    const cobroId = await insertarCobroExtra(conn, userId, rol, reserva, concepto, monto, pago);
     await conn.commit();
     await avisarCobroNuevo(cobroId);
     return { ok: true, cobro_id: cobroId };

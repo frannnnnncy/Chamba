@@ -27,6 +27,8 @@ interface Opciones {
   horas_pasadas: number;
   tarifas_horas: { horas: number; precio: number }[];
   precio_dia_entero: number;
+  dias_pasados: number;
+  total_dias_sugerido: number;
   recomendada: 'horas' | 'dia_entero';
 }
 
@@ -45,6 +47,7 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
   const [cargando, setCargando] = useState(true);
   const [modalidad, setModalidad] = useState<Modalidad>('horas');
   const [horas, setHoras] = useState<number | null>(null);
+  const [dias, setDias] = useState(1);
   const [montoManual, setMontoManual] = useState('');
   const [cobrar, setCobrar] = useState(true);
   const [justificacion, setJustificacion] = useState('');
@@ -60,6 +63,7 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
       .then((o) => {
         setOpciones(o);
         setModalidad(o.recomendada);
+        setDias(Math.max(o.dias_pasados, 1));
         const max = o.tarifas_horas.length > 0 ? Math.max(...o.tarifas_horas.map((t) => t.horas)) : 0;
         if (o.tarifas_horas.length > 0) setHoras(Math.min(Math.max(o.horas_pasadas, 1), max));
       })
@@ -72,7 +76,7 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
   const montoManualNum = Number(montoManual) || 0;
 
   const monto =
-    modalidad === 'horas' ? precioHoras : modalidad === 'dia_entero' ? (opciones?.precio_dia_entero ?? 0) : montoManualNum;
+    modalidad === 'horas' ? precioHoras : modalidad === 'dia_entero' ? (opciones?.precio_dia_entero ?? 0) * dias : montoManualNum;
 
   const justificacionObligatoria = !cobrar || modalidad === 'manual';
 
@@ -96,6 +100,7 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
         reserva_id: reservaId,
         modalidad,
         horas_extra: modalidad === 'horas' ? horas : undefined,
+        dias: modalidad === 'dia_entero' ? dias : undefined,
         monto: modalidad === 'manual' ? montoManualNum : undefined,
         cobrado: cobrar,
         justificacion: justificacion.trim() || undefined,
@@ -190,11 +195,31 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
                   <button type="button" onClick={() => setModalidad('dia_entero')} className={opcionClase(modalidad === 'dia_entero')}>
                     <div className="flex items-center gap-2">
                       <CalendarDays className="size-4 text-orange-500" />
-                      <span className="font-semibold text-text-primary">Día entero</span>
+                      <span className="font-semibold text-text-primary">{dias > 1 ? `${dias} días enteros` : 'Día entero'}</span>
                       {opciones.recomendada === 'dia_entero' && <span className="text-[11px] font-medium text-orange-500 bg-orange-500/15 rounded px-1.5 py-0.5">Sugerida</span>}
-                      <span className="ml-auto font-bold tabular-nums text-text-primary">S/ {opciones.precio_dia_entero.toFixed(2)}</span>
+                      <span className="ml-auto font-bold tabular-nums text-text-primary">S/ {(opciones.precio_dia_entero * dias).toFixed(2)}</span>
                     </div>
-                    <p className="text-xs text-text-muted mt-1">Precio de una noche de la habitación. La salida se corre 1 día.</p>
+                    <p className="text-xs text-text-muted mt-1">
+                      {dias} día{dias !== 1 ? 's' : ''} × S/ {opciones.precio_dia_entero.toFixed(2)} (precio de una noche de la habitación). La salida se corre {dias} día{dias !== 1 ? 's' : ''}.
+                    </p>
+                    {modalidad === 'dia_entero' && (
+                      <div className="mt-2 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                        <span className="text-xs text-text-secondary">Días a cobrar</span>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={365}
+                          value={dias}
+                          onChange={(e) => setDias(Math.min(365, Math.max(1, Math.floor(Number(e.target.value)) || 1)))}
+                          className="w-24"
+                        />
+                        {opciones.dias_pasados > 0 && dias !== opciones.dias_pasados && (
+                          <button type="button" onClick={() => setDias(Math.max(opciones.dias_pasados, 1))} className="text-xs text-orange-500 hover:underline">
+                            Usar los {opciones.dias_pasados} que se pasó
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </button>
 
                   {/* 3. Manual */}

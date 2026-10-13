@@ -10,6 +10,7 @@ export function NotificacionesBell() {
     useNotificaciones();
   const [open, setOpen] = useState(false);
   const [stockAbierto, setStockAbierto] = useState(false);
+  const [movAbierto, setMovAbierto] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Cerrar al hacer click fuera
@@ -34,9 +35,13 @@ export function NotificacionesBell() {
     .filter((a) => a.tipo === 'stock_bajo')
     .sort((a, b) => (a.prioridad === 'critica' ? 0 : 1) - (b.prioridad === 'critica' ? 0 : 1));
   const otrasAlertas = alertasSistema.filter((a) => a.tipo !== 'stock_bajo');
-  const sinStock = alertasStock.filter((a) => a.prioridad === 'critica').length;
-  // El contador cuenta el grupo de stock como 1 aviso
-  const totalAvisos = noLeidas + otrasAlertas.length + (alertasStock.length > 0 ? 1 : 0);
+  // Urgentes: sin stock, o con poco stock de algo que se está vendiendo. El resto (poco stock
+  // pero sin ventas recientes) es informativo y no suma al contador.
+  const urgentes = alertasStock.filter((a) => a.prioridad !== 'info');
+  const sinMovimiento = alertasStock.filter((a) => a.prioridad === 'info');
+  const sinStock = urgentes.filter((a) => a.prioridad === 'critica').length;
+  // Cada grupo de stock cuenta como 1 aviso
+  const totalAvisos = noLeidas + otrasAlertas.length + (urgentes.length > 0 ? 1 : 0);
 
   const renderAlerta = (a: (typeof alertasSistema)[number]) => {
     const IconoTipo =
@@ -115,7 +120,7 @@ export function NotificacionesBell() {
               <div className="max-h-[240px] overflow-y-auto">
                 {otrasAlertas.map(renderAlerta)}
 
-                {alertasStock.length > 0 && (
+                {urgentes.length > 0 && (
                   <div className="border-b border-border-color/40">
                     <button
                       type="button"
@@ -127,15 +132,37 @@ export function NotificacionesBell() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-text-primary">
-                          {alertasStock.length} producto{alertasStock.length !== 1 ? 's' : ''} con stock bajo
+                          {urgentes.length} producto{urgentes.length !== 1 ? 's' : ''} por reponer
                         </p>
                         <p className="text-xs text-text-secondary">
-                          {sinStock > 0 ? `${sinStock} sin stock · ` : ''}toca para {stockAbierto ? 'ocultar' : 'ver la lista'}
+                          {sinStock > 0 ? `${sinStock} sin stock · ` : ''}{urgentes.length - sinStock > 0 ? `${urgentes.length - sinStock} con poco stock y en venta · ` : ''}toca para {stockAbierto ? 'ocultar' : 'ver la lista'}
                         </p>
                       </div>
                       {stockAbierto ? <ChevronUp className="size-4 text-text-muted" /> : <ChevronDown className="size-4 text-text-muted" />}
                     </button>
-                    {stockAbierto && <div className="bg-bg-elevated/30">{alertasStock.map(renderAlerta)}</div>}
+                    {stockAbierto && <div className="bg-bg-elevated/30">{urgentes.map(renderAlerta)}</div>}
+                  </div>
+                )}
+
+                {sinMovimiento.length > 0 && (
+                  <div className="border-b border-border-color/40">
+                    <button
+                      type="button"
+                      onClick={() => setMovAbierto((v) => !v)}
+                      className="w-full p-3 flex items-center gap-2 text-left hover:bg-bg-elevated/60 transition"
+                    >
+                      <div className="size-8 rounded-md flex items-center justify-center shrink-0 bg-info/15">
+                        <PackageX className="size-4 text-info" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-text-secondary">
+                          {sinMovimiento.length} con poco stock y sin ventas recientes
+                        </p>
+                        <p className="text-xs text-text-muted">No son urgentes · toca para {movAbierto ? 'ocultar' : 'ver la lista'}</p>
+                      </div>
+                      {movAbierto ? <ChevronUp className="size-4 text-text-muted" /> : <ChevronDown className="size-4 text-text-muted" />}
+                    </button>
+                    {movAbierto && <div className="bg-bg-elevated/30">{sinMovimiento.map(renderAlerta)}</div>}
                   </div>
                 )}
               </div>

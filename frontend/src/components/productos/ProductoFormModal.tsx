@@ -19,6 +19,7 @@ interface FormState {
   descripcion: string;
   precio: number;
   stock: number;
+  stock_minimo: number;
   unidad_medida: string;
   categoria: string;
   categoria_pos: string;
@@ -30,6 +31,7 @@ const empty: FormState = {
   descripcion: '',
   precio: 0,
   stock: 0,
+  stock_minimo: 5,
   unidad_medida: 'unidad',
   categoria: 'general',
   categoria_pos: 'otros',
@@ -65,6 +67,7 @@ export function ProductoFormModal({
         descripcion: producto.descripcion ?? '',
         precio: Number(producto.precio),
         stock: producto.stock,
+        stock_minimo: producto.stock_minimo ?? 5,
         unidad_medida: producto.unidad_medida,
         categoria: producto.categoria,
         categoria_pos: producto.categoria_pos ?? 'otros',
@@ -164,6 +167,19 @@ export function ProductoFormModal({
               onChange={(e) => update('stock', Number(e.target.value))}
               className="mt-1"
             />
+          </div>
+          <div>
+            <Label htmlFor="stock_minimo">Avisar cuando queden menos de</Label>
+            <Input
+              id="stock_minimo"
+              type="number"
+              min={0}
+              step={1}
+              value={form.stock_minimo}
+              onChange={(e) => update('stock_minimo', Number(e.target.value))}
+              className="mt-1"
+            />
+            <p className="text-xs text-text-muted mt-1">Ej. 2 para licores, 10 para gaseosas. Con 0 no avisa.</p>
           </div>
           <div>
             <Label htmlFor="unidad_medida">Unidad</Label>

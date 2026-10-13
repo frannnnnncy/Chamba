@@ -459,6 +459,8 @@ export interface Producto {
   descripcion: string | null;
   precio: string;
   stock: number;
+  /** Se avisa para reponer cuando el stock baja de esta cantidad */
+  stock_minimo?: number;
   unidad_medida: string;
   categoria: string;
   activo: number;
