@@ -243,3 +243,7 @@ chore: cambios de build/config
 ## 📄 Licencia
 
 Este proyecto es privado y propiedad del cliente.
+
+## Subir a un servidor (Plesk)
+
+Ver [DESPLIEGUE-PLESK.md](DESPLIEGUE-PLESK.md). El paquete se genera con `scripts/empaquetar-produccion.ps1`.

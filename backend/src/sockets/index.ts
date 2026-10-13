@@ -2,6 +2,7 @@ import { Server as HTTPServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
+import { origenPermitido } from '../config/cors.js';
 
 let io: SocketIOServer | null = null;
 
@@ -13,13 +14,9 @@ interface JwtPayload {
 
 export function initSockets(httpServer: HTTPServer) {
   io = new SocketIOServer(httpServer, {
-    cors: {
-      origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
-        const allowed = env.CORS_ORIGIN.split(',').map((o: string) => o.trim());
-        if (!origin || allowed.includes(origin)) callback(null, true);
-        else callback(new Error('Not allowed by CORS'));
-      },
-      credentials: true,
+    // Mismo criterio que la API: dominios de CORS_ORIGIN o el mismo sitio que sirve la página
+    allowRequest: (req, callback) => {
+      callback(null, origenPermitido(req.headers.origin, req.headers.host));
     },
   });
 

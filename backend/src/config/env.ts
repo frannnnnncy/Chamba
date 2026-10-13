@@ -27,6 +27,10 @@ const envSchema = z.object({
   DB_USER: z.string().default('root'),
   DB_PASSWORD: z.string().default(''),
   DB_NAME: z.string().default('hotel_system'),
+  /** Zona horaria de la sesión MySQL (Perú no tiene horario de verano: -05:00 fijo) */
+  DB_TIMEZONE: z.string().default('-05:00'),
+  /** Opcional: fuerza el modo SQL de cada conexión (ej. el de un hosting estricto) para probar o igualar entornos */
+  DB_SQL_MODE: z.string().optional(),
 
   JWT_SECRET: z.string().min(16, 'JWT_SECRET debe tener al menos 16 caracteres'),
   JWT_REFRESH_SECRET: z.string().min(16, 'JWT_REFRESH_SECRET debe tener al menos 16 caracteres'),
@@ -52,3 +56,17 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+// En producción no se aceptan los secretos de ejemplo del .env.example
+if (env.NODE_ENV === 'production') {
+  const ejemplo = (v: string) => /cambiar_esto|changeme|secret|ejemplo/i.test(v);
+  if (ejemplo(env.JWT_SECRET) || ejemplo(env.JWT_REFRESH_SECRET)) {
+    console.error('❌ En producción JWT_SECRET y JWT_REFRESH_SECRET deben ser valores aleatorios propios, no los del ejemplo.');
+    console.error('   Genera uno con: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"');
+    process.exit(1);
+  }
+  if (env.JWT_SECRET === env.JWT_REFRESH_SECRET) {
+    console.error('❌ JWT_SECRET y JWT_REFRESH_SECRET deben ser distintos.');
+    process.exit(1);
+  }
+}

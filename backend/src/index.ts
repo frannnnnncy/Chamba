@@ -1,7 +1,14 @@
+// La zona horaria se fija ANTES que cualquier otro módulo (ver config/zonaHoraria.ts)
+import './config/zonaHoraria.js';
+import path from 'path';
+import { existsSync } from 'fs';
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import { createServer } from 'http';
 import { env } from './config/env.js';
+import { origenPermitido } from './config/cors.js';
 import { db, testDbConnection } from './config/db.js';
 import { initSockets } from './sockets/index.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
@@ -43,17 +50,21 @@ async function main() {
 
   const app = express();
 
-  const allowedOrigins = env.CORS_ORIGIN.split(',').map((o) => o.trim());
+  // Detrás del proxy del hosting (Plesk/nginx): usar la IP real del cliente y reconocer HTTPS
+  if (env.NODE_ENV === 'production') app.set('trust proxy', 1);
+
   app.use(
-    cors({
-      origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin)) {
-          callback(null, true);
-        } else {
-          callback(new Error('Not allowed by CORS'));
-        }
-      },
-      credentials: true,
+    helmet({
+      contentSecurityPolicy: false, // la pantalla usa estilos en línea; el resto de protecciones sí van
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      hsts: env.NODE_ENV === 'production',
+    })
+  );
+
+  app.use(
+    cors((req, callback) => {
+      // Origen permitido: se devuelven las cabeceras CORS. Origen ajeno: no se devuelven, y el navegador bloquea la respuesta.
+      callback(null, { origin: origenPermitido(req.headers.origin, req.headers.host), credentials: true });
     })
   );
 
@@ -67,6 +78,21 @@ async function main() {
       timestamp: new Date().toISOString(),
     });
   });
+
+  // Freno a adivinar contraseñas: 10 intentos FALLIDOS por usuario y dirección cada 15 minutos
+  // (los ingresos correctos no cuentan, así que el personal de un mismo Wi-Fi no se bloquea entre sí)
+  app.use(
+    '/api/auth/login',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 10,
+      skipSuccessfulRequests: true,
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req) => `${req.ip}|${String(req.body?.username ?? '').toLowerCase()}`,
+      message: { error: 'Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo.' },
+    })
+  );
 
   app.use('/api/auth', authRouter);
   app.use('/api/habitaciones', habitacionesRouter);
@@ -99,6 +125,28 @@ async function main() {
   app.use('/api/cobros-hora-extra', cobrosHoraExtraRouter);
   app.use('/api/comunicados', comunicadosRouter);
   app.use('/api/pagos-trabajadores', pagosTrabajadoresRouter);
+
+  // La pantalla (frontend compilado) la sirve este mismo servidor: una sola aplicación, un solo dominio
+  const carpetaPantalla = path.resolve(__dirname, '../public');
+  if (existsSync(path.join(carpetaPantalla, 'index.html'))) {
+    app.use(
+      express.static(carpetaPantalla, {
+        index: false,
+        setHeaders: (res, archivo) => {
+          // Los archivos de /assets llevan el contenido en el nombre: se pueden guardar un año
+          if (archivo.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
+    // Cualquier otra ruta que no sea de la API es de la pantalla (rutas internas como /reservas)
+    app.get(/^\/(?!api(\/|$)|socket\.io(\/|$)).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.sendFile(path.join(carpetaPantalla, 'index.html'));
+    });
+    console.log(`🖥️  Sirviendo la pantalla desde ${carpetaPantalla}`);
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

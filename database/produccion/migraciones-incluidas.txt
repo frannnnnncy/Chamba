@@ -1,0 +1,7 @@
+2026_add_reserva_acompanantes.sql
+2026_cliente_incidentes.sql
+2026_clientes_descuento_monto_fijo.sql
+2026_cobros_hora_extra_modalidad.sql
+2026_corregir_enum_turno_manana.sql
+2026_tarifas_temporada_noche.sql
+2026_tiempo_extra_dias_stock_minimo.sql

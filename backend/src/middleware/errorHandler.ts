@@ -24,6 +24,12 @@ export function errorHandler(
     return;
   }
 
+  // JSON mal formado en el cuerpo de la petición
+  if (err instanceof SyntaxError && (err as { type?: string }).type === 'entity.parse.failed') {
+    res.status(400).json({ error: 'El cuerpo de la petición no es un JSON válido' });
+    return;
+  }
+
   // Errores HTTP propios
   if (err instanceof HttpError) {
     res.status(err.statusCode).json({

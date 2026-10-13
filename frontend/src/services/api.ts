@@ -2,7 +2,8 @@
  * Cliente HTTP que se conecta al backend.
  * - Inyecta el token JWT en cada request
  * - Maneja errores comunes
- * - Refresca el token automáticamente cuando expira (próxima fase)
+ * - Renueva la sesión sola cuando el token de acceso vence (usa el refresh token),
+ *   para que el personal no sea expulsado cada 15 minutos
  */
 
 const API_URL = import.meta.env.VITE_API_URL ?? '/api';
@@ -59,7 +60,45 @@ interface RequestOptions extends Omit<RequestInit, 'body'> {
   auth?: boolean;
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+// ----------------------------------------------------------------------------
+// Renovación de sesión: si varias peticiones fallan a la vez por token vencido,
+// se hace UNA sola renovación y todas esperan su resultado.
+// ----------------------------------------------------------------------------
+let renovando: Promise<boolean> | null = null;
+
+async function renovarSesion(): Promise<boolean> {
+  if (renovando) return renovando;
+  renovando = (async () => {
+    const refresh = tokenStorage.getRefresh();
+    if (!refresh) return false;
+    try {
+      const r = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: refresh }),
+      });
+      if (!r.ok) return false;
+      const d = (await r.json()) as { accessToken: string; refreshToken: string; user: unknown };
+      tokenStorage.set(d.accessToken, d.refreshToken, d.user);
+      return true;
+    } catch {
+      return false;
+    }
+  })().finally(() => {
+    renovando = null;
+  });
+  return renovando;
+}
+
+function cerrarSesion(): void {
+  tokenStorage.clear();
+  // Recargar para que el AuthContext detecte el cambio
+  if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+    window.location.href = '/login';
+  }
+}
+
+async function request<T>(path: string, options: RequestOptions = {}, yaReintentado = false): Promise<T> {
   const { body, auth = true, headers, ...rest } = options;
 
   const finalHeaders: Record<string, string> = {
@@ -93,13 +132,13 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     const errorData = data as { error?: string; details?: unknown };
     const message = errorData?.error ?? `HTTP ${response.status}`;
 
-    // Token inválido/expirado: limpiar storage para forzar re-login
+    // Token vencido: se intenta renovar la sesión y repetir la petición una vez.
+    // (El 401 ocurre antes de que la ruta haga nada, así que repetir es seguro.)
     if (response.status === 401 && auth) {
-      tokenStorage.clear();
-      // Recargar para que el AuthContext detecte el cambio
-      if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-        window.location.href = '/login';
+      if (!yaReintentado && (await renovarSesion())) {
+        return request<T>(path, options, true);
       }
+      cerrarSesion();
     }
 
     throw new ApiError(response.status, message, errorData?.details);

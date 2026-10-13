@@ -29,7 +29,8 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    // Sin mapas de código en producción: no se publica el código fuente
+    sourcemap: false,
     rollupOptions: {
       output: {
         manualChunks: {

@@ -86,3 +86,11 @@ database/backups/
 
 # Respaldos de la base de datos (pueden contener datos de clientes)
 respaldos/
+
+# Paquete para el servidor (se genera con scripts/empaquetar-produccion.ps1)
+despliegue/
+
+# Archivos que genera "tsc -b" al compilar la pantalla (no se versionan)
+frontend/vite.config.js
+frontend/vite.config.d.ts
+frontend/*.tsbuildinfo

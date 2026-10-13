@@ -22,6 +22,15 @@ export const db = mysql.createPool({
   multipleStatements: false,
   // Charset
   charset: 'utf8mb4',
+  // Las fechas que se envían a MySQL se convierten a la hora de Perú
+  timezone: env.DB_TIMEZONE,
+});
+
+// NOW(), CURDATE() y los turnos se evalúan en MySQL: cada conexión usa la hora de Perú,
+// sea cual sea la zona del servidor de base de datos.
+db.pool.on('connection', (conexion) => {
+  conexion.query(`SET time_zone = '${env.DB_TIMEZONE}'`);
+  if (env.DB_SQL_MODE) conexion.query(`SET SESSION sql_mode = '${env.DB_SQL_MODE.replace(/'/g, '')}'`);
 });
 
 /**
