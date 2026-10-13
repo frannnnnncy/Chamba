@@ -178,7 +178,7 @@ export function RoomTile({ habitacion, onClick, size = 'md', ahora }: RoomTilePr
             )}
           </div>
         </div>
-        <span className={cn('inline-block max-w-full truncate text-[11px] font-bold px-2 py-1 rounded-md uppercase tracking-wide text-white', styles.badgeBg)}>
+        <span className={cn('inline-block max-w-full text-[11px] leading-tight font-bold px-2 py-1 rounded-md uppercase tracking-wide text-white break-words', styles.badgeBg)}>
           {styles.label}
         </span>
       </div>
@@ -191,8 +191,8 @@ export function RoomTile({ habitacion, onClick, size = 'md', ahora }: RoomTilePr
         </div>
       ) : (
         <div className="flex-1 space-y-2">
-          <p className="text-xs font-medium text-text-primary flex items-center gap-1.5 truncate">
-            <User className="size-3.5 shrink-0 text-text-muted" />
+          <p className="text-xs font-medium text-text-primary flex items-start gap-1.5 leading-snug break-words">
+            <User className="size-3.5 shrink-0 text-text-muted mt-0.5" />
             {habitacion.huesped_nombre}
           </p>
 
@@ -207,13 +207,21 @@ export function RoomTile({ habitacion, onClick, size = 'md', ahora }: RoomTilePr
               {entrada && (
                 <div className="bg-info/10 rounded-md px-2 py-1">
                   <p className="text-[11px] font-semibold text-info uppercase tracking-wide">Entrada</p>
-                  <p className="text-xs font-medium text-text-primary leading-tight">{entrada.dia} · {entrada.hora}</p>
+                  <p className="text-xs font-medium text-text-primary leading-tight">
+                    <span className="block sm:inline">{entrada.dia}</span>
+                    <span className="hidden sm:inline"> · </span>
+                    <span className="block sm:inline">{entrada.hora}</span>
+                  </p>
                 </div>
               )}
               {salida && (
                 <div className="bg-warning/10 rounded-md px-2 py-1">
                   <p className="text-[11px] font-semibold text-warning uppercase tracking-wide">Salida</p>
-                  <p className="text-xs font-medium text-text-primary leading-tight">{salida.dia} · {salida.hora}</p>
+                  <p className="text-xs font-medium text-text-primary leading-tight">
+                    <span className="block sm:inline">{salida.dia}</span>
+                    <span className="hidden sm:inline"> · </span>
+                    <span className="block sm:inline">{salida.hora}</span>
+                  </p>
                 </div>
               )}
             </div>

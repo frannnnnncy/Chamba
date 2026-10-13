@@ -299,14 +299,14 @@ function AlertasPago() {
         Agregar nuevo servicio
       </Button>
 
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {enriquecidos.map((p) => {
           const dias = diasHasta(p.vence);
           const pagado = p.pagado_este_mes === 1;
           const nivel = urgencia(dias, pagado);
           return (
             <Card key={p.id} className={cn('border-l-4', URGENCIA_BORDE[nivel])}>
-              <CardContent className="flex items-center justify-between gap-4 py-3.5">
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                 <div className="min-w-0">
                   <p className="font-semibold text-text-primary truncate">{p.nombre}</p>
                   <p className="text-xs text-text-muted">
@@ -315,7 +315,7 @@ function AlertasPago() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 min-w-0">
                   <span className={cn('text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap', URGENCIA_BADGE[nivel])}>
                     {pagado
                       ? 'Pagado este mes'
@@ -600,14 +600,14 @@ function ComprasFrecuencia() {
         Agregar artículo
       </Button>
 
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {ordenados.map((c) => {
           const dias = c.proxima_alerta ? diasHasta(c.proxima_alerta) : null;
           const nivel: Urgencia = dias === null ? 'success' : urgencia(dias);
           const total = c.precio !== null ? c.cantidad * c.precio : null;
           return (
             <Card key={c.id} className={cn('border-l-4', URGENCIA_BORDE[nivel])}>
-              <CardContent className="flex items-center justify-between gap-4 py-3.5">
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                 <div className="min-w-0">
                   <p className="font-semibold text-text-primary truncate">{c.descripcion}</p>
                   <p className="text-xs text-text-muted">
@@ -617,7 +617,7 @@ function ComprasFrecuencia() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 min-w-0">
                   {dias !== null && (
                     <span className={cn('text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap', URGENCIA_BADGE[nivel])}>
                       {dias < 0 ? `Atrasado ${Math.abs(dias)} d.` : dias === 0 ? 'Toca hoy' : `En ${dias} d.`}

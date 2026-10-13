@@ -485,10 +485,10 @@ export function RecepcionExpressModal({
           </div>
 
           {tipoEstancia === 'por_noche' && (
-            <div className="flex items-center gap-3 mt-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3">
               <Label htmlFor="noches" className="whitespace-nowrap">Cantidad de noches</Label>
               <Input id="noches" type="number" min={1} max={30} value={noches} onChange={(e) => setNoches(Math.max(1, Number(e.target.value)))} className="w-24" />
-              <div className="flex items-center gap-2 ml-2 text-xs text-text-muted">
+              <div className="flex items-center gap-2 sm:ml-2 text-xs text-text-muted">
                 <span>? Check-out:</span>
                 <span className="text-accent font-medium">{(() => {
                   const [h, m] = horarioCheckOut.split(':').map(Number);

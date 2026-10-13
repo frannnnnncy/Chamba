@@ -82,7 +82,7 @@ export default function MiTurnoPage() {
         )}
 
         {!loading && !error && (
-          <div className="grid gap-6">
+          <div className="grid grid-cols-1 gap-6">
             <ComunicadosPanel />
 
             {user?.rol === 'lavanderia' && <ChecklistLavanderia />}

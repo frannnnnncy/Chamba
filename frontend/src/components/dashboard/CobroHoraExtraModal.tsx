@@ -149,7 +149,7 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
           {cargando || !opciones ? (
             <p className="text-sm text-text-muted py-6 text-center">Cargando...</p>
           ) : (
-            <div className="grid gap-4">
+            <div className="grid grid-cols-1 gap-4">
               <div>
                 <Label>¿Cómo se cobra?</Label>
                 <div className="grid gap-2 mt-1.5">

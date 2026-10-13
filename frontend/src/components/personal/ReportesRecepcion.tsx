@@ -121,7 +121,7 @@ export function ReportesRecepcion() {
           <Loader2 className="size-6 text-accent animate-spin" />
         </div>
       ) : (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {(reportes ?? []).map((r) => (
             <Card key={r.id}>
               <CardContent className="p-4 flex items-start justify-between gap-3">

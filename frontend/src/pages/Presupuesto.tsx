@@ -365,7 +365,7 @@ function Resumen({ mes }: { mes: string }) {
         </CardContent>
       </Card>
 
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {filas.map((f) => {
           const presupuestado = Number(f.presupuestado);
           const gastado = Number(f.gastado);
@@ -376,9 +376,9 @@ function Resumen({ mes }: { mes: string }) {
           return (
             <Card key={f.categoria_id}>
               <CardContent className="py-3.5">
-                <div className="flex items-center justify-between gap-4 mb-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
                   <p className="font-semibold text-text-primary truncate">{f.nombre}</p>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 min-w-0">
                     <span className={cn('text-xs font-medium', TEXTO_COLOR[nivel])}>
                       {presupuestado > 0
                         ? `${formatSoles(gastado)} / ${formatSoles(presupuestado)}`
@@ -534,17 +534,17 @@ function GastosRegistrados({ mes }: { mes: string }) {
         </Button>
       </div>
 
-      <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-2">
         {lista.map((g) => (
           <Card key={g.id}>
-            <CardContent className="flex items-center justify-between gap-4 py-3">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-text-primary truncate">{g.concepto}</p>
                 <p className="text-xs text-text-muted">
                   {g.categoria_nombre} · {new Date(g.fecha + 'T00:00:00').toLocaleDateString('es-PE')}
                 </p>
               </div>
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 min-w-0">
                 <span className="text-sm font-medium text-text-primary tabular-nums">{formatSoles(Number(g.monto))}</span>
                 <Button
                   size="sm"

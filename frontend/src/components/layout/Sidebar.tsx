@@ -99,7 +99,7 @@ export function Sidebar({ onClose }: SidebarProps) {
     : user.rol;
 
   return (
-    <aside className="w-60 bg-bg-surface border-r border-border-color flex flex-col shrink-0 h-full md:h-auto md:min-h-screen">
+    <aside className="w-60 bg-bg-surface border-r border-border-color flex flex-col shrink-0 h-full lg:h-auto lg:min-h-screen">
       {/* Logo / Encabezado */}
       <div className="px-5 py-5 border-b border-border-color">
         <div className="flex items-center gap-2.5">
@@ -112,7 +112,7 @@ export function Sidebar({ onClose }: SidebarProps) {
           </div>
           {onClose && (
             <button type="button" onClick={onClose}
-              className="size-8 flex items-center justify-center rounded-md hover:bg-bg-elevated transition text-text-secondary md:hidden shrink-0"
+              className="size-8 flex items-center justify-center rounded-md hover:bg-bg-elevated transition text-text-secondary lg:hidden shrink-0"
             >
               <X className="size-4" />
             </button>

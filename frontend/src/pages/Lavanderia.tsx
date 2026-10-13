@@ -355,7 +355,7 @@ function EntregasTab() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {(entregas.data ?? []).map((e) => (
             <Card key={e.id}>
               <CardContent className="p-4">

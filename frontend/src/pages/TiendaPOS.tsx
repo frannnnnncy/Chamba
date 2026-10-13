@@ -412,7 +412,7 @@ export default function TiendaPOS() {
       </main>
 
       {/* Carrito */}
-      <aside className="flex w-full shrink-0 flex-col border-t border-border-color bg-bg-surface md:w-96 md:border-l md:border-t-0">
+      <aside className="flex w-full shrink-0 flex-col border-t border-border-color bg-bg-surface md:w-72 lg:w-80 xl:w-96 md:border-l md:border-t-0">
         <div className="max-h-64 overflow-y-auto p-5 md:max-h-none md:flex-1">
           <h2 className="mb-3 text-base font-semibold text-text-primary">
             Pedido actual

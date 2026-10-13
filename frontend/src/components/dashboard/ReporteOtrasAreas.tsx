@@ -56,7 +56,7 @@ export function ReporteOtrasAreas({ excluirArea, className }: Props) {
           <MessageSquare className="size-4 text-accent" />
           Reportes de otras áreas — hoy
         </p>
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {items.map((o) => (
             <div key={o.turno_id} className="rounded-md bg-bg-elevated p-3">
               <div className="flex items-center justify-between gap-2 mb-1">

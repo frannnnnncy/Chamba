@@ -385,7 +385,7 @@ function DistribucionTab() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {(distribucion.data ?? []).map((d) => (
             <Card key={d.id}>
               <CardContent className="p-4 flex items-center justify-between">

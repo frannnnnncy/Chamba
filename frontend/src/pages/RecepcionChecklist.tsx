@@ -211,7 +211,7 @@ function ChecklistHoy() {
                 </span>
               </div>
 
-              <div className="grid gap-2">
+              <div className="grid grid-cols-1 gap-2">
                 {t.items.map((item) => {
                   const key = `${t.turno_id}-${item.item_id}`;
                   return (
@@ -342,7 +342,7 @@ function ReportesSemanales() {
       ) : error ? (
         <ErrorState message={error} />
       ) : (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {(reportes ?? []).map((r) => (
             <Card key={r.id}>
               <CardContent className="p-4 flex items-start justify-between gap-3">

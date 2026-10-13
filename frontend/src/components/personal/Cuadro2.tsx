@@ -226,7 +226,7 @@ export function Cuadro2() {
         {(activaciones.data ?? []).length === 0 ? (
           <p className="text-sm text-text-muted">Ningún turno ha incumplido su meta todavía.</p>
         ) : (
-          <div className="grid gap-2">
+          <div className="grid grid-cols-1 gap-2">
             {(activaciones.data ?? []).map((a) => (
               <Card key={a.id} className={cn(!a.resuelto && 'border-danger/40')}>
                 <CardContent className="p-4 flex items-center justify-between gap-3">

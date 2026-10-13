@@ -27,13 +27,13 @@ export function AppLayout() {
   return (
     <div className="flex min-h-screen bg-bg-base">
       {/* Sidebar desktop */}
-      <div className="hidden md:flex">
+      <div className="hidden lg:flex">
         <Sidebar />
       </div>
 
       {/* Sidebar móvil - overlay */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-40 md:hidden">
+        <div className="fixed inset-0 z-40 lg:hidden">
           {/* Fondo oscuro */}
           <div
             className="absolute inset-0 bg-black/60"
@@ -49,7 +49,7 @@ export function AppLayout() {
       {/* Contenido principal */}
       <main className="flex-1 min-w-0 flex flex-col">
         {mostrarBarraMovil && (
-          <div className="md:hidden flex items-center gap-3 px-4 py-3 bg-bg-surface border-b border-border-color sticky top-0 z-30">
+          <div className="lg:hidden flex items-center gap-3 px-4 py-3 bg-bg-surface border-b border-border-color sticky top-0 z-30">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}

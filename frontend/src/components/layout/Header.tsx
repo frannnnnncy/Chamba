@@ -19,7 +19,7 @@ export function Header({ title, description, actions }: HeaderProps) {
           <button
             type="button"
             onClick={() => window.dispatchEvent(new Event(ABRIR_MENU_EVENT))}
-            className="md:hidden size-9 shrink-0 flex items-center justify-center rounded-md hover:bg-bg-elevated text-text-secondary"
+            className="lg:hidden size-9 shrink-0 flex items-center justify-center rounded-md hover:bg-bg-elevated text-text-secondary"
             aria-label="Abrir menú"
           >
             <Menu className="size-5" />
@@ -33,7 +33,7 @@ export function Header({ title, description, actions }: HeaderProps) {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center justify-end gap-2 sm:gap-3 flex-wrap min-w-0">
           {actions}
           <NotificacionesBell />
         </div>

@@ -61,7 +61,7 @@ export default function AdministracionGeneralPage() {
       <Header title="Administración General" description="Calendario de notificaciones y actividades diarias" />
 
       <div className="p-4 md:p-6">
-        <div className="flex gap-1 mb-5 border-b border-border-color">
+        <div className="flex gap-1 mb-5 border-b border-border-color overflow-x-auto">
           <TabButton active={tab === 'calendario'} onClick={() => setTab('calendario')} icon={CalendarDays}>
             Calendario
           </TabButton>
@@ -110,7 +110,7 @@ function TabButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
+        'flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap shrink-0',
         active ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'
       )}
     >
@@ -175,7 +175,7 @@ function ChecklistAdmin() {
           </span>
         </div>
 
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {items.map((item) => (
             <button
               key={item.item_id}
@@ -494,7 +494,7 @@ function ComunicadosAdmin() {
         </Button>
       </div>
 
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {comunicados.map((c) => {
           const estado = estadoDe(c);
           return (
@@ -727,7 +727,7 @@ function PagosTrabajadoresAdmin() {
   }
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <div className="flex justify-end">
         <Button size="sm" variant="outline" onClick={exportarPDF} disabled={empleados.length === 0}>
           <Download className="size-3.5" />
