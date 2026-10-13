@@ -83,3 +83,6 @@ database/backups/
 *.bak
 *.orig
 *.rej
+
+# Respaldos de la base de datos (pueden contener datos de clientes)
+respaldos/
