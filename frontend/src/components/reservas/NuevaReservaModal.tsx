@@ -191,6 +191,7 @@ export function NuevaReservaModal({
         horas: tipoEstancia === 'por_horas' ? horasCalculadas : null,
         tipo_estancia: tipoEstancia,
         precio_total: precio.total,
+        descuento_aplicado: precio.descuento,
         monto_pagado: montoPagado,
         estado_pago:
           montoPagado >= precio.total ? 'pagado' : montoPagado > 0 ? 'parcial' : 'pendiente',

@@ -205,6 +205,8 @@ const createReservaSchema = z.object({
   horas: z.number().int().positive().nullable().optional(),
   tipo_estancia: z.enum(['por_horas', 'por_noche', 'fecha_abierta']),
   precio_total: z.number().min(0),
+  /** Descuento (ej. cliente frecuente) ya restado de precio_total, para poder reportarlo */
+  descuento_aplicado: z.number().min(0).default(0),
   monto_pagado: z.number().min(0).default(0),
   estado_pago: z.enum(['pagado', 'pendiente', 'parcial', 'reembolsado']).default('pendiente'),
   metodo_pago: z.enum(['efectivo', 'tarjeta', 'transferencia', 'yape', 'plin', 'online']).nullable().optional(),
@@ -268,15 +270,15 @@ reservasRouter.post(
          codigo, cliente_id, habitacion_id, recepcionista_id,
          fecha_check_in, fecha_check_out,
          noches, horas, tipo_estancia,
-         precio_total, monto_pagado, estado_pago, metodo_pago,
+         precio_total, descuento_aplicado, monto_pagado, estado_pago, metodo_pago,
          numero_operacion, telefono_pago,
          estado, origen, notas
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'activa', ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'activa', ?, ?)`,
       [
         codigo, data.cliente_id, data.habitacion_id, req.user!.userId,
         data.fecha_check_in, data.fecha_check_out ?? null,
         data.noches ?? null, data.horas ?? null, data.tipo_estancia,
-        data.precio_total, data.monto_pagado, data.estado_pago, data.metodo_pago ?? null,
+        data.precio_total, data.descuento_aplicado, data.monto_pagado, data.estado_pago, data.metodo_pago ?? null,
         data.numero_operacion ?? null, data.telefono_pago ?? null,
         data.origen, data.notas ?? null,
       ]
