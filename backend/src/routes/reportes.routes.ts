@@ -102,7 +102,8 @@ reportesRouter.get(
 
     // FIX: fecha_venta (no fecha)
     const buildVentasWhere = (): { sql: string; params: unknown[] } => {
-      const w: string[] = [];
+      // Solo ventas ya cobradas (las cargadas a una habitación entran al liquidarse)
+      const w: string[] = ['pagado = 1'];
       const p: unknown[] = [];
       if (desde) {
         w.push('DATE(fecha_venta) >= ?');

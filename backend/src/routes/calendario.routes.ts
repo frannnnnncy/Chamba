@@ -257,7 +257,7 @@ calendarioRouter.get(
          +
          COALESCE((
            SELECT SUM(v.subtotal) FROM ventas_productos v
-           WHERE DATE(v.fecha_venta) = CURDATE()
+           WHERE v.pagado = 1 AND DATE(v.fecha_venta) = CURDATE()
              AND (
                (t.hora_inicio < t.hora_fin AND TIME(v.fecha_venta) BETWEEN t.hora_inicio AND t.hora_fin)
                OR (t.hora_inicio > t.hora_fin AND (TIME(v.fecha_venta) >= t.hora_inicio OR TIME(v.fecha_venta) <= t.hora_fin))

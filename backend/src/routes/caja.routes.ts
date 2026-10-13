@@ -58,7 +58,8 @@ cajaRouter.get(
     );
 
     // ---- Ventas de productos ----
-    const wV: string[] = [];
+    // Solo ventas ya cobradas: las cargadas a una habitación entran a Caja cuando se liquidan
+    const wV: string[] = ['v.pagado = 1'];
     const pV: unknown[] = [];
     if (desde) {
       wV.push('DATE(v.fecha_venta) >= ?');
@@ -210,7 +211,7 @@ cajaRouter.get(
     );
 
     // Ventas
-    const wV = buildWhere('v.fecha_venta');
+    const wV = buildWhere('v.fecha_venta', 'v.pagado = 1');
     const [ventasResumen] = await db.query<RowDataPacket[]>(
       `SELECT v.metodo_pago, COUNT(*) AS num, COALESCE(SUM(v.subtotal),0) AS total
        FROM ventas_productos v ${wV.sql}
