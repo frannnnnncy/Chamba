@@ -1,0 +1,145 @@
+// 06 — Productos, stock y alertas de stock bajo por urgencia
+import { describe, it, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { como, consulta, cerrarBd, unico } from './helpers.mjs';
+
+after(cerrarBd);
+const admin = como('admin');
+
+const crearProducto = async (extra = {}) => {
+  const r = await admin.post('/productos', { nombre: `Producto ${unico()}`, precio: 4.5, stock: 20, ...extra });
+  assert.equal(r.status, 201, JSON.stringify(r.datos));
+  return r.datos;
+};
+const alertaDe = async (productoId) =>
+  (await admin.get('/notificaciones')).datos.find((a) => a.tipo === 'stock_bajo' && a.entidad_id === productoId);
+
+describe('Catálogo de productos', () => {
+  it('el catálogo inicial trae los 193 productos activos', async () => {
+    const r = await admin.get('/productos');
+    assert.equal(r.status, 200);
+    assert.equal(r.datos.length, 193);
+  });
+
+  it('crea un producto con su stock mínimo (por defecto 5) y lo devuelve', async () => {
+    const p = await crearProducto({ stock_minimo: 12 });
+    assert.equal(p.stock_minimo, 12);
+    const otro = await crearProducto();
+    assert.equal(otro.stock_minimo, 5);
+  });
+
+  it('solo el admin crea o edita productos', async () => {
+    assert.equal((await como('recepcion').post('/productos', { nombre: 'X', precio: 1 })).status, 403);
+    const p = await crearProducto();
+    assert.equal((await como('recepcion').put(`/productos/${p.id}`, { precio: 9 })).status, 403);
+  });
+
+  it('el stock mínimo se puede cambiar por producto', async () => {
+    const p = await crearProducto();
+    const r = await admin.put(`/productos/${p.id}`, { stock_minimo: 2 });
+    assert.equal(r.status, 200);
+    assert.equal((await consulta('SELECT stock_minimo s FROM productos WHERE id = ?', [p.id]))[0].s, 2);
+  });
+
+  it('rechaza precios negativos', async () => {
+    assert.equal((await admin.post('/productos', { nombre: 'Negativo', precio: -1 })).status, 400);
+  });
+});
+
+describe('Ventas y stock', () => {
+  it('una venta descuenta el stock', async () => {
+    const p = await crearProducto({ stock: 10 });
+    const v = await admin.post('/productos/ventas', { producto_id: p.id, cantidad: 3, metodo_pago: 'efectivo' });
+    assert.equal(v.status, 201);
+    assert.equal((await consulta('SELECT stock s FROM productos WHERE id = ?', [p.id]))[0].s, 7);
+  });
+
+  it('no se puede vender más de lo que hay', async () => {
+    const p = await crearProducto({ stock: 2 });
+    const v = await admin.post('/productos/ventas', { producto_id: p.id, cantidad: 5, metodo_pago: 'efectivo' });
+    assert.equal(v.status, 400);
+    assert.match(v.datos.error, /stock insuficiente/i);
+    assert.equal((await consulta('SELECT stock s FROM productos WHERE id = ?', [p.id]))[0].s, 2, 'el stock no cambia');
+  });
+
+  it('no se vende un producto desactivado', async () => {
+    const p = await crearProducto();
+    await consulta('UPDATE productos SET activo = 0 WHERE id = ?', [p.id]);
+    assert.equal((await admin.post('/productos/ventas', { producto_id: p.id, cantidad: 1, metodo_pago: 'efectivo' })).status, 400);
+  });
+
+  it('Yape exige número de operación en la venta', async () => {
+    const p = await crearProducto();
+    assert.equal((await admin.post('/productos/ventas', { producto_id: p.id, cantidad: 1, metodo_pago: 'yape' })).status, 400);
+  });
+
+  it('la recepcionista también puede vender', async () => {
+    const p = await crearProducto();
+    assert.equal((await como('recepcion').post('/productos/ventas', { producto_id: p.id, cantidad: 1, metodo_pago: 'efectivo' })).status, 201);
+  });
+});
+
+describe('Alertas de stock bajo: distinguen lo urgente', () => {
+  it('SIN STOCK → crítica', async () => {
+    const p = await crearProducto({ stock: 0 });
+    const a = await alertaDe(p.id);
+    assert.ok(a, 'debe haber alerta');
+    assert.equal(a.prioridad, 'critica');
+    assert.match(a.mensaje, /sin stock/i);
+  });
+
+  it('poco stock de algo que NO se vende → solo informativa', async () => {
+    const p = await crearProducto({ stock: 3 });
+    const a = await alertaDe(p.id);
+    assert.equal(a.prioridad, 'info');
+    assert.match(a.mensaje, /sin ventas/i);
+  });
+
+  it('poco stock de algo que SÍ se vende → advertencia ("reponer pronto")', async () => {
+    const p = await crearProducto({ stock: 6 });
+    await admin.post('/productos/ventas', { producto_id: p.id, cantidad: 3, metodo_pago: 'efectivo' }); // queda en 3
+    const a = await alertaDe(p.id);
+    assert.equal(a.prioridad, 'advertencia');
+    assert.match(a.mensaje, /se vendieron 3/);
+  });
+
+  it('con stock suficiente no hay alerta', async () => {
+    const p = await crearProducto({ stock: 30 });
+    assert.equal(await alertaDe(p.id), undefined);
+  });
+
+  it('subir el stock o bajar el mínimo resuelve la alerta sola', async () => {
+    const p = await crearProducto({ stock: 3 });
+    assert.ok(await alertaDe(p.id));
+    await admin.put(`/productos/${p.id}`, { stock_minimo: 2 });
+    assert.equal(await alertaDe(p.id), undefined, 'bajó el mínimo');
+
+    const q = await crearProducto({ stock: 1 });
+    assert.ok(await alertaDe(q.id));
+    await admin.put(`/productos/${q.id}`, { stock: 40 });
+    assert.equal(await alertaDe(q.id), undefined, 'se repuso el stock');
+  });
+
+  it('un mínimo en cero desactiva el aviso de ese producto', async () => {
+    const p = await crearProducto({ stock: 1, stock_minimo: 0 });
+    assert.equal(await alertaDe(p.id), undefined);
+  });
+
+  it('el admin puede marcar una alerta como resuelta', async () => {
+    const p = await crearProducto({ stock: 1 });
+    const a = await alertaDe(p.id);
+    assert.equal((await admin.post(`/notificaciones/${a.id}/resolver`, {})).status, 200);
+    const [fila] = await consulta('SELECT resuelta FROM notificaciones_sistema WHERE id = ?', [a.id]);
+    assert.equal(fila.resuelta, 1);
+  });
+
+  it('recepción y limpieza no ven ni resuelven las alertas del sistema', async () => {
+    const p = await crearProducto({ stock: 1 });
+    const a = await alertaDe(p.id);
+    for (const rol of ['recepcion', 'limpieza', 'lavanderia']) {
+      assert.equal((await como(rol).get('/notificaciones')).status, 403, rol);
+      assert.equal((await como(rol).post(`/notificaciones/${a.id}/resolver`, {})).status, 403, rol);
+    }
+    assert.ok(await alertaDe(p.id), 'la alerta sigue activa');
+  });
+});

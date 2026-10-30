@@ -16,11 +16,13 @@ import { Router } from 'express';
 import { db } from '../config/db.js';
 import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 
 export const notificacionesRouter = Router();
 
 notificacionesRouter.use(requireAuth);
+// Las alertas del sistema (stock bajo, cuota de limpieza) son solo para el administrador
+notificacionesRouter.use(requireRole('admin'));
 
 // ============================================================================
 // Chequeos automáticos — cada uno revisa una condición del sistema y

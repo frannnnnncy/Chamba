@@ -94,3 +94,7 @@ despliegue/
 frontend/vite.config.js
 frontend/vite.config.d.ts
 frontend/*.tsbuildinfo
+
+# Informes de pruebas automáticas y copias temporales
+backend/tests/resultados/
+.sgh_copia_pruebas.tgz

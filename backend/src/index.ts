@@ -12,6 +12,7 @@ import { origenPermitido } from './config/cors.js';
 import { db, testDbConnection } from './config/db.js';
 import { initSockets } from './sockets/index.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { BadRequestError } from './utils/errors.js';
 
 import { authRouter } from './routes/auth.routes.js';
 import { habitacionesRouter } from './routes/habitaciones.routes.js';
@@ -78,6 +79,21 @@ async function main() {
       timestamp: new Date().toISOString(),
     });
   });
+
+  // Un identificador de la dirección (/algo/:id) que no sea un número da 400, no un error 500 de la base de datos
+  const todasLasRutas = [authRouter, habitacionesRouter, clientesRouter, limpiezaRouter, tarifasRouter, reservasRouter, personalRouter,
+    productosRouter, categoriasTiendaRouter, notificacionesRouter, lavanderiaRouter, almacenRouter, cajaAperturaRouter, mantenimientoRouter,
+    reportesRouter, configuracionRouter, cobrosRouter, cajaRouter, comprasInsumosRouter, presupuestoRouter, cuotaLimpiezaRouter,
+    recepcionRouter, turnosRouter, calendarioRouter, lavanderiaChecklistRouter, observacionesRouter, reportesPersonalRouter,
+    tarifasHorasSalidaRouter, cobrosHoraExtraRouter, comunicadosRouter, pagosTrabajadoresRouter];
+  for (const ruta of todasLasRutas) {
+    for (const nombre of ['id', 'habitacionId', 'incidenteId', 'acompananteId']) {
+      ruta.param(nombre, (_req, _res, next, valor) => {
+        if (!/^\d{1,10}$/.test(String(valor))) return next(new BadRequestError('Identificador inválido'));
+        next();
+      });
+    }
+  }
 
   // Freno a adivinar contraseñas: 10 intentos FALLIDOS por usuario y dirección cada 15 minutos
   // (los ingresos correctos no cuentan, así que el personal de un mismo Wi-Fi no se bloquea entre sí)

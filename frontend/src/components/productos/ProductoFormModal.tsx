@@ -33,7 +33,7 @@ const empty: FormState = {
   stock: 0,
   stock_minimo: 5,
   unidad_medida: 'unidad',
-  categoria: 'general',
+  categoria: 'otro',
   categoria_pos: 'otros',
   contenido: '',
 };

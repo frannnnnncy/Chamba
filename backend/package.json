@@ -10,7 +10,8 @@
     "start": "node dist/index.js",
     "admin:sql": "tsx src/scripts/generarAdminSql.ts",
     "seed:passwords": "tsx src/scripts/seedPasswords.ts",
-    "test:db": "tsx src/scripts/testDb.ts"
+    "test:db": "tsx src/scripts/testDb.ts",
+    "test:api": "node tests/ejecutar.mjs"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

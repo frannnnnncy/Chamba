@@ -24,6 +24,9 @@ productosRouter.get(
   })
 );
 
+/** Mismos valores que el enum de la columna productos.categoria */
+const categoriaProductoSchema = z.enum(['alquiler', 'consumible', 'servicio', 'surtido', 'otro']);
+
 const updateProductoSchema = z.object({
   nombre: z.string().min(1).max(100).optional(),
   descripcion: z.string().nullable().optional(),
@@ -32,7 +35,7 @@ const updateProductoSchema = z.object({
   /** Se avisa para reponer cuando el stock baja de esta cantidad */
   stock_minimo: z.number().min(0).int().optional(),
   unidad_medida: z.string().max(20).optional(),
-  categoria: z.string().max(50).optional(),
+  categoria: categoriaProductoSchema.optional(),
   categoria_pos: z.string().max(30).optional(),
   contenido: z.string().nullable().optional(),
   activo: z.boolean().optional(),
@@ -84,7 +87,7 @@ const createProductoSchema = z.object({
   stock: z.number().min(0).int().default(0),
   stock_minimo: z.number().min(0).int().default(5),
   unidad_medida: z.string().max(20).default('unidad'),
-  categoria: z.string().max(50).default('general'),
+  categoria: categoriaProductoSchema.default('otro'),
   categoria_pos: z.string().max(30).default('otros'),
   contenido: z.string().nullable().optional(),
 });

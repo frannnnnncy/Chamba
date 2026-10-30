@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
+import { JsonWebTokenError } from 'jsonwebtoken';
 import { HttpError } from '../utils/errors.js';
 import { env } from '../config/env.js';
 
@@ -21,6 +22,12 @@ export function errorHandler(
       error: 'Datos inválidos',
       details: err.flatten().fieldErrors,
     });
+    return;
+  }
+
+  // Token inválido o vencido (también lo es TokenExpiredError): es un problema de sesión, no del servidor
+  if (err instanceof JsonWebTokenError) {
+    res.status(401).json({ error: 'Sesión inválida o vencida' });
     return;
   }
 
