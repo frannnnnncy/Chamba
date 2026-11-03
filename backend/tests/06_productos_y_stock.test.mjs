@@ -1,5 +1,5 @@
 // 06 — Productos, stock y alertas de stock bajo por urgencia
-import { describe, it, after } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { como, consulta, cerrarBd, unico } from './helpers.mjs';
 
@@ -80,6 +80,13 @@ describe('Ventas y stock', () => {
 });
 
 describe('Alertas de stock bajo: distinguen lo urgente', () => {
+  before(async () => {
+    // El catálogo inicial ya trae más de 100 productos bajo su mínimo y la lista muestra máximo 100 alertas
+    // (las informativas quedan al final). Se apagan esos avisos para que solo cuenten los productos de estas pruebas.
+    await consulta('UPDATE productos SET stock_minimo = 0');
+    await consulta('UPDATE notificaciones_sistema SET resuelta = 1 WHERE tipo = ?', ['stock_bajo']);
+  });
+
   it('SIN STOCK → crítica', async () => {
     const p = await crearProducto({ stock: 0 });
     const a = await alertaDe(p.id);

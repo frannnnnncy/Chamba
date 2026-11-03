@@ -55,9 +55,10 @@ clientesRouter.get(
 // ----------------------------------------------------------------------------
 const createSchema = z.object({
   tipo_documento: z.enum(['DNI', 'CI', 'Pasaporte', 'Otros']),
-  numero_documento: z.string().min(1).max(20),
-  nombres: z.string().min(1).max(100),
-  apellidos: z.string().min(1).max(100),
+  // trim: un texto de solo espacios no cuenta como dato
+  numero_documento: z.string().trim().min(1).max(20),
+  nombres: z.string().trim().min(1).max(100),
+  apellidos: z.string().trim().min(1).max(100),
   fecha_nacimiento: z.string().optional().nullable(),
   nacionalidad: z.string().optional(),
   procedencia: z.string().optional().nullable(),
