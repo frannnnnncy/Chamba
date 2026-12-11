@@ -150,3 +150,64 @@ describe('Alertas de stock bajo: distinguen lo urgente', () => {
     assert.ok(await alertaDe(p.id), 'la alerta sigue activa');
   });
 });
+
+describe('Reponer stock (entrada de mercadería)', () => {
+  const stockDe = async (id) => (await consulta('SELECT stock s FROM productos WHERE id = ?', [id]))[0].s;
+
+  it('SUMA la cantidad al stock y deja el registro (quién, cuánto, antes y después)', async () => {
+    const p = await crearProducto({ stock: 4 });
+    const r = await admin.post(`/productos/${p.id}/reponer`, { cantidad: 12, nota: 'Compra del proveedor' });
+    assert.equal(r.status, 201, JSON.stringify(r.datos));
+    assert.equal(r.datos.stock_antes, 4);
+    assert.equal(r.datos.stock_despues, 16);
+    assert.equal(await stockDe(p.id), 16);
+
+    const hist = (await admin.get(`/productos/${p.id}/reposiciones`)).datos;
+    assert.equal(hist.length, 1);
+    assert.equal(hist[0].cantidad, 12);
+    assert.equal(hist[0].nota, 'Compra del proveedor');
+    assert.ok(hist[0].usuario_nombre);
+  });
+
+  it('varias reposiciones se acumulan y el listado muestra la última', async () => {
+    const p = await crearProducto({ stock: 0 });
+    await admin.post(`/productos/${p.id}/reponer`, { cantidad: 5 });
+    await admin.post(`/productos/${p.id}/reponer`, { cantidad: 7 });
+    assert.equal(await stockDe(p.id), 12);
+    const item = (await admin.get('/productos')).datos.find((x) => x.id === p.id);
+    assert.ok(item.ultima_reposicion, 'el producto trae la fecha de su última reposición');
+  });
+
+  it('reponer un producto agotado resuelve su alerta de stock', async () => {
+    const p = await crearProducto({ stock: 0, stock_minimo: 5 });
+    assert.ok(await alertaDe(p.id));
+    await admin.post(`/productos/${p.id}/reponer`, { cantidad: 30 });
+    assert.equal(await alertaDe(p.id), undefined);
+  });
+
+  it('rechaza cantidades inválidas, productos que no existen y roles sin permiso', async () => {
+    const p = await crearProducto({ stock: 3 });
+    for (const cantidad of [0, -5, 1.5, '3', 1000000]) {
+      assert.equal((await admin.post(`/productos/${p.id}/reponer`, { cantidad })).status, 400, `cantidad ${cantidad}`);
+    }
+    assert.equal((await admin.post('/productos/99999999/reponer', { cantidad: 2 })).status, 404);
+    for (const rol of ['recepcion', 'limpieza', 'lavanderia']) {
+      assert.equal((await como(rol).post(`/productos/${p.id}/reponer`, { cantidad: 2 })).status, 403, rol);
+      assert.equal((await como(rol).get(`/productos/${p.id}/reposiciones`)).status, 403, rol);
+    }
+    assert.equal(await stockDe(p.id), 3, 'nada cambió');
+  });
+
+  it('un producto desactivado no se repone', async () => {
+    const p = await crearProducto();
+    await consulta('UPDATE productos SET activo = 0 WHERE id = ?', [p.id]);
+    assert.equal((await admin.post(`/productos/${p.id}/reponer`, { cantidad: 2 })).status, 400);
+  });
+
+  it('reposiciones simultáneas no pierden unidades', async () => {
+    const p = await crearProducto({ stock: 0 });
+    const rs = await Promise.all(Array.from({ length: 8 }, () => admin.post(`/productos/${p.id}/reponer`, { cantidad: 3 })));
+    assert.ok(rs.every((r) => r.status === 201));
+    assert.equal(await stockDe(p.id), 24);
+  });
+});

@@ -24,6 +24,7 @@ import { api, ApiError } from '../../services/api';
 import { calcularPrecio, horaToMinutos } from '../../lib/calcularPrecio';
 import { TIPO_HABITACION_LABEL } from '../../types';
 import { cn } from '../../lib/cn';
+import { limpiarDocumento, errorDocumento } from '../../lib/documento';
 import type {
   Cliente,
   Habitacion,
@@ -162,6 +163,34 @@ export function NuevaReservaModal({
     return Math.round((fin - ini) / 60);
   }, [tipoEstancia, horaEntradaSel, salidaSel]);
 
+  // ¿La habitación elegida ya está ocupada o reservada en esas fechas?
+  const [conflicto, setConflicto] = useState<{ codigo: string; cliente: string; fecha_check_in: string; fecha_check_out: string | null } | null>(null);
+  const [ocupadaAhora, setOcupadaAhora] = useState(false);
+  useEffect(() => {
+    if (paso < 3 || !habitacion || !fechaCheckInEfectiva) { setConflicto(null); setOcupadaAhora(false); return undefined; }
+    let vigente = true;
+    const hasta = tipoEstancia === 'fecha_abierta' ? '' : `&hasta=${encodeURIComponent(fechaCheckOutEfectiva)}`;
+    api
+      .get<{ ocupada_ahora: boolean; conflicto: typeof conflicto }>(`/reservas/conflicto?habitacion_id=${habitacion.id}&desde=${encodeURIComponent(fechaCheckInEfectiva)}${hasta}`)
+      .then((r) => { if (vigente) { setConflicto(r.conflicto); setOcupadaAhora(r.ocupada_ahora); } })
+      .catch(() => { if (vigente) { setConflicto(null); setOcupadaAhora(false); } });
+    return () => { vigente = false; };
+  }, [paso, habitacion, tipoEstancia, fechaCheckInEfectiva, fechaCheckOutEfectiva]);
+
+  // Recargos de fiestas/feriados activos para la fecha y hora de entrada (estancias por horas)
+  const [recargo, setRecargo] = useState<{ total: number; nombres: string[] } | null>(null);
+  useEffect(() => {
+    if (tipoEstancia !== 'por_horas' || !horaEntradaSel || !fechaCheckIn) { setRecargo(null); return undefined; }
+    let vigente = true;
+    api
+      .get<{ total: number; items: Array<{ nombre: string }> }>(
+        `/tarifas/recargos-activos?fecha=${fechaCheckIn.slice(0, 10)}&hora=${horaEntradaSel.slice(0, 5)}`
+      )
+      .then((r) => { if (vigente) setRecargo(r.total > 0 ? { total: r.total, nombres: r.items.map((i) => i.nombre) } : null); })
+      .catch(() => { if (vigente) setRecargo(null); });
+    return () => { vigente = false; };
+  }, [tipoEstancia, fechaCheckIn, horaEntradaSel]);
+
   const precio = useMemo(() => {
     if (!habitacion) return null;
     return calcularPrecio({
@@ -174,8 +203,9 @@ export function NuevaReservaModal({
       temporadas,
       cliente,
       precioBase: Number(habitacion.precio_base_noche),
+      recargo,
     });
-  }, [habitacion, tipoEstancia, fechaCheckInEfectiva, fechaCheckOutEfectiva, noches, salidaSel, temporadas, cliente]);
+  }, [habitacion, tipoEstancia, fechaCheckInEfectiva, fechaCheckOutEfectiva, noches, salidaSel, temporadas, cliente, recargo]);
 
   // ── Submit final ──
   async function handleSubmit() {
@@ -223,6 +253,7 @@ export function NuevaReservaModal({
     if (paso === 1) return !!cliente;
     if (paso === 2) return !!habitacion;
     if (paso === 3) {
+      if (conflicto || ocupadaAhora) return false;
       if (tipoEstancia === 'por_horas') return !!horaEntradaSel && !!salidaSel;
       return precio !== null && precio.total >= 0;
     }
@@ -253,6 +284,27 @@ export function NuevaReservaModal({
         {paso === 1 && <PasoCliente cliente={cliente} onSelect={setCliente} />}
         {paso === 2 && (
           <PasoHabitacion habitacion={habitacion} onSelect={setHabitacion} incluirSiempre={habitacionInicial} />
+        )}
+        {paso === 3 && (conflicto || ocupadaAhora) && habitacion && (
+          <div className="mb-4 rounded-xl border-2 border-danger bg-danger/10 p-4 space-y-3" role="alert">
+            <p className="font-bold text-danger">
+              {conflicto
+                ? `La habitación ${habitacion.numero} ya está reservada en esas fechas`
+                : `La habitación ${habitacion.numero} está ocupada en este momento`}
+            </p>
+            {conflicto && (
+              <p className="text-sm text-text-primary">
+                Reserva <strong>{conflicto.codigo}</strong> de <strong>{conflicto.cliente}</strong>:{' '}
+                {new Date(conflicto.fecha_check_in.replace(' ', 'T')).toLocaleString('es-PE', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                {conflicto.fecha_check_out ? ` → ${new Date(conflicto.fecha_check_out.replace(' ', 'T')).toLocaleString('es-PE', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ' (sin salida definida)'}.
+              </p>
+            )}
+            {!conflicto && <p className="text-sm text-text-primary">Si el huésped llega ahora, elige otra habitación libre. Si es para más tarde, cambia la fecha de entrada.</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => setPaso(2)}><BedDouble className="size-4" />Elegir otra habitación</Button>
+              <span className="text-xs text-text-secondary self-center">o cambia las fechas aquí abajo</span>
+            </div>
+          </div>
         )}
         {paso === 3 && (
           <PasoEstancia
@@ -427,6 +479,15 @@ function PasoCliente({
         />
       </div>
 
+      {cliente && (
+        <div className="mb-3 flex items-center gap-3 rounded-lg border-2 border-emerald-500 bg-emerald-600/10 px-3 py-2.5">
+          <CheckCircle className="size-5 text-emerald-500 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-text-primary truncate">{cliente.nombres} {cliente.apellidos}</p>
+            <p className="text-xs text-text-secondary">{cliente.tipo_documento}: {cliente.numero_documento} · cliente elegido para esta reserva</p>
+          </div>
+        </div>
+      )}
       <div className="space-y-1.5 max-h-72 overflow-y-auto">
         {!busqueda && (
           <p className="text-xs text-text-muted mb-2">Clientes frecuentes:</p>
@@ -482,11 +543,156 @@ function PasoCliente({
           </button>
         ))}
         {!loading && resultados.length === 0 && busqueda && (
-          <p className="text-sm text-text-muted text-center py-4">
-            No se encontraron clientes. Crea uno desde la página de Clientes.
+          <p className="text-sm text-text-muted text-center py-3">
+            No hay ningún cliente con "{busqueda}". Puedes registrarlo aquí mismo ↓
           </p>
         )}
       </div>
+
+      <ClienteNuevoRapido
+        textoBusqueda={busqueda}
+        abiertoInicial={!loading && resultados.length === 0 && !!busqueda.trim()}
+        onCreado={onSelect}
+      />
+    </div>
+  );
+}
+
+/** Registro rápido de un cliente que aún no existe (reservas por teléfono o con fecha futura) */
+function ClienteNuevoRapido({
+  textoBusqueda,
+  abiertoInicial,
+  onCreado,
+}: {
+  textoBusqueda: string;
+  abiertoInicial: boolean;
+  onCreado: (c: Cliente) => void;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [nombres, setNombres] = useState('');
+  const [apellidos, setApellidos] = useState('');
+  const [telefono, setTelefono] = useState('');
+  const [tipoDoc, setTipoDoc] = useState<'DNI' | 'CI' | 'Pasaporte' | 'Otros'>('DNI');
+  const [numeroDoc, setNumeroDoc] = useState('');
+  const [sinDocumento, setSinDocumento] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+
+  // Al buscar y no encontrar, se abre solo y precarga el texto buscado como nombre / documento
+  useEffect(() => {
+    if (!abiertoInicial) return;
+    setAbierto(true);
+    const t = textoBusqueda.trim();
+    if (/^\d+$/.test(t)) setNumeroDoc((prev) => prev || t);
+    else {
+      const partes = t.split(/\s+/);
+      setNombres((prev) => prev || partes[0] || '');
+      setApellidos((prev) => prev || partes.slice(1).join(' '));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abiertoInicial]);
+
+  async function guardar() {
+    if (!nombres.trim() || !apellidos.trim()) { toast.error('Anota nombres y apellidos'); return; }
+    if (sinDocumento) {
+      if (telefono.trim().length < 6) { toast.error('Sin documento, anota al menos un teléfono'); return; }
+    } else {
+      const err = errorDocumento(tipoDoc, numeroDoc);
+      if (err) { toast.error(err + ', o marca "Aún no tengo su documento"'); return; }
+    }
+    setGuardando(true);
+    try {
+      const creado = await api.post<Cliente>('/clientes', {
+        nombres: nombres.trim(),
+        apellidos: apellidos.trim(),
+        telefono: telefono.trim() || null,
+        ...(sinDocumento ? { sin_documento: true } : { tipo_documento: tipoDoc, numero_documento: numeroDoc.trim() }),
+      });
+      toast.success(`✓ ${creado.nombres} ${creado.apellidos} registrado y seleccionado`);
+      setAbierto(false);
+      setNombres(''); setApellidos(''); setTelefono(''); setNumeroDoc(''); setSinDocumento(false);
+      onCreado(creado);
+    } catch (e) {
+      const existente = e instanceof ApiError ? (e.details as { cliente_id?: number } | undefined)?.cliente_id : undefined;
+      if (e instanceof ApiError && existente) {
+        try {
+          const ya = await api.get<Cliente>(`/clientes/${existente}`);
+          toast.info(`${e.message} Se seleccionó ese cliente.`);
+          setAbierto(false);
+          onCreado(ya);
+          return;
+        } catch { /* si no se puede traer, se muestra el aviso normal */ }
+      }
+      toast.error(e instanceof ApiError ? e.message : 'No se pudo registrar el cliente');
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  if (!abierto) {
+    return (
+      <button
+        type="button"
+        onClick={() => setAbierto(true)}
+        className="mt-3 w-full flex items-center justify-center gap-2 rounded-md border-2 border-dashed border-accent/50 text-accent font-medium py-2.5 hover:bg-accent/10 transition"
+      >
+        <UserPlus className="size-4" />
+        El cliente no está registrado · Registrarlo ahora
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-3 rounded-lg border-2 border-accent/40 bg-accent/5 p-3 space-y-3">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold text-text-primary flex items-center gap-2">
+          <UserPlus className="size-4 text-accent" />
+          Cliente nuevo
+        </p>
+        <button type="button" onClick={() => setAbierto(false)} className="text-text-muted hover:text-text-primary" aria-label="Cerrar">
+          <X className="size-4" />
+        </button>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <Label>Nombres *</Label>
+          <Input value={nombres} onChange={(e) => setNombres(e.target.value)} placeholder="Ej. Lupe" className="mt-1" />
+        </div>
+        <div>
+          <Label>Apellidos *</Label>
+          <Input value={apellidos} onChange={(e) => setApellidos(e.target.value)} placeholder="Ej. Quispe Mamani" className="mt-1" />
+        </div>
+        <div>
+          <Label>Teléfono {sinDocumento ? '*' : '(opcional)'}</Label>
+          <Input value={telefono} onChange={(e) => setTelefono(e.target.value)} placeholder="999 999 999" inputMode="tel" className="mt-1" />
+        </div>
+        <div>
+          <Label>Documento {sinDocumento ? '' : '*'}</Label>
+          <div className="mt-1 flex gap-2">
+            <select
+              value={tipoDoc}
+              disabled={sinDocumento}
+              onChange={(e) => { const t = e.target.value as typeof tipoDoc; setTipoDoc(t); setNumeroDoc((n) => limpiarDocumento(t, n)); }}
+              className="h-10 rounded-md bg-bg-elevated border border-border-color px-2 text-sm text-text-primary disabled:opacity-50"
+            >
+              <option value="DNI">DNI</option>
+              <option value="CI">CI</option>
+              <option value="Pasaporte">Pasaporte</option>
+              <option value="Otros">Otros</option>
+            </select>
+            <Input value={numeroDoc} disabled={sinDocumento} onChange={(e) => setNumeroDoc(limpiarDocumento(tipoDoc, e.target.value))} inputMode={tipoDoc === 'DNI' ? 'numeric' : 'text'} maxLength={tipoDoc === 'DNI' ? 8 : 20} placeholder={tipoDoc === 'DNI' ? '8 números' : 'Número'} className="flex-1" />
+          </div>
+        </div>
+      </div>
+      <label className="flex items-start gap-2 text-sm text-text-secondary cursor-pointer">
+        <input type="checkbox" checked={sinDocumento} onChange={(e) => setSinDocumento(e.target.checked)} className="mt-1 size-4 accent-[var(--color-accent)]" />
+        <span>
+          Aún no tengo su documento (reserva por teléfono). Se completa en el check-in desde <strong>Clientes</strong>.
+        </span>
+      </label>
+      <Button onClick={guardar} isLoading={guardando} className="w-full">
+        <UserPlus className="size-4" />
+        Registrar y usar en la reserva
+      </Button>
     </div>
   );
 }
@@ -507,6 +713,13 @@ function PasoHabitacion({
 }) {
   const [habs, setHabs] = useState<Habitacion[]>([]);
   const [loading, setLoading] = useState(true);
+  const [proximas, setProximas] = useState<Record<number, string>>({});
+
+  useEffect(() => {
+    api.get<Array<{ habitacion_id: number; fecha_check_in: string }>>('/reservas/proximas-por-habitacion')
+      .then((filas) => setProximas(Object.fromEntries(filas.map((f) => [f.habitacion_id, f.fecha_check_in]))))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     api
@@ -574,6 +787,11 @@ function PasoHabitacion({
             <p className="text-xs text-accent mt-1">
               S/ {Number(h.precio_base_noche).toFixed(2)}
             </p>
+            {proximas[h.id] && (
+              <p className="text-[11px] font-semibold text-amber-500 mt-1">
+                📅 Reservada desde {new Date(proximas[h.id].replace(' ', 'T')).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' })}
+              </p>
+            )}
           </button>
         ))}
       </div>

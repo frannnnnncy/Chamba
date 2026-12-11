@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
+import { BotonReponerStock } from "../components/productos/BotonReponerStock";
 import { api } from "../services/api"; // mismo servicio que usan tus otras páginas (maneja el login correctamente)
 import {
   Coffee,
@@ -361,9 +362,12 @@ export default function TiendaPOS() {
 
       {/* Grid de productos */}
       <main className="flex-1 overflow-y-auto p-5">
-        <h1 className="mb-4 text-xl font-semibold text-text-primary">
-          Tiendita — Sol de Mayo
-        </h1>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-semibold text-text-primary">
+            Tiendita — Sol de Mayo
+          </h1>
+          <BotonReponerStock />
+        </div>
 
         <div className="relative mb-4">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />

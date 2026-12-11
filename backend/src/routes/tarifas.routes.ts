@@ -39,6 +39,41 @@ async function getPeriodoActivoHoy(): Promise<RowDataPacket | null> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// HELPER: recargos de períodos especiales activos para una fecha y hora de entrada
+// (suman al precio de las estancias por horas; una ventana de horas es opcional)
+// ─────────────────────────────────────────────────────────────────────────────
+const aMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+export async function recargosActivos(fecha: string, hora: string) {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT id, nombre, recargo_monto, hora_desde, hora_hasta FROM periodos_especiales
+     WHERE activo = 1 AND recargo_monto > 0 AND fecha_inicio <= ? AND fecha_fin >= ?
+     ORDER BY fecha_inicio DESC`,
+    [fecha, fecha]
+  );
+  const m = aMin(hora);
+  const aplican = rows.filter((r) => {
+    if (!r.hora_desde || !r.hora_hasta) return true;
+    const d = aMin(String(r.hora_desde));
+    const h = aMin(String(r.hora_hasta));
+    return d <= h ? m >= d && m < h : m >= d || m < h; // la ventana puede cruzar la medianoche
+  });
+  return {
+    total: aplican.reduce((a, r) => a + Number(r.recargo_monto), 0),
+    items: aplican.map((r) => ({ id: r.id, nombre: r.nombre, recargo_monto: Number(r.recargo_monto) })),
+  };
+}
+
+// GET /api/tarifas/recargos-activos?fecha=2026-12-24&hora=20:00
+tarifasRouter.get(
+  '/recargos-activos',
+  asyncHandler(async (req, res) => {
+    const fecha = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/).parse(req.query.fecha ?? hoyLocal());
+    const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d/).parse(req.query.hora ?? new Date().toTimeString().slice(0, 5));
+    res.json(await recargosActivos(fecha, hora));
+  })
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
 // GET /api/tarifas/precio-actual/:tipoHabitacion
 // Devuelve el precio que aplica AHORA para un tipo de habitación
 // Usado por Recepción Express para mostrar precio automático
@@ -88,11 +123,14 @@ tarifasRouter.get(
       }
     }
 
+    const recargo = await recargosActivos(hoyLocal(), new Date().toTimeString().slice(0, 5));
     res.json({
       franja,
       periodo: periodo?.tipo ?? 'normal',
       periodo_nombre: periodo?.nombre ?? null,
-      precio,
+      precio: precio !== null ? Number(precio) + recargo.total : null,
+      recargo: recargo.total,
+      recargo_nombres: recargo.items.map((i) => i.nombre),
       disponible: precio !== null,
     });
   })
@@ -182,6 +220,9 @@ const createPeriodoSchema = z.object({
   fecha_inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   fecha_fin:    z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   activo:       z.boolean().optional().default(true),
+  recargo_monto: z.number().min(0).max(10000).optional().default(0),
+  hora_desde:   z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
+  hora_hasta:   z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
 });
 
 tarifasRouter.post(
@@ -191,9 +232,9 @@ tarifasRouter.post(
     const data = createPeriodoSchema.parse(req.body);
 
     const [result] = await db.query<ResultSetHeader>(
-      `INSERT INTO periodos_especiales (nombre, tipo, fecha_inicio, fecha_fin, activo)
-       VALUES (?, ?, ?, ?, ?)`,
-      [data.nombre, data.tipo, data.fecha_inicio, data.fecha_fin, data.activo ? 1 : 0]
+      `INSERT INTO periodos_especiales (nombre, tipo, fecha_inicio, fecha_fin, activo, recargo_monto, hora_desde, hora_hasta)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [data.nombre, data.tipo, data.fecha_inicio, data.fecha_fin, data.activo ? 1 : 0, data.recargo_monto, data.hora_desde || null, data.hora_hasta || null]
     );
 
     const [rows] = await db.query<RowDataPacket[]>(
@@ -214,6 +255,9 @@ const updatePeriodoSchema = z.object({
   fecha_inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   fecha_fin:    z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   activo:       z.boolean().optional(),
+  recargo_monto: z.number().min(0).max(10000).optional(),
+  hora_desde:   z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
+  hora_hasta:   z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
 });
 
 tarifasRouter.put(
@@ -231,6 +275,9 @@ tarifasRouter.put(
     if (data.fecha_inicio !== undefined) { fields.push('fecha_inicio = ?'); values.push(data.fecha_inicio); }
     if (data.fecha_fin !== undefined)    { fields.push('fecha_fin = ?');    values.push(data.fecha_fin); }
     if (data.activo !== undefined)       { fields.push('activo = ?');       values.push(data.activo ? 1 : 0); }
+    if (data.recargo_monto !== undefined) { fields.push('recargo_monto = ?'); values.push(data.recargo_monto); }
+    if (data.hora_desde !== undefined)   { fields.push('hora_desde = ?');   values.push(data.hora_desde || null); }
+    if (data.hora_hasta !== undefined)   { fields.push('hora_hasta = ?');   values.push(data.hora_hasta || null); }
 
     if (fields.length === 0) {
       res.json({ ok: true, sinCambios: true });
@@ -415,6 +462,40 @@ tarifasRouter.put(
     const data = precioTemporadaSchema.parse(req.body);
     const [result] = await db.query<ResultSetHeader>(
       'UPDATE tarifas_noche_temporada SET precio = ? WHERE id = ?',
+      [data.precio, id]
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Tarifa no encontrada');
+    res.json({ ok: true });
+  })
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Horas adicionales: lo que se cobra cuando el huésped se pasa de su hora
+// (1, 2 o 3 horas extra, por tipo de habitación). Editable por el admin.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// GET /api/tarifas/horas-extra
+tarifasRouter.get(
+  '/horas-extra',
+  asyncHandler(async (_req, res) => {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id, tipo_habitacion, horas_extra, precio
+       FROM tarifas_horas_extra
+       ORDER BY tipo_habitacion, horas_extra`
+    );
+    res.json(rows);
+  })
+);
+
+// PUT /api/tarifas/horas-extra/:id (admin) — edita el precio de una celda
+tarifasRouter.put(
+  '/horas-extra/:id',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const data = precioTemporadaSchema.parse(req.body);
+    const [result] = await db.query<ResultSetHeader>(
+      'UPDATE tarifas_horas_extra SET precio = ? WHERE id = ?',
       [data.precio, id]
     );
     if (result.affectedRows === 0) throw new NotFoundError('Tarifa no encontrada');

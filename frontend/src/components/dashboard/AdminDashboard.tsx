@@ -20,6 +20,7 @@ import {
 import { toast } from 'sonner';
 import { useApi } from '../../hooks/useApi';
 import { useStockBajoCount } from '../../hooks/useStockBajoCount';
+import { useSocket } from '../../context/SocketContext';
 import { api, ApiError } from '../../services/api';
 import { StatCard } from './StatCard';
 import { RoomsByFloor } from './RoomsByFloor';
@@ -79,6 +80,16 @@ export function AdminDashboard() {
   const stats = useApi<DashboardStats>(() => api.get('/habitaciones/dashboard'));
   const habs = useApi<Habitacion[]>(() => api.get('/habitaciones'));
   const stockBajo = useStockBajoCount();
+
+  // Cuando limpieza registra una habitación, el mapa se actualiza solo
+  const { on } = useSocket();
+  const refetchHabs = habs.refetch;
+  const refetchStats = stats.refetch;
+  useEffect(() => {
+    const off1 = on('habitacion:estado', () => refetchHabs());
+    const off2 = on('limpieza:lista_para_validar', () => { refetchHabs(); refetchStats(); });
+    return () => { off1(); off2(); };
+  }, [on, refetchHabs, refetchStats]);
 
   const cobrosHoy = useApi<CobrosResumenHoy>(() => api.get('/cobros/resumen/hoy'));
   const ventasHoy = useApi<VentasResumenHoy>(() => api.get('/productos/ventas/resumen/hoy'));
@@ -305,7 +316,7 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Reservadas"
-          onClick={() => navigate('/reservas?estado=activa')}
+          onClick={() => navigate('/reservas?estado=activa&vista=calendario')}
           value={stats.data?.hab_reservadas ?? 0}
           icon={Bookmark}
           tone="accent"
@@ -338,7 +349,7 @@ export function AdminDashboard() {
         />
         <StatCard
           label="Reservas activas"
-          onClick={() => navigate('/reservas')}
+          onClick={() => navigate('/reservas?estado=activa&vista=calendario')}
           value={stats.data?.reservas_activas ?? 0}
           icon={Calendar}
           tone="accent"

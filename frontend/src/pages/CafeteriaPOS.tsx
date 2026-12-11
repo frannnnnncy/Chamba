@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search, Coffee } from "lucide-react";
+import { BotonReponerStock } from "../components/productos/BotonReponerStock";
 import { api } from "../services/api";
 import {
   Plus,
@@ -197,10 +198,13 @@ export default function CafeteriaPOS() {
     <div className="flex h-screen flex-col bg-bg-base text-text-primary md:flex-row">
       {/* Grid de productos — sin rail de categorías, es un módulo de una sola categoría */}
       <main className="flex-1 overflow-y-auto p-5">
-        <h1 className="mb-4 flex items-center gap-2 text-xl font-semibold text-text-primary">
-          <Coffee className="h-6 w-6 text-accent" />
-          Cafetería — Sol de Mayo
-        </h1>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="flex items-center gap-2 text-xl font-semibold text-text-primary">
+            <Coffee className="h-6 w-6 text-accent" />
+            Cafetería — Sol de Mayo
+          </h1>
+          <BotonReponerStock />
+        </div>
 
         <div className="relative mb-4">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />

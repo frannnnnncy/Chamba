@@ -467,6 +467,8 @@ export interface Producto {
   categoria_pos?: string;
   contenido?: string | null;
   precio_compra?: string | null;
+  /** Fecha de la última reposición de stock (si hubo) */
+  ultima_reposicion?: string | null;
 }
 
 export interface ProductoCreatePayload {
@@ -495,6 +497,10 @@ export interface Venta {
   habitacion_numero: string | null;
   vendedor_nombre: string | null;
   reserva_codigo: string | null;
+  /** 0 = cargada a la habitación y aún sin cobrar */
+  pagado?: number;
+  cliente_id?: number | null;
+  cliente_nombre?: string | null;
 }
 
 export interface VentaCreatePayload {
@@ -658,7 +664,7 @@ export interface ComunicadoPayload {
 // ============================================================================
 
 export type UnidadFrecuenciaPago = 'horas' | 'dias' | 'meses';
-export type TipoPagoTrabajador = 'regular' | 'horas';
+export type TipoPagoTrabajador = 'regular' | 'horas' | 'dia';
 
 export interface EmpleadoPago {
   usuario_id: number;
@@ -675,6 +681,7 @@ export interface PagoTrabajadorRegistro {
   usuario_id: number;
   tipo: TipoPagoTrabajador;
   horas_trabajadas: number | null;
+  dias_trabajados?: number | null;
   fecha_pago: string;
   monto_pagado: number;
   notas: string | null;

@@ -2,7 +2,11 @@
 
 /* ============================================================================
    TEMA: Hotel Dark Elegante
-   Paleta inspirada en hoteles boutique modernos: oscuro, dorado, profesional
+   Paleta inspirada en hoteles boutique modernos: oscuro, dorado, profesional.
+   Criterios (ingeniería de software / usabilidad): texto con contraste mínimo 4.5:1 (WCAG AA),
+   un solo color de acento (dorado) para acciones, y colores de estado con significado fijo en TODO el
+   sistema: verde = bien/disponible, ámbar = atención/poco stock, rojo = urgente/agotado/error,
+   azul = información/ocupado, violeta = reservado.
    ============================================================================ */
 
 @theme {
@@ -19,7 +23,7 @@
   /* Textos */
   --color-text-primary: #e5e7eb;
   --color-text-secondary: #9ca3af;
-  --color-text-muted: #6b7280;
+  --color-text-muted: #8b95a5; /* antes #6b7280 (contraste 3.4:1); ahora 5.7:1, legible según WCAG AA */
   --color-text-inverse: #0a0e1a;
 
   /* Acento principal — dorado elegante (estilo hotel) */
@@ -89,6 +93,11 @@ button, a, input, select {
   transition: all 0.15s ease;
 }
 
+/* Accesibilidad: quien prefiere menos movimiento no ve animaciones */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+
 /* Focus accesible */
 *:focus-visible {
   outline: 2px solid var(--color-accent);
@@ -107,10 +116,10 @@ button, a, input, select {
   --color-border-hover: #cbd2dc;
   --color-text-primary: #1a2233;
   --color-text-secondary: #4b5563;
-  --color-text-muted: #6b7280;
+  --color-text-muted: #5b6472; /* contraste 5.1:1 sobre los fondos grises claros */
   --color-text-inverse: #ffffff;
-  --color-accent: #a97a3f;
-  --color-accent-hover: #8a6230;
+  --color-accent: #8a5f22; /* antes #a97a3f (3.7:1 como texto); ahora 5.5:1 como texto y como botón */
+  --color-accent-hover: #724c18;
   --color-accent-muted: #8a6c4d;
   --color-success: #047857;
   --color-warning: #b45309;

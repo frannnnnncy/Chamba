@@ -54,14 +54,48 @@ lavanderiaRouter.put(
 // Registro diario
 // ============================================================================
 
+/** Minutos que tiene el personal para corregir el registro después de guardarlo (configurable; por defecto 15) */
+async function minutosDeCorreccion(): Promise<number> {
+  const [r] = await db.query<RowDataPacket[]>("SELECT valor FROM configuracion_hotel WHERE clave = 'lavanderia_minutos_correccion'");
+  const n = Number(r[0]?.valor);
+  return Number.isFinite(n) && n >= 0 ? n : 15;
+}
+
+// Cuántos minutos tiene el personal para corregir su registro (solo el administrador lo cambia)
+lavanderiaRouter.get(
+  '/config-correccion',
+  requireRole('admin', 'lavanderia'),
+  asyncHandler(async (_req, res) => {
+    res.json({ minutos: await minutosDeCorreccion() });
+  })
+);
+
+lavanderiaRouter.put(
+  '/config-correccion',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const { minutos } = z.object({ minutos: z.number().int().min(0).max(240) }).parse(req.body);
+    await db.query(
+      `INSERT INTO configuracion_hotel (clave, valor, tipo, descripcion)
+       VALUES ('lavanderia_minutos_correccion', ?, 'number', 'Minutos que tiene lavandería para corregir su registro del día antes de que se bloquee')
+       ON DUPLICATE KEY UPDATE valor = VALUES(valor)`,
+      [String(minutos)]
+    );
+    res.json({ ok: true, minutos });
+  })
+);
+
 lavanderiaRouter.get(
   '/registro/:fecha',
   asyncHandler(async (req, res) => {
     const [rows] = await db.query<RowDataPacket[]>(
-      'SELECT * FROM lavanderia_registro_diario WHERE fecha = ?',
+      `SELECT r.*, CONCAT(u.nombres, ' ', u.apellidos) AS registrado_por_nombre,
+              TIMESTAMPDIFF(MINUTE, r.creado_en, NOW()) AS minutos_desde_guardado
+       FROM lavanderia_registro_diario r LEFT JOIN usuarios u ON u.id = r.registrado_por
+       WHERE r.fecha = ?`,
       [req.params.fecha]
     );
-    res.json(rows[0] ?? null);
+    res.json(rows[0] ? { ...rows[0], minutos_correccion: await minutosDeCorreccion() } : null);
   })
 );
 
@@ -80,7 +114,18 @@ lavanderiaRouter.post(
   requireRole('admin', 'lavanderia'),
   asyncHandler(async (req, res) => {
     const data = registroSchema.parse(req.body);
-    await db.query(
+
+    // Después de guardar hay unos minutos (15 por defecto) para corregir un error de dedo. Pasado ese
+    // tiempo, lo contado y marcado queda BLOQUEADO para el personal: solo el administrador lo corrige.
+    // Los comentarios siempre quedan libres (ahí avisan si se equivocaron).
+    const [previo] = await db.query<RowDataPacket[]>(
+      'SELECT id, TIMESTAMPDIFF(MINUTE, creado_en, NOW()) AS minutos FROM lavanderia_registro_diario WHERE fecha = ?',
+      [data.fecha]
+    );
+    const bloqueado = !!previo[0] && req.user!.rol !== 'admin' && Number(previo[0].minutos) >= (await minutosDeCorreccion());
+    if (bloqueado) {
+      await db.query('UPDATE lavanderia_registro_diario SET notas = ? WHERE fecha = ?', [data.notas ?? null, data.fecha]);
+    } else await db.query(
       `INSERT INTO lavanderia_registro_diario
         (fecha, sabanas_recibidas_nochero, tendido_completado, hora_tendido, agua_verificada, notas, registrado_por)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -100,7 +145,31 @@ lavanderiaRouter.post(
         req.user!.userId,
       ]
     );
-    res.status(201).json({ ok: true });
+
+    // Lo que lavandería anota ("falta detergente"...) le llega al administrador como notificación.
+    // Una por día; si borra la nota, la notificación se resuelve sola.
+    const nota = (data.notas ?? '').trim();
+    const diaNum = Number(data.fecha.replace(/-/g, ''));
+    if (Number.isInteger(diaNum)) {
+      if (nota) {
+        await db.query(
+          `INSERT INTO notificaciones_sistema (tipo, titulo, mensaje, prioridad, entidad_tabla, entidad_id)
+           VALUES ('otro', 'Aviso de Lavandería', ?, 'advertencia', 'lavanderia_aviso', ?)
+           ON DUPLICATE KEY UPDATE
+             resuelta = IF(mensaje = VALUES(mensaje), resuelta, 0),
+             resuelta_en = IF(mensaje = VALUES(mensaje), resuelta_en, NULL),
+             creado_en = IF(mensaje = VALUES(mensaje), creado_en, NOW()),
+             mensaje = VALUES(mensaje)`,
+          [nota.slice(0, 500), diaNum]
+        );
+      } else {
+        await db.query(
+          "UPDATE notificaciones_sistema SET resuelta = 1, resuelta_en = NOW() WHERE entidad_tabla = 'lavanderia_aviso' AND entidad_id = ? AND resuelta = 0",
+          [diaNum]
+        );
+      }
+    }
+    res.status(bloqueado ? 200 : 201).json({ ok: true, bloqueado });
   })
 );
 

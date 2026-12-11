@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Sparkles,
   Clock,
@@ -10,6 +10,9 @@ import {
   AlertTriangle,
   Loader2,
   History,
+  ListChecks,
+  SlidersHorizontal,
+  BedDouble,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
@@ -19,7 +22,10 @@ import { Header } from '../components/layout/Header';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/dialogs/Modal';
+import { AsignarHabitaciones } from '../components/limpieza/AsignarHabitaciones';
 import { cn } from '../lib/cn';
+import ConfiguracionLimpiezaPage from './ConfiguracionLimpieza';
+import { ChecklistLimpieza } from './RecepcionChecklist';
 import type { LimpiezaRegistro, Rol } from '../types';
 
 const ESTADOS_LIMPIEZA = {
@@ -30,7 +36,73 @@ const ESTADOS_LIMPIEZA = {
   rechazada: { label: 'Rechazada', color: 'danger', icon: XCircle },
 } as const;
 
+type TabLimpieza = 'habitaciones' | 'actividades' | 'configuracion';
+
 export default function LimpiezaPage() {
+  const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  if (!user) return null;
+  const esAdmin = user.rol === 'admin';
+  const esLimpieza = user.rol === 'limpieza' || user.rol_secundario === 'limpieza';
+  const pedida = params.get('tab');
+  const tab: TabLimpieza = esAdmin && (pedida === 'actividades' || pedida === 'configuracion') ? pedida : 'habitaciones';
+
+  const TABS: Array<{ id: TabLimpieza; label: string; icon: typeof BedDouble; ayuda: string }> = [
+    { id: 'habitaciones', label: 'Habitaciones', icon: BedDouble, ayuda: 'Asigna las habitaciones del turno, valida lo que ya limpiaron y mira lo que falta.' },
+    { id: 'actividades', label: 'Actividades y productividad', icon: ListChecks, ayuda: 'Las actividades del día del personal de limpieza (tú las agregas) y cuántas habitaciones lleva cada una.' },
+    { id: 'configuracion', label: 'Configuración', icon: SlidersHorizontal, ayuda: 'Cuántas habitaciones debe limpiar cada turno, la temporada alta y las observaciones rápidas.' },
+  ];
+
+  return (
+    <>
+      <Header
+        title="Limpieza"
+        description={esLimpieza ? 'Habitaciones que necesitan tu atención' : 'Flujo de limpieza, actividades y configuración'}
+        actions={
+          esAdmin ? (
+            <Link
+              to="/reportes-personal"
+              title="Abre Reportes de Personal para ver quién limpió cada habitación y cuánto tardó"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border-2 border-accent bg-accent/15 text-accent text-sm font-semibold hover:bg-accent hover:text-text-inverse transition"
+            >
+              <History className="size-4" />
+              <span className="flex flex-col leading-tight text-left">
+                <span>Ver historial de limpieza</span>
+                <span className="text-[11px] font-normal opacity-80">en Reportes de Personal</span>
+              </span>
+            </Link>
+          ) : undefined
+        }
+      />
+      {esAdmin && (
+        <div className="px-4 md:px-8 pt-4 space-y-2">
+          <div className="flex gap-1 border-b border-border-color overflow-x-auto">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setParams(t.id === 'habitaciones' ? {} : { tab: t.id })}
+                className={cn(
+                  'flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition whitespace-nowrap',
+                  tab === t.id ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'
+                )}
+              >
+                <t.icon className="size-4" />
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm text-text-secondary">{TABS.find((t) => t.id === tab)?.ayuda}</p>
+        </div>
+      )}
+      {tab === 'habitaciones' && <LimpiezaOperativa />}
+      {tab === 'actividades' && <div className="p-4 md:p-8"><ChecklistLimpieza esAdmin /></div>}
+      {tab === 'configuracion' && <ConfiguracionLimpiezaPage embedded />}
+    </>
+  );
+}
+
+function LimpiezaOperativa() {
   const { user } = useAuth();
   const { on } = useSocket();
 
@@ -71,21 +143,11 @@ export default function LimpiezaPage() {
   const porValidar = registros.filter((r) => r.estado === 'completada_por_limpieza');
   const muestraBanner = (user.rol === 'recepcionista' || user.rol === 'admin') && porValidar.length > 0;
 
-  const esLimpieza = user.rol === 'limpieza' || user.rol_secundario === 'limpieza';
-
   return (
     <>
-      <Header
-        title="Limpieza"
-        description={esLimpieza ? 'Habitaciones que necesitan tu atención' : 'Flujo de limpieza y validación'}
-        actions={
-          <Link to="/reportes-personal" className="text-xs font-medium text-accent hover:underline flex items-center gap-1.5">
-            <History className="size-3.5" />Ver historial en Reportes de Personal
-          </Link>
-        }
-      />
-
       <div className="flex-1 p-4 md:p-8 space-y-4">
+        {(user.rol === 'admin' || user.rol === 'recepcionista') && <AsignarHabitaciones />}
+
         <div className="flex items-center gap-2">
           <Sparkles className="size-4 text-accent" />
           <p className="text-sm font-medium text-text-primary">Pendientes</p>

@@ -11,7 +11,8 @@ import { z } from 'zod';
 import { db } from '../config/db.js';
 import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { BadRequestError, NotFoundError } from '../utils/errors.js';
 import { hoyLocal } from '../utils/fecha.js';
 
 export const mantenimientoRouter = Router();
@@ -140,5 +141,110 @@ mantenimientoRouter.get(
        ORDER BY ma.fecha_asignada DESC`
     );
     res.json(rows);
+  })
+);
+
+// ============================================================================
+// Actividades de mantenimiento para el PERSONAL DE LIMPIEZA
+// GET /api/mantenimiento/mis-tareas — lo que le toca hoy a quien trabaja: las actividades de las
+// habitaciones que tiene asignadas hoy y que ya vencen (o vencen en los próximos 7 días), más lo
+// que el administrador le asignó a mano. El administrador conserva el control (asigna, agrega y quita).
+// ============================================================================
+mantenimientoRouter.get(
+  '/mis-tareas',
+  requireRole('admin', 'limpieza'),
+  asyncHandler(async (req, res) => {
+    const uid = req.user!.userId;
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT h.id AS habitacion_id, h.numero AS habitacion_numero, h.piso,
+              t.id AS tarea_id, t.nombre AS tarea_nombre, t.periodicidad,
+              ult.fecha_realizado, ult.fecha_proxima,
+              CASE WHEN ult.fecha_proxima IS NULL OR ult.fecha_proxima < CURDATE() THEN 1 ELSE 0 END AS vencido,
+              EXISTS (SELECT 1 FROM mantenimiento_asignaciones a
+                      WHERE a.habitacion_id = h.id AND a.tarea_id = t.id AND a.completada = 0 AND a.asignado_a = ?) AS asignada
+       FROM habitaciones h
+       CROSS JOIN mantenimiento_tareas t
+       LEFT JOIN (
+         SELECT mr.habitacion_id, mr.tarea_id, mr.fecha_realizado, mr.fecha_proxima
+         FROM mantenimiento_registro mr
+         JOIN (SELECT habitacion_id, tarea_id, MAX(fecha_realizado) AS mx FROM mantenimiento_registro GROUP BY habitacion_id, tarea_id) u
+           ON u.habitacion_id = mr.habitacion_id AND u.tarea_id = mr.tarea_id AND u.mx = mr.fecha_realizado
+       ) ult ON ult.habitacion_id = h.id AND ult.tarea_id = t.id
+       WHERE h.activo = TRUE AND t.activo = 1
+         AND (
+           h.id IN (SELECT habitacion_id FROM limpieza_asignaciones WHERE fecha = CURDATE() AND usuario_id = ?)
+           OR EXISTS (SELECT 1 FROM mantenimiento_asignaciones a2
+                      WHERE a2.habitacion_id = h.id AND a2.tarea_id = t.id AND a2.completada = 0 AND a2.asignado_a = ?)
+         )
+       ORDER BY asignada DESC, vencido DESC, ult.fecha_proxima, h.numero, t.nombre`,
+      [uid, uid, uid]
+    );
+    // Lo que nunca se registró no se vuelca todo de golpe: como mucho 2 por habitación (las asignadas a mano siempre)
+    const nuncaPorHab = new Map<number, number>();
+    const items = rows.filter((r) => {
+      if (Number(r.asignada) === 1) return true;
+      if (r.fecha_proxima === null) {
+        const n = (nuncaPorHab.get(r.habitacion_id) ?? 0) + 1;
+        nuncaPorHab.set(r.habitacion_id, n);
+        return n <= 2;
+      }
+      const limite = new Date(); limite.setDate(limite.getDate() + 7);
+      return new Date(String(r.fecha_proxima)) <= limite;
+    });
+    res.json(items.map((r) => ({ ...r, vencido: Number(r.vencido) === 1, asignada: Number(r.asignada) === 1 })));
+  })
+);
+
+// ----------------------------------------------------------------------------
+// Catálogo de actividades (solo administrador): agregar, cambiar y quitar
+// ----------------------------------------------------------------------------
+const tareaSchema = z.object({
+  nombre: z.string().trim().min(3).max(100),
+  periodicidad: z.enum(['mensual', 'semestral', 'anual']),
+  descripcion: z.string().trim().max(255).nullable().optional(),
+});
+
+mantenimientoRouter.post(
+  '/tareas',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const d = tareaSchema.parse(req.body);
+    const [dup] = await db.query<RowDataPacket[]>('SELECT id, activo FROM mantenimiento_tareas WHERE nombre = ? AND periodicidad = ?', [d.nombre, d.periodicidad]);
+    if (dup[0]) {
+      if (Number(dup[0].activo) === 1) throw new BadRequestError('Esa actividad ya existe con esa frecuencia');
+      await db.query('UPDATE mantenimiento_tareas SET activo = 1, descripcion = ? WHERE id = ?', [d.descripcion ?? null, dup[0].id]);
+      res.status(201).json({ id: dup[0].id, ok: true, reactivada: true });
+      return;
+    }
+    const [r] = await db.query<ResultSetHeader>('INSERT INTO mantenimiento_tareas (nombre, periodicidad, descripcion) VALUES (?, ?, ?)', [d.nombre, d.periodicidad, d.descripcion ?? null]);
+    res.status(201).json({ id: r.insertId, ok: true });
+  })
+);
+
+mantenimientoRouter.put(
+  '/tareas/:id',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const d = tareaSchema.partial().parse(req.body);
+    const campos: string[] = [];
+    const vals: unknown[] = [];
+    if (d.nombre !== undefined) { campos.push('nombre = ?'); vals.push(d.nombre); }
+    if (d.periodicidad !== undefined) { campos.push('periodicidad = ?'); vals.push(d.periodicidad); }
+    if (d.descripcion !== undefined) { campos.push('descripcion = ?'); vals.push(d.descripcion); }
+    if (campos.length === 0) { res.json({ ok: true }); return; }
+    const [r] = await db.query<ResultSetHeader>(`UPDATE mantenimiento_tareas SET ${campos.join(', ')} WHERE id = ?`, [...vals, Number(req.params.id)]);
+    if (r.affectedRows === 0) throw new NotFoundError('Actividad no encontrada');
+    res.json({ ok: true });
+  })
+);
+
+// "Quitar" = dejar de pedirla (se conserva el historial)
+mantenimientoRouter.delete(
+  '/tareas/:id',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const [r] = await db.query<ResultSetHeader>('UPDATE mantenimiento_tareas SET activo = 0 WHERE id = ?', [Number(req.params.id)]);
+    if (r.affectedRows === 0) throw new NotFoundError('Actividad no encontrada');
+    res.json({ ok: true });
   })
 );

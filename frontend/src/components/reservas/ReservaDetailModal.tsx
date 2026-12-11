@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { MetodoPagoFields, validarMetodoPago, type MetodoPagoExt } from '../cobros/MetodoPagoFields';
 import { toast } from 'sonner';
 import {
   Calendar,
@@ -27,6 +28,7 @@ import {
 } from '../../types';
 import { cn } from '../../lib/cn';
 import type { Reserva, EstadoReserva, EstadoPago } from '../../types';
+import { confirmar } from '../dialogs/ConfirmDialog';
 
 interface ReservaDetailModalProps {
   reserva: Reserva | null;
@@ -50,10 +52,32 @@ export function ReservaDetailModal({ reserva, onClose, onCheckOut }: ReservaDeta
   const [motivoDevolucion, setMotivoDevolucion] = useState('');
   const [busyDevolucion, setBusyDevolucion] = useState(false);
 
+  // Consumo de tienda sin cobrar: se cobra al hacer el check-out
+  const [consumoTotal, setConsumoTotal] = useState(0);
+  const [metodoConsumo, setMetodoConsumo] = useState<MetodoPagoExt>('efectivo');
+  const [numOpConsumo, setNumOpConsumo] = useState('');
+  const [telConsumo, setTelConsumo] = useState('');
+  const [confirmadoConsumo, setConfirmadoConsumo] = useState(false);
+
+  const reservaId = reserva?.id;
+  const habitacionId = reserva?.habitacion_id;
+  const abierta = reserva?.estado === 'activa' || reserva?.estado === 'fecha_abierta';
+  useEffect(() => {
+    setConsumoTotal(0);
+    setNumOpConsumo('');
+    setMetodoConsumo('efectivo');
+    if (!reservaId || !habitacionId || !abierta) return;
+    api.get<{ total: number }>(`/productos/ventas/pendientes/${habitacionId}`)
+      .then((d) => setConsumoTotal(Number(d?.total) || 0))
+      .catch(() => setConsumoTotal(0));
+  }, [reservaId, habitacionId, abierta]);
+
   if (!reserva) return null;
 
   const puedeCheckOut = reserva.estado === 'activa' || reserva.estado === 'fecha_abierta';
-  const puedeCancelar = reserva.estado === 'activa' || reserva.estado === 'fecha_abierta' || reserva.estado === 'no_show';
+  // Con el huésped ya hospedado no se cancela: se hace check-out o se extiende su estadía
+  const huespedHospedado = reserva.estado === 'activa' && new Date(reserva.fecha_check_in).getTime() <= Date.now();
+  const puedeCancelar = !huespedHospedado && (reserva.estado === 'activa' || reserva.estado === 'fecha_abierta' || reserva.estado === 'no_show');
   const montoPagado = Number(reserva.monto_pagado);
   const puedeDevolucion = reserva.estado === 'cancelada' && montoPagado > 0 && reserva.estado_pago !== 'reembolsado';
 
@@ -75,10 +99,19 @@ export function ReservaDetailModal({ reserva, onClose, onCheckOut }: ReservaDeta
   }
 
   const handleCheckOut = async () => {
-    if (!confirm(`¿Hacer check-out de la habitación ${reserva.habitacion_numero}? La habitación pasará a "por limpiar" automáticamente.`)) return;
+    const hayConsumo = consumoTotal > 0;
+    if (hayConsumo) {
+      const errorMP = validarMetodoPago(metodoConsumo, numOpConsumo, { confirmado: confirmadoConsumo, montoTotal: consumoTotal });
+      if (errorMP) { toast.error(errorMP); return; }
+    }
+    const aviso = hayConsumo ? ` Se cobrarán también S/ ${consumoTotal.toFixed(2)} de consumo de tienda.` : '';
+    if (!(await confirmar(`¿Hacer check-out de la habitación ${reserva.habitacion_numero}?${aviso} La habitación pasará a "por limpiar" automáticamente.`, { textoConfirmar: 'Hacer check-out' }))) return;
     setBusy(true);
     try {
-      await api.post(`/reservas/${reserva.id}/check-out`);
+      await api.post(
+        `/reservas/${reserva.id}/check-out`,
+        hayConsumo ? { cobro_consumo: { metodo_pago: metodoConsumo, numero_operacion: numOpConsumo.trim() || null } } : undefined
+      );
       toast.success(`Check-out realizado · Hab. ${reserva.habitacion_numero} pasó a limpieza`);
       onCheckOut();
     } catch (e) {
@@ -303,12 +336,21 @@ export function ReservaDetailModal({ reserva, onClose, onCheckOut }: ReservaDeta
           </div>
         )}
 
+        {puedeCheckOut && consumoTotal > 0 && (
+          <div className="bg-warning/10 border border-warning/40 rounded-md p-3 space-y-3">
+            <p className="text-sm text-text-primary">
+              Tiene <strong>S/ {consumoTotal.toFixed(2)}</strong> de consumo de tienda sin cobrar. Se cobra al hacer el check-out: elige cómo paga.
+            </p>
+            <MetodoPagoFields metodo={metodoConsumo} onMetodoChange={setMetodoConsumo} numeroOperacion={numOpConsumo} onNumeroOperacionChange={setNumOpConsumo} telefonoPago={telConsumo} onTelefonoPagoChange={setTelConsumo} montoTotal={consumoTotal} onConfirmadoChange={setConfirmadoConsumo} incluirOnline={false} idPrefix="consumo-salida" />
+          </div>
+        )}
+
         {/* Botones */}
         <div className="flex justify-end gap-2 pt-4 border-t border-border-color">
           <Button variant="outline" onClick={onClose}>Cerrar</Button>
           {puedeCheckOut && (
             <Button onClick={handleCheckOut} isLoading={busy}>
-              <LogOut className="size-4" />Hacer check-out
+              <LogOut className="size-4" />{consumoTotal > 0 ? `Cobrar S/ ${consumoTotal.toFixed(2)} y hacer check-out` : 'Hacer check-out'}
             </Button>
           )}
           {reserva.estado === 'check_out' && (

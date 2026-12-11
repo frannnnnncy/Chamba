@@ -27,7 +27,7 @@ export function AppLayout() {
   return (
     <div className="flex min-h-screen bg-bg-base">
       {/* Sidebar desktop */}
-      <div className="hidden lg:flex">
+      <div className="hidden lg:block sticky top-0 h-screen self-start shrink-0">
         <Sidebar />
       </div>
 

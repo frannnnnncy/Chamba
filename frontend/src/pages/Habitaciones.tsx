@@ -31,6 +31,7 @@ import { cn } from '../lib/cn';
 import { useAhora } from '../hooks/useAhora';
 import { minutosPasados, formatTiempoPasado } from '../lib/tiempoExtra';
 import type { Habitacion } from '../types';
+import { confirmar } from '../components/dialogs/ConfirmDialog';
 
 // El GET /habitaciones ya trae al huésped/reserva actual vía LEFT JOIN
 // (para el mapa del dashboard); acá reutilizamos esos mismos campos para
@@ -98,7 +99,7 @@ export default function HabitacionesPage() {
   }
 
   async function handleDesactivar(h: Habitacion) {
-    if (!confirm(`¿Desactivar la habitación ${h.numero}?\n\nQuedará marcada como "fuera de servicio".`)) return;
+    if (!(await confirmar(`¿Desactivar la habitación ${h.numero}?\n\nQuedará marcada como "fuera de servicio".`))) return;
     try {
       await api.patch(`/habitaciones/${h.id}/desactivar`);
       toast.success(`Habitación ${h.numero} desactivada`);

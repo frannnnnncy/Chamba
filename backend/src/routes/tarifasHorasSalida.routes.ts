@@ -41,6 +41,8 @@ const filaSchema = z.object({
   tipo_habitacion: tipoEnum,
   hora_entrada: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   hora_salida: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
+  /** 1 = la salida es al día siguiente ("hasta mañana 11:00") */
+  cruza_dia: z.union([z.boolean(), z.literal(0), z.literal(1)]).default(false),
   precio: z.number().min(0),
 });
 
@@ -50,12 +52,28 @@ tarifasHorasSalidaRouter.post(
   asyncHandler(async (req, res) => {
     const data = filaSchema.parse(req.body);
     await db.query(
-      `INSERT INTO tarifas_horas_salida (tipo_habitacion, hora_entrada, hora_salida, precio)
-       VALUES (?, ?, ?, ?)
+      `INSERT INTO tarifas_horas_salida (tipo_habitacion, hora_entrada, hora_salida, cruza_dia, precio)
+       VALUES (?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE precio = VALUES(precio), activo = 1`,
-      [data.tipo_habitacion, data.hora_entrada, data.hora_salida, data.precio]
+      [data.tipo_habitacion, data.hora_entrada, data.hora_salida, data.cruza_dia ? 1 : 0, data.precio]
     );
     res.status(201).json({ ok: true });
+  })
+);
+
+// PUT /api/tarifas-horas-salida/:id (admin) — cambia el precio de una celda de la matriz
+tarifasHorasSalidaRouter.put(
+  '/:id',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { precio } = z.object({ precio: z.number().min(0) }).parse(req.body);
+    const [result] = await db.query<ResultSetHeader>(
+      'UPDATE tarifas_horas_salida SET precio = ?, activo = 1 WHERE id = ?',
+      [precio, id]
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Tarifa no encontrada');
+    res.json({ ok: true });
   })
 );
 
@@ -64,6 +82,7 @@ const loteSchema = z.object({
   hora_entrada: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   filas: z.array(z.object({
     hora_salida: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
+    cruza_dia: z.boolean().optional(),
     precio: z.number().min(0),
   })).min(1),
 });
@@ -75,10 +94,10 @@ tarifasHorasSalidaRouter.post(
     const data = loteSchema.parse(req.body);
     for (const fila of data.filas) {
       await db.query(
-        `INSERT INTO tarifas_horas_salida (tipo_habitacion, hora_entrada, hora_salida, precio)
-         VALUES (?, ?, ?, ?)
+        `INSERT INTO tarifas_horas_salida (tipo_habitacion, hora_entrada, hora_salida, cruza_dia, precio)
+         VALUES (?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE precio = VALUES(precio), activo = 1`,
-        [data.tipo_habitacion, data.hora_entrada, fila.hora_salida, fila.precio]
+        [data.tipo_habitacion, data.hora_entrada, fila.hora_salida, fila.cruza_dia ? 1 : 0, fila.precio]
       );
     }
     res.status(201).json({ ok: true, guardadas: data.filas.length });

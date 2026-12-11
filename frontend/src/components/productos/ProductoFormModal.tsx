@@ -157,7 +157,7 @@ export function ProductoFormModal({
             />
           </div>
           <div>
-            <Label htmlFor="stock">Stock inicial</Label>
+            <Label htmlFor="stock">{editando ? 'Stock actual (corrección)' : 'Stock inicial'}</Label>
             <Input
               id="stock"
               type="number"
@@ -167,6 +167,11 @@ export function ProductoFormModal({
               onChange={(e) => update('stock', Number(e.target.value))}
               className="mt-1"
             />
+            {editando && (
+              <p className="text-xs text-text-muted mt-1">
+                Esto <strong>reemplaza</strong> el stock. Si llegó mercadería, usa el botón "Reponer stock" del producto.
+              </p>
+            )}
           </div>
           <div>
             <Label htmlFor="stock_minimo">Avisar cuando queden menos de</Label>

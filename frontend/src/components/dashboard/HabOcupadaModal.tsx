@@ -12,7 +12,6 @@ import {
   Globe,
   FileText,
   AlertCircle,
-  XCircle,
   Clock,
   Moon,
   Sparkles,
@@ -33,6 +32,7 @@ import {
   type MetodoPagoExt,
 } from '../cobros/MetodoPagoFields';
 import { cn } from '../../lib/cn';
+import { confirmar } from '../dialogs/ConfirmDialog';
 
 interface OcupanteInfo {
   reserva_id: number;
@@ -70,7 +70,7 @@ interface HabOcupadaModalProps {
   onCobroRapido?: (h: Habitacion, ocupante: OcupanteInfo) => void;
 }
 
-type PanelAbierto = 'cobro' | 'cancelar' | 'ext_horas' | 'ext_noches' | 'limpieza' | 'tienda' | null;
+type PanelAbierto = 'cobro' | 'ext_horas' | 'ext_noches' | 'limpieza' | 'tienda' | 'salida' | null;
 
 export function HabOcupadaModal({
   open,
@@ -84,6 +84,9 @@ export function HabOcupadaModal({
   const [loading, setLoading] = useState(false);
   const [busyCheckout, setBusyCheckout] = useState(false);
   const [panelAbierto, setPanelAbierto] = useState<PanelAbierto>(null);
+  // Hora de salida (los hooks siempre arriba, antes de cualquier 'return' anticipado)
+  const [salidaElegida, setSalidaElegida] = useState('');
+  const [busySalida, setBusySalida] = useState(false);
   const [cobroTiempoExtraAbierto, setCobroTiempoExtraAbierto] = useState(false);
 
   // Cobro saldo
@@ -94,8 +97,6 @@ export function HabOcupadaModal({
   const [busyCobro, setBusyCobro] = useState(false);
 
   // Cancelar
-  const [motivoCancelacion, setMotivoCancelacion] = useState('');
-  const [busyCancelar, setBusyCancelar] = useState(false);
 
   // Extensión de horas
   const [tarifasExtra, setTarifasExtra] = useState<TarifaExtra[]>([]);
@@ -192,10 +193,22 @@ export function HabOcupadaModal({
 
   const handleCheckout = async () => {
     if (!ocupante) return;
-    if (!confirm(`¿Hacer check-out de ${ocupante.nombres} ${ocupante.apellidos}?\nLa habitación quedará como "pendiente de limpieza".`)) return;
+    const hayConsumo = cuentaTienda.total > 0;
+    if (hayConsumo) {
+      // El consumo de tienda sin cobrar se cobra aquí, con el método que elija el huésped
+      const errorMP = validarMetodoPago(metodoPagoTienda, numOpTienda, { confirmado: confirmadoTienda, montoTotal: cuentaTienda.total });
+      if (errorMP) { toast.error(errorMP); return; }
+    }
+    const aviso = hayConsumo
+      ? `\nSe cobrarán también S/ ${cuentaTienda.total.toFixed(2)} de consumo de tienda.`
+      : '';
+    if (!(await confirmar(`¿Hacer check-out de ${ocupante.nombres} ${ocupante.apellidos}?${aviso}\nLa habitación quedará como "pendiente de limpieza".`, { textoConfirmar: 'Hacer check-out' }))) return;
     setBusyCheckout(true);
     try {
-      await api.post(`/reservas/${ocupante.reserva_id}/check-out`);
+      await api.post(
+        `/reservas/${ocupante.reserva_id}/check-out`,
+        hayConsumo ? { cobro_consumo: { metodo_pago: metodoPagoTienda, numero_operacion: numOpTienda.trim() || null } } : undefined
+      );
       toast.success(`Check-out completado · Hab. ${habitacion.numero}`);
       onCheckedOut?.();
       onClose();
@@ -248,19 +261,20 @@ export function HabOcupadaModal({
     }
   };
 
-  const handleCancelar = async () => {
-    if (!ocupante) return;
-    if (motivoCancelacion.trim().length < 3) { toast.error('El motivo debe tener al menos 3 caracteres'); return; }
-    setBusyCancelar(true);
+  const handleFijarSalida = async () => {
+    if (!ocupante || !salidaElegida) return;
+    setBusySalida(true);
     try {
-      await api.post(`/reservas/${ocupante.reserva_id}/cancelar`, { motivo: motivoCancelacion.trim() });
-      toast.success(`Reserva ${ocupante.codigo} cancelada`);
-      onCheckedOut?.();
-      onClose();
+      await api.post(`/reservas/${ocupante.reserva_id}/fijar-salida`, { fecha_check_out: salidaElegida });
+      toast.success('✓ Hora de salida guardada');
+      const data = await api.get<OcupanteInfo | null>(`/habitaciones/${habitacion.id}/ocupante`);
+      setOcupante(data);
+      setPanelAbierto(null);
+      setSalidaElegida('');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Error');
+      toast.error(err instanceof ApiError ? err.message : 'No se pudo guardar la hora de salida');
     } finally {
-      setBusyCancelar(false);
+      setBusySalida(false);
     }
   };
 
@@ -423,11 +437,16 @@ export function HabOcupadaModal({
                   <p className="text-text-muted">Check-in</p>
                   <p className="text-text-primary tabular-nums">{formatDate(ocupante.fecha_check_in)}</p>
                 </div>
-                {ocupante.fecha_check_out && (
+                {ocupante.fecha_check_out ? (
                   <div>
                     <p className="text-text-muted">Check-out previsto</p>
                     <p className="text-text-primary tabular-nums">{formatDate(ocupante.fecha_check_out)}</p>
                   </div>
+                ) : (
+                  <button type="button" onClick={() => togglePanel('salida')} className="text-left rounded-md border-2 border-dashed border-warning/60 bg-warning/10 px-2 py-1 hover:bg-warning/20">
+                    <p className="text-warning font-semibold">⚠ Sin hora de salida</p>
+                    <p className="text-text-primary underline">Definir a qué hora se va →</p>
+                  </button>
                 )}
               </div>
               <div className="flex gap-3 pt-1">
@@ -556,6 +575,37 @@ export function HabOcupadaModal({
               </PanelExpandible>
             )}
 
+            {/* Panel: definir / cambiar la hora de salida */}
+            <PanelExpandible open={panelAbierto === 'salida'} onToggle={() => togglePanel('salida')}
+              icon={<Clock className="size-4 text-warning" />}
+              titulo={ocupante.fecha_check_out ? 'Cambiar hora de salida' : 'Definir hora de salida'}
+              subtitulo={ocupante.fecha_check_out ? 'El cliente se queda más (o menos)' : 'Hoy no hay hora de salida'} color="warning"
+            >
+              <div className="space-y-3">
+                <p className="text-sm text-text-secondary">¿Hasta qué hora se queda el cliente? Con esto el sistema te avisa cuando se pase de hora.</p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {PRESETS_SALIDA.map((p) => {
+                    const f = proximaHora(p.h, p.m);
+                    return (
+                      <button key={p.label} type="button" onClick={() => setSalidaElegida(f.valor)}
+                        className={cn('p-2.5 rounded-lg border-2 text-left transition', salidaElegida === f.valor ? 'bg-warning text-slate-900 border-warning' : 'bg-bg-surface border-border-color hover:border-warning')}>
+                        <span className="block text-sm font-bold">{p.label}</span>
+                        <span className="block text-xs opacity-80">{f.cuando}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div>
+                  <Label htmlFor="salida-custom">O elige otra fecha y hora</Label>
+                  <Input id="salida-custom" type="datetime-local" value={salidaElegida} onChange={(e) => setSalidaElegida(e.target.value)} className="mt-1" />
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setPanelAbierto(null)} disabled={busySalida} className="flex-1">Cancelar</Button>
+                  <Button size="sm" onClick={handleFijarSalida} isLoading={busySalida} disabled={!salidaElegida} className="flex-1">Guardar hora de salida</Button>
+                </div>
+              </div>
+            </PanelExpandible>
+
             {/* Panel extensión/conversión noches */}
             <PanelExpandible open={panelAbierto === 'ext_noches'} onToggle={() => togglePanel('ext_noches')}
               icon={<Moon className="size-4 text-accent" />}
@@ -649,29 +699,6 @@ export function HabOcupadaModal({
               </PanelExpandible>
             )}
 
-            {/* Panel cancelar */}
-            <PanelExpandible open={panelAbierto === 'cancelar'} onToggle={() => togglePanel('cancelar')}
-              icon={<XCircle className="size-4 text-danger" />}
-              titulo="Cancelar reserva" subtitulo="No se puede deshacer" color="danger"
-            >
-              <div className="space-y-3">
-                <div>
-                  <Label htmlFor="motivo-cancelar">Motivo *</Label>
-                  <textarea id="motivo-cancelar" value={motivoCancelacion} onChange={e => setMotivoCancelacion(e.target.value)}
-                    placeholder="Ej: Cliente no se presentó, solicitó cancelación, etc."
-                    rows={3}
-                    className="w-full mt-1 px-3 py-2 rounded-md bg-bg-elevated border border-border-color text-text-primary placeholder:text-text-muted focus:outline-none focus:border-danger focus:ring-1 focus:ring-danger resize-none text-sm"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setPanelAbierto(null)} disabled={busyCancelar} className="flex-1">Cancelar</Button>
-                  <Button variant="danger" size="sm" onClick={handleCancelar} isLoading={busyCancelar} className="flex-1">
-                    <XCircle className="size-4" />Confirmar cancelación
-                  </Button>
-                </div>
-              </div>
-            </PanelExpandible>
-
             {/* Acciones */}
             <div className="flex flex-col gap-2 pt-2 border-t border-border-color">
               {onCobroRapido && (
@@ -682,8 +709,17 @@ export function HabOcupadaModal({
               <Button variant="outline" onClick={() => { onClose(); navigate(`/reservas?id=${ocupante.reserva_id}`); }} className="w-full">
                 <FileText className="size-4" />Ver detalles en módulo Reservas
               </Button>
+              {cuentaTienda.total > 0 && (
+                <div className="bg-warning/10 border border-warning/40 rounded-md p-3 space-y-3">
+                  <p className="text-sm text-text-primary">
+                    <ShoppingBag className="size-4 text-warning inline mr-1.5 -mt-0.5" />
+                    Tiene <strong>S/ {cuentaTienda.total.toFixed(2)}</strong> de consumo de tienda sin cobrar. Se cobra al hacer el check-out: elige cómo paga.
+                  </p>
+                  <MetodoPagoFields metodo={metodoPagoTienda} onMetodoChange={setMetodoPagoTienda} numeroOperacion={numOpTienda} onNumeroOperacionChange={setNumOpTienda} telefonoPago={telTienda} onTelefonoPagoChange={setTelTienda} montoTotal={cuentaTienda.total} onConfirmadoChange={setConfirmadoTienda} incluirOnline={false} idPrefix="salida" />
+                </div>
+              )}
               <Button onClick={handleCheckout} isLoading={busyCheckout} className="w-full">
-                <LogOut className="size-4" />Hacer check-out
+                <LogOut className="size-4" />{cuentaTienda.total > 0 ? `Cobrar S/ ${cuentaTienda.total.toFixed(2)} y hacer check-out` : 'Hacer check-out'}
               </Button>
             </div>
           </>
@@ -704,6 +740,27 @@ export function HabOcupadaModal({
     )}
     </>
   );
+}
+
+const PRESETS_SALIDA = [
+  { label: '11:00 pm', h: 23, m: 0 },
+  { label: '12:00 am', h: 0, m: 0 },
+  { label: '1:00 am', h: 1, m: 0 },
+  { label: '2:00 am', h: 2, m: 0 },
+  { label: '6:00 am', h: 6, m: 0 },
+  { label: '11:00 am', h: 11, m: 0 },
+];
+
+/** La próxima vez que el reloj marque esa hora (hoy si aún no pasó, si no mañana), en formato datetime-local */
+function proximaHora(h: number, m: number): { valor: string; cuando: string } {
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+  const p = (n: number) => String(n).padStart(2, '0');
+  const valor = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  const hoy = new Date();
+  const esHoy = d.toDateString() === hoy.toDateString();
+  return { valor, cuando: esHoy ? 'hoy' : 'mañana (' + d.toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric', month: 'short' }) + ')' };
 }
 
 function PanelExpandible({ open, onToggle, icon, titulo, subtitulo, color, children }: {

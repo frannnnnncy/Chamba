@@ -4,10 +4,20 @@ import type { RowDataPacket } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { COBERTURA_COBROS_JOIN, SIN_COBRO_SQL, ESTADOS_CONTADOS_SQL } from '../utils/ingresos.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { hoyLocal } from '../utils/fecha.js';
 
 export const reportesRouter = Router();
 
 reportesRouter.use(requireAuth, requireRole('admin', 'recepcionista'));
+
+// Recepción solo ve el movimiento de HOY (el administrador ve cualquier período)
+reportesRouter.use((req, _res, next) => {
+  if (req.user!.rol !== 'admin') {
+    const hoy = hoyLocal();
+    Object.defineProperty(req, 'query', { value: { ...req.query, desde: hoy, hasta: hoy }, writable: true, configurable: true });
+  }
+  next();
+});
 
 // ----------------------------------------------------------------------------
 // GET /api/reportes/ocupacion
@@ -217,6 +227,7 @@ reportesRouter.get(
 // ----------------------------------------------------------------------------
 reportesRouter.get(
   '/clientes-top',
+  requireRole('admin'),
   asyncHandler(async (_req, res) => {
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT id, nombres, apellidos, tipo_documento, numero_documento,
@@ -239,12 +250,12 @@ reportesRouter.get(
     const desde = typeof req.query.desde === 'string' && req.query.desde ? req.query.desde : null;
     const hasta = typeof req.query.hasta === 'string' && req.query.hasta ? req.query.hasta : null;
 
-    const turnos = [
-      { nombre: 'Ma�ana',  inicio: '07:00:00', fin: '13:00:00' },
-      { nombre: 'Tarde',   inicio: '13:00:00', fin: '18:00:00' },
-      { nombre: 'Noche',   inicio: '18:00:00', fin: '23:00:00' },
-      { nombre: 'Nochero', inicio: '23:00:00', fin: '07:00:00' },
-    ];
+    const [filasTurnos] = await db.query<RowDataPacket[]>(
+      "SELECT nombre, hora_inicio AS inicio, hora_fin AS fin FROM turnos WHERE area = 'recepcion' ORDER BY orden, id"
+    );
+    const turnos: Array<{ nombre: string; inicio: string; fin: string }> = filasTurnos.map((t) => ({
+      nombre: String(t.nombre), inicio: String(t.inicio).slice(0, 8), fin: String(t.fin).slice(0, 8),
+    }));
 
     const dateFilter: string[] = [];
     const dateParams: unknown[] = [];

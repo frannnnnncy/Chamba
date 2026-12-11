@@ -3,28 +3,28 @@ import { Check, X, Pencil, Loader2 } from 'lucide-react';
 import { cn } from '../../lib/cn';
 
 interface PrecioEditableProps {
-  /** Precio actual (puede ser null = no disponible) */
+  /** Precio actual (puede ser null = sin precio) */
   precio: number | null;
   /** Si lo guarda con éxito */
   onSave: (nuevoPrecio: number | null) => Promise<void>;
   /** Si quieres mostrar moneda */
   currency?: string;
-  /** Permite ponerlo a null (no disponible) */
+  /** Permite dejarlo vacío (null): quita el precio */
   allowNull?: boolean;
-  /** Texto para mostrar si está null */
+  /** Ya no se usa (una celda vacía siempre muestra "+ Agregar"); se mantiene para no romper otros usos */
   nullLabel?: string;
 }
 
 /**
  * Celda con precio que se puede editar haciendo click.
- * Muestra el precio en modo lectura y se transforma en input al hacer click.
+ * Se ve como un campo (borde y lápiz siempre visibles) y se transforma en input al hacer click.
+ * Si no tiene precio muestra "+ Agregar".
  */
 export function PrecioEditable({
   precio,
   onSave,
   currency = 'S/',
   allowNull = false,
-  nullLabel = '—',
 }: PrecioEditableProps) {
   const [editing, setEditing] = useState(false);
   const [valor, setValor] = useState(precio !== null ? String(precio) : '');
@@ -92,26 +92,27 @@ export function PrecioEditable({
   };
 
   if (!editing) {
+    // Se ve como un campo (borde + lápiz siempre visibles) para que se note que se puede editar
     return (
       <button
         type="button"
         onClick={() => setEditing(true)}
+        title={precio === null ? 'Sin precio: clic para agregarlo' : 'Clic para editar el precio'}
         className={cn(
-          'group w-full text-right px-2 py-1 rounded transition-colors',
-          'hover:bg-bg-elevated',
-          precio === null && 'text-text-muted italic'
+          'group w-full flex items-center justify-end gap-2 px-2.5 py-1.5 rounded-md border transition-colors cursor-text',
+          precio === null
+            ? 'border-dashed border-border-hover text-accent hover:border-accent hover:bg-accent/10'
+            : 'border-border-color bg-bg-elevated/60 hover:border-accent hover:bg-accent/10'
         )}
       >
-        <span className="inline-flex items-center gap-1.5">
-          {precio !== null ? (
-            <span className="tabular-nums text-text-primary font-medium">
-              {currency} {precio.toFixed(2)}
-            </span>
-          ) : (
-            <span>{nullLabel}</span>
-          )}
-          <Pencil className="size-3 opacity-0 group-hover:opacity-100 text-text-muted shrink-0" />
-        </span>
+        {precio !== null ? (
+          <span className="tabular-nums text-text-primary font-semibold">
+            {currency} {precio.toFixed(2)}
+          </span>
+        ) : (
+          <span className="text-xs font-medium">+ Agregar</span>
+        )}
+        <Pencil className="size-3.5 text-text-muted group-hover:text-accent shrink-0" />
       </button>
     );
   }

@@ -58,7 +58,7 @@ pagosTrabajadoresRouter.get(
   asyncHandler(async (req, res) => {
     const usuarioId = Number(req.params.usuarioId);
     const [rows] = await db.query<RowDataPacket[]>(
-      `SELECT r.id, r.usuario_id, r.tipo, r.horas_trabajadas, r.fecha_pago, r.monto_pagado, r.notas, r.creado_en,
+      `SELECT r.id, r.usuario_id, r.tipo, r.horas_trabajadas, r.dias_trabajados, r.fecha_pago, r.monto_pagado, r.notas, r.creado_en,
               CONCAT(u.nombres, ' ', u.apellidos) AS registrado_por_nombre
        FROM pagos_trabajadores_registro r
        JOIN usuarios u ON u.id = r.registrado_por
@@ -96,9 +96,10 @@ pagosTrabajadoresRouter.put(
 
 const registrarSchema = z.object({
   usuario_id: z.number().int().positive(),
-  tipo: z.enum(['regular', 'horas']).default('regular'),
+  tipo: z.enum(['regular', 'horas', 'dia']).default('regular'),
   monto_pagado: z.number().positive(),
   horas_trabajadas: z.number().positive().max(999).nullable().optional(),
+  dias_trabajados: z.number().positive().max(366).nullable().optional(),
   fecha_pago: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   notas: z.string().max(255).nullable().optional(),
 });
@@ -109,12 +110,13 @@ pagosTrabajadoresRouter.post(
   asyncHandler(async (req, res) => {
     const data = registrarSchema.parse(req.body);
     const [result] = await db.query<ResultSetHeader>(
-      `INSERT INTO pagos_trabajadores_registro (usuario_id, tipo, horas_trabajadas, fecha_pago, monto_pagado, notas, registrado_por)
-       VALUES (?, ?, ?, COALESCE(?, CURDATE()), ?, ?, ?)`,
+      `INSERT INTO pagos_trabajadores_registro (usuario_id, tipo, horas_trabajadas, dias_trabajados, fecha_pago, monto_pagado, notas, registrado_por)
+       VALUES (?, ?, ?, ?, COALESCE(?, CURDATE()), ?, ?, ?)`,
       [
         data.usuario_id,
         data.tipo,
         data.tipo === 'horas' ? data.horas_trabajadas ?? null : null,
+        data.tipo === 'dia' ? data.dias_trabajados ?? 1 : null,
         data.fecha_pago || null,
         data.monto_pagado,
         data.notas || null,

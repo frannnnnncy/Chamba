@@ -52,9 +52,12 @@ CREATE TABLE `almacen_distribucion` (
   `usuario_id` int(11) NOT NULL,
   `stock_id` int(11) NOT NULL,
   `cantidad` decimal(10,2) NOT NULL,
+  `nota` varchar(255) DEFAULT NULL,
+  `lote` varchar(24) DEFAULT NULL,
   `entregado_por` int(11) DEFAULT NULL,
   `creado_en` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
+  KEY `idx_dist_lote` (`lote`),
   KEY `fk_dist_stock` (`stock_id`),
   KEY `fk_dist_usuario` (`usuario_id`),
   KEY `fk_dist_entregado_por` (`entregado_por`),
@@ -318,6 +321,7 @@ CREATE TABLE `compras_frecuencia` (
   `precio` decimal(10,2) DEFAULT NULL,
   `frecuencia` enum('dias_5','2x_semana','mensual','semestral','anual') NOT NULL,
   `categoria` enum('insumos_limpieza','papeleria','gas','recepcion','otros') NOT NULL DEFAULT 'otros',
+  `stock_id` int(11) DEFAULT NULL,
   `ultima_compra` date DEFAULT NULL,
   `proxima_alerta` date DEFAULT NULL,
   `activo` tinyint(1) NOT NULL DEFAULT 1,
@@ -826,8 +830,9 @@ CREATE TABLE `pagos_trabajadores_config` (
 CREATE TABLE `pagos_trabajadores_registro` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `usuario_id` int(11) NOT NULL,
-  `tipo` enum('regular','horas') NOT NULL DEFAULT 'regular',
+  `tipo` enum('regular','horas','dia') NOT NULL DEFAULT 'regular',
   `horas_trabajadas` decimal(5,2) DEFAULT NULL,
+  `dias_trabajados` decimal(5,2) DEFAULT NULL,
   `fecha_pago` date NOT NULL,
   `monto_pagado` decimal(10,2) NOT NULL,
   `notas` varchar(255) DEFAULT NULL,
@@ -848,6 +853,9 @@ CREATE TABLE `periodos_especiales` (
   `tipo` enum('semana','fiestas','agosto','personalizado') NOT NULL,
   `fecha_inicio` date NOT NULL,
   `fecha_fin` date NOT NULL,
+  `recargo_monto` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `hora_desde` time DEFAULT NULL,
+  `hora_hasta` time DEFAULT NULL,
   `activo` tinyint(1) DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`)
@@ -1088,7 +1096,13 @@ BEGIN
 
     
     UPDATE clientes
-    SET tipo_cliente = 'frecuente'
+    SET tipo_cliente = 'frecuente',
+        descuento_monto = COALESCE((
+          SELECT CAST(valor AS DECIMAL(10,2))
+          FROM configuracion_hotel
+          WHERE clave = 'descuento_frecuente_monto'
+          LIMIT 1
+        ), 5.00)
     WHERE id = NEW.cliente_id
       AND total_estancias >= (
         SELECT CAST(valor AS UNSIGNED)
@@ -1514,4 +1528,107 @@ SET character_set_client = @saved_cs_client;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
+
+
+-- Historial de reposiciones de stock (ver migrations/2026_reposiciones_stock.sql)
+-- Historial de reposiciones de stock de los productos de venta (Tiendita / Cafetería):
+-- cada vez que llega mercadería se SUMA al stock y queda registrado quién, cuánto y cuándo.
+CREATE TABLE IF NOT EXISTS `reposiciones_stock` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `producto_id` int(11) NOT NULL,
+  `cantidad` int(11) NOT NULL,
+  `stock_antes` int(11) NOT NULL,
+  `stock_despues` int(11) NOT NULL,
+  `usuario_id` int(11) NOT NULL,
+  `nota` varchar(255) DEFAULT NULL,
+  `creado_en` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_repo_producto_fecha` (`producto_id`,`creado_en`),
+  CONSTRAINT `fk_repo_producto` FOREIGN KEY (`producto_id`) REFERENCES `productos` (`id`),
+  CONSTRAINT `fk_repo_usuario` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Limpieza: registro rápido, asignaciones y observaciones (ver migrations/2026_limpieza_registro_rapido.sql)
+-- Limpieza: registrar la limpieza de una habitación en pocos toques + cuota y observaciones configurables
+-- (punto 20 de MEJORAS-PENDIENTES.md). Se puede volver a correr sin problema.
+
+-- 1) Los turnos pueden desactivarse (sin borrarlos) y la cuota tiene un valor para temporada alta
+ALTER TABLE turnos ADD COLUMN activo TINYINT(1) NOT NULL DEFAULT 1;
+ALTER TABLE cuota_limpieza ADD COLUMN cantidad_temporada_alta INT(11) NULL DEFAULT NULL;
+
+-- 2) El registro de limpieza guarda en qué turno se hizo y con qué estado final
+ALTER TABLE limpieza_registros ADD COLUMN turno_id INT(11) NULL DEFAULT NULL;
+ALTER TABLE limpieza_registros ADD COLUMN estado_final ENUM('limpia','limpia_con_observacion','requiere_mantenimiento') NULL DEFAULT NULL;
+
+-- 3) Habitaciones asignadas a un turno (y opcionalmente a una trabajadora) cada día
+CREATE TABLE IF NOT EXISTS limpieza_asignaciones (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  fecha DATE NOT NULL,
+  turno_id INT(11) NOT NULL,
+  habitacion_id INT(11) NOT NULL,
+  usuario_id INT(11) NULL DEFAULT NULL,
+  creado_por INT(11) NULL DEFAULT NULL,
+  creado_en DATETIME NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_asignacion_dia (fecha, turno_id, habitacion_id),
+  KEY idx_asignacion_usuario (fecha, usuario_id),
+  CONSTRAINT fk_asig_turno FOREIGN KEY (turno_id) REFERENCES turnos (id) ON DELETE CASCADE,
+  CONSTRAINT fk_asig_habitacion FOREIGN KEY (habitacion_id) REFERENCES habitaciones (id) ON DELETE CASCADE,
+  CONSTRAINT fk_asig_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 4) Catálogo de observaciones rápidas (lo administra el admin) y lo que se envió a cada área
+CREATE TABLE IF NOT EXISTS limpieza_obs_catalogo (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  nombre VARCHAR(60) NOT NULL,
+  destino ENUM('mantenimiento','lavanderia','compras') NOT NULL,
+  activa TINYINT(1) NOT NULL DEFAULT 1,
+  orden INT(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_obs_nombre_destino (nombre, destino)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS limpieza_obs_enviadas (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  registro_id INT(11) NULL DEFAULT NULL,
+  habitacion_id INT(11) NOT NULL,
+  catalogo_id INT(11) NULL DEFAULT NULL,
+  texto VARCHAR(120) NOT NULL,
+  destino ENUM('mantenimiento','lavanderia','compras') NOT NULL,
+  prioridad ENUM('normal','urgente') NOT NULL DEFAULT 'normal',
+  creado_por INT(11) NULL DEFAULT NULL,
+  creado_en DATETIME NOT NULL DEFAULT current_timestamp(),
+  atendida TINYINT(1) NOT NULL DEFAULT 0,
+  atendida_en DATETIME NULL DEFAULT NULL,
+  PRIMARY KEY (id),
+  KEY idx_obs_destino (destino, atendida),
+  CONSTRAINT fk_obs_habitacion FOREIGN KEY (habitacion_id) REFERENCES habitaciones (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- Actividades del día del personal de LIMPIEZA (además de limpiar habitaciones): el administrador
+-- las agrega, renombra o quita; el personal las ve y las marca; todo queda con quién y a qué hora.
+CREATE TABLE IF NOT EXISTS `limpieza_checklist_items` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clave` varchar(60) NOT NULL,
+  `etiqueta` varchar(200) NOT NULL,
+  `orden` int(11) NOT NULL DEFAULT 0,
+  `activo` tinyint(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_limpieza_item_clave` (`clave`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `limpieza_checklist_diario` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `item_id` int(11) NOT NULL,
+  `fecha` date NOT NULL,
+  `completado` tinyint(1) NOT NULL DEFAULT 0,
+  `completado_por` int(11) DEFAULT NULL,
+  `completado_en` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_limpieza_item_fecha` (`item_id`,`fecha`),
+  KEY `fk_lcheck_usuario` (`completado_por`),
+  CONSTRAINT `fk_lcheck_item` FOREIGN KEY (`item_id`) REFERENCES `limpieza_checklist_items` (`id`),
+  CONSTRAINT `fk_lcheck_usuario` FOREIGN KEY (`completado_por`) REFERENCES `usuarios` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

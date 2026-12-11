@@ -5,3 +5,14 @@
 2026_corregir_enum_turno_manana.sql
 2026_tarifas_temporada_noche.sql
 2026_tiempo_extra_dias_stock_minimo.sql
+2026_tarifas_horas_precios_pdf_19_08.sql
+2026_reposiciones_stock.sql
+2026_limpieza_registro_rapido.sql
+2026_frecuentes_descuento_global.sql
+2026_almacen_entregas_detalle.sql
+2026_periodos_recargo.sql
+2026_limpieza_checklist.sql
+2026_pagos_trabajadores_por_dia.sql
+2026_mantenimiento_sin_duplicados.sql
+2026_lavanderia_correccion.sql
+2026_compras_vinculo_almacen.sql

@@ -137,6 +137,55 @@ reservasRouter.post(
 // dashboard de recepción). Debe ir ANTES de "/:id" para no ser interceptada
 // por ese parámetro.
 // ============================================================================
+// GET /api/reservas/conflicto?habitacion_id=&desde=&hasta=
+// ¿La habitación ya está ocupada o reservada en esas fechas? Devuelve la reserva que choca.
+reservasRouter.get(
+  '/conflicto',
+  asyncHandler(async (req, res) => {
+    const habitacionId = Number(req.query.habitacion_id);
+    const desde = String(req.query.desde ?? '');
+    const hasta = req.query.hasta ? String(req.query.hasta) : null;
+    if (!Number.isInteger(habitacionId) || habitacionId <= 0 || !/^\d{4}-\d{2}-\d{2}/.test(desde)) {
+      throw new BadRequestError('Indica la habitación y la fecha de entrada');
+    }
+    const [hab] = await db.query<RowDataPacket[]>('SELECT numero, estado_ocupacion FROM habitaciones WHERE id = ?', [habitacionId]);
+    if (!hab[0]) throw new NotFoundError('Habitación no encontrada');
+    const [cruces] = await db.query<RowDataPacket[]>(
+      `SELECT r.codigo, r.estado, r.fecha_check_in, r.fecha_check_out, CONCAT(c.nombres, ' ', c.apellidos) AS cliente
+       FROM reservas r JOIN clientes c ON c.id = r.cliente_id
+       WHERE r.habitacion_id = ? AND r.estado = 'activa'
+         AND r.fecha_check_in < COALESCE(?, DATE_ADD(?, INTERVAL 1 DAY))
+         AND COALESCE(r.fecha_check_out, DATE_ADD(r.fecha_check_in, INTERVAL 1 DAY)) > ?
+       ORDER BY r.fecha_check_in LIMIT 1`,
+      [habitacionId, hasta, desde, desde]
+    );
+    const llegaAhora = new Date(desde) <= new Date();
+    res.json({
+      habitacion_numero: hab[0].numero,
+      ocupada_ahora: llegaAhora && hab[0].estado_ocupacion === 'ocupada',
+      conflicto: cruces[0] ?? null,
+    });
+  })
+);
+
+// GET /api/reservas/proximas-por-habitacion — la próxima reserva activa de cada habitación
+// (para avisar, al elegir habitación, que ya tiene una reserva más adelante)
+reservasRouter.get(
+  '/proximas-por-habitacion',
+  asyncHandler(async (_req, res) => {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT r.habitacion_id, r.codigo, r.fecha_check_in, r.fecha_check_out
+       FROM reservas r
+       WHERE r.estado = 'activa'
+         AND COALESCE(r.fecha_check_out, DATE_ADD(r.fecha_check_in, INTERVAL 1 DAY)) > NOW()
+       ORDER BY r.fecha_check_in`
+    );
+    const porHab = new Map<number, RowDataPacket>();
+    for (const r of rows) if (!porHab.has(Number(r.habitacion_id))) porHab.set(Number(r.habitacion_id), r);
+    res.json([...porHab.values()]);
+  })
+);
+
 reservasRouter.get(
   '/pasadas-de-hora',
   asyncHandler(async (_req, res) => {
@@ -356,6 +405,10 @@ const recepcionExpressSchema = z
     tipo_estancia: z.enum(['por_noche', 'por_horas']),
     noches: z.number().int().positive().nullable().optional(),
     horas: z.number().int().positive().nullable().optional(),
+    /** Hora a la que se va el huésped (estancias por horas), según la lista de tarifas */
+    hora_salida: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).nullable().optional(),
+    /** La salida es al día siguiente (ej. "hasta mañana 11:00") */
+    cruza_dia: z.boolean().optional(),
     precio_total: z.number().positive(),
     notas: z.string().nullable().optional(),
     metodo_pago: z.enum(['efectivo', 'tarjeta', 'yape', 'plin', 'transferencia']),
@@ -409,6 +462,9 @@ reservasRouter.post(
         clienteId = data.cliente_id;
       } else if (data.cliente_nuevo) {
         const cn = data.cliente_nuevo;
+        if (cn.tipo_documento === 'DNI' && !/^\d{8}$/.test(cn.numero_documento)) {
+          throw new BadRequestError('El DNI debe tener exactamente 8 números');
+        }
         const [dup] = await conn.query<RowDataPacket[]>('SELECT id FROM clientes WHERE tipo_documento = ? AND numero_documento = ?', [cn.tipo_documento, cn.numero_documento]);
         const existente = dup[0];
         if (existente) {
@@ -462,6 +518,14 @@ reservasRouter.post(
           Number.isFinite(minCheckOut) ? minCheckOut : 0,
           0, 0
         );
+      } else if (data.hora_salida) {
+        // Por horas: la salida es la hora elegida (hoy, o mañana si cruza el día)
+        const [hs, ms] = data.hora_salida.split(':').map(Number);
+        if (data.cruza_dia) checkOut.setDate(checkOut.getDate() + 1);
+        checkOut.setHours(hs ?? 0, ms ?? 0, 0, 0);
+        if (checkOut.getTime() <= ahora.getTime()) {
+          throw new BadRequestError('La hora de salida elegida ya pasó. Elige una hora posterior a la actual.');
+        }
       } else {
         checkOut.setHours(checkOut.getHours() + (data.horas ?? 1));
       }
@@ -557,10 +621,29 @@ reservasRouter.post(
 // ============================================================================
 // POST /api/reservas/:id/check-out
 // ============================================================================
+// Si la reserva tiene consumo de tienda sin cobrar (cargado a la habitación), el check-out lo cobra en el
+// mismo paso: hay que indicar con qué método paga (cobro_consumo). Sin eso responde 409 con el monto.
+const checkOutSchema = z.object({
+  cobro_consumo: z
+    .object({
+      metodo_pago: z.enum(['efectivo', 'tarjeta', 'yape', 'plin', 'transferencia']),
+      numero_operacion: z.string().max(50).nullable().optional(),
+    })
+    .optional(),
+});
+
 reservasRouter.post(
   '/:id/check-out',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
+    const { cobro_consumo } = checkOutSchema.parse(req.body ?? {});
+    if (
+      cobro_consumo &&
+      ['yape', 'plin', 'transferencia'].includes(cobro_consumo.metodo_pago) &&
+      !cobro_consumo.numero_operacion
+    ) {
+      throw new BadRequestError('Para Yape, Plin o Transferencia es obligatorio el N° de operación');
+    }
 
     const [reservas] = await db.query<RowDataPacket[]>(
       `SELECT id, codigo, habitacion_id, estado FROM reservas WHERE id = ?`, [id]
@@ -574,6 +657,29 @@ reservasRouter.post(
     const conn = (await db.getConnection()) as PoolConnection;
     try {
       await conn.beginTransaction();
+
+      const [consumo] = await conn.query<RowDataPacket[]>(
+        `SELECT COALESCE(SUM(subtotal), 0) AS total FROM ventas_productos WHERE reserva_id = ? AND pagado = 0 FOR UPDATE`,
+        [id]
+      );
+      const consumoPendiente = Number(consumo[0]?.total) || 0;
+      if (consumoPendiente > 0 && !cobro_consumo) {
+        await conn.rollback();
+        res.status(409).json({
+          error: `Esta reserva tiene consumo de tienda sin cobrar: S/ ${consumoPendiente.toFixed(2)}. Cóbralo al hacer el check-out.`,
+          details: { codigo: 'CONSUMO_PENDIENTE', consumo_pendiente: consumoPendiente },
+        });
+        return;
+      }
+      if (consumoPendiente > 0 && cobro_consumo) {
+        await conn.query(
+          `UPDATE ventas_productos
+           SET metodo_pago = ?, numero_operacion = ?, pagado = 1, pagado_en = NOW()
+           WHERE reserva_id = ? AND pagado = 0`,
+          [cobro_consumo.metodo_pago, cobro_consumo.numero_operacion ?? null, id]
+        );
+      }
+
       await conn.query(`UPDATE reservas SET estado = 'check_out', fecha_check_out_real = NOW() WHERE id = ?`, [id]);
       await conn.query(`UPDATE habitaciones SET estado_ocupacion = 'disponible', estado_limpieza = 'sucia' WHERE id = ?`, [reserva.habitacion_id]);
       await conn.commit();
@@ -586,7 +692,7 @@ reservasRouter.post(
         console.warn('[check-out] socket error', err);
       }
 
-      res.json({ ok: true, codigo: reserva.codigo });
+      res.json({ ok: true, codigo: reserva.codigo, consumo_cobrado: consumoPendiente });
     } catch (err) {
       await conn.rollback();
       throw err;
@@ -611,13 +717,21 @@ reservasRouter.post(
     const { motivo, no_show } = cancelarSchema.parse(req.body);
 
     const [rows] = await db.query<RowDataPacket[]>(
-      'SELECT id, codigo, habitacion_id, estado FROM reservas WHERE id = ?', [id]
+      `SELECT r.id, r.codigo, r.habitacion_id, r.estado,
+              (r.estado = 'activa' AND r.fecha_check_in <= NOW() AND h.estado_ocupacion = 'ocupada') AS huesped_en_habitacion
+       FROM reservas r JOIN habitaciones h ON h.id = r.habitacion_id WHERE r.id = ?`, [id]
     );
     const reserva = rows[0];
     if (!reserva) throw new NotFoundError('Reserva no encontrada');
 
     if (reserva.estado === 'cancelada') throw new BadRequestError('La reserva ya está cancelada');
     if (reserva.estado === 'check_out') throw new BadRequestError('La reserva ya tiene check-out');
+
+    // Con el huésped ya en la habitación la reserva no se cancela: se termina con check-out
+    // (y si se pasó de su hora, se cobra tiempo extra o se extiende la estadía).
+    if (Number(reserva.huesped_en_habitacion) === 1 && !no_show) {
+      throw new BadRequestError('El huésped ya está en la habitación: no se puede cancelar. Haz el check-out, o extiende sus horas/noches si se queda más tiempo (se cobra el tiempo extra).');
+    }
 
     const nuevoEstado = no_show ? 'no_show' : 'cancelada';
     const etiqueta = no_show ? 'No se presentó' : 'Cancelada';
@@ -654,6 +768,56 @@ reservasRouter.post(
     }
 
     res.json({ ok: true, codigo: reserva.codigo });
+  })
+);
+
+// ============================================================================
+// POST /api/reservas/:id/fijar-salida — define (o cambia) la hora a la que se va el huésped.
+// Sirve, por ejemplo, para una estancia de fecha abierta que no tenía salida, o cuando el
+// cliente avisa "me quedo hasta la 1 de la madrugada". Así la alerta de "pasado de hora" avisa bien.
+// ============================================================================
+const fijarSalidaSchema = z.object({
+  fecha_check_out: z.string().regex(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/),
+});
+
+reservasRouter.post(
+  '/:id/fijar-salida',
+  requireRole('admin', 'recepcionista'),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { fecha_check_out } = fijarSalidaSchema.parse(req.body);
+
+    const [rows] = await db.query<RowDataPacket[]>(
+      'SELECT id, codigo, habitacion_id, estado, fecha_check_in FROM reservas WHERE id = ?',
+      [id]
+    );
+    const r = rows[0];
+    if (!r) throw new NotFoundError('Reserva no encontrada');
+    if (!['activa', 'fecha_abierta'].includes(String(r.estado))) {
+      throw new BadRequestError('Solo se puede fijar la salida de una estancia en curso');
+    }
+    const salida = new Date(fecha_check_out);
+    if (Number.isNaN(salida.getTime())) throw new BadRequestError('Fecha de salida inválida');
+    if (salida.getTime() <= Date.now()) throw new BadRequestError('La hora de salida debe ser posterior a la hora actual');
+    if (salida.getTime() <= new Date(r.fecha_check_in).getTime()) throw new BadRequestError('La salida debe ser posterior a la entrada');
+
+    // No debe chocar con otra reserva de la misma habitación
+    const [cruces] = await db.query<RowDataPacket[]>(
+      `SELECT codigo FROM reservas
+       WHERE habitacion_id = ? AND id <> ? AND estado = 'activa'
+         AND fecha_check_in < ? AND COALESCE(fecha_check_out, DATE_ADD(fecha_check_in, INTERVAL 1 DAY)) > ?
+       LIMIT 1`,
+      [r.habitacion_id, id, fecha_check_out, r.fecha_check_in]
+    );
+    if (cruces[0]) {
+      throw new BadRequestError(`Esa hora choca con la reserva ${cruces[0].codigo} de la misma habitación. Elige una salida más temprano.`);
+    }
+
+    await db.query(
+      `UPDATE reservas SET fecha_check_out = ?, notas = CONCAT(IFNULL(notas, ''), ' | Salida fijada: ', ?) WHERE id = ?`,
+      [fecha_check_out.replace('T', ' '), fecha_check_out.replace('T', ' ').slice(0, 16), id]
+    );
+    res.json({ ok: true, codigo: r.codigo, fecha_check_out });
   })
 );
 

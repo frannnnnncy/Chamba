@@ -45,6 +45,10 @@ import { tarifasHorasSalidaRouter } from './routes/tarifasHorasSalida.routes.js'
 import { cobrosHoraExtraRouter } from './routes/cobrosHoraExtra.routes.js';
 import { comunicadosRouter } from './routes/comunicados.routes.js';
 import { pagosTrabajadoresRouter } from './routes/pagosTrabajadores.routes.js';
+import { checklistItemsRouter } from './routes/checklistItems.routes.js';
+import { limpiezaRapidaRouter } from './routes/limpiezaRapida.routes.js';
+import { limpiezaChecklistRouter } from './routes/limpiezaChecklist.routes.js';
+import { limpiezaConfigRouter } from './routes/limpiezaConfig.routes.js';
 
 async function main() {
   await testDbConnection();
@@ -85,7 +89,8 @@ async function main() {
     productosRouter, categoriasTiendaRouter, notificacionesRouter, lavanderiaRouter, almacenRouter, cajaAperturaRouter, mantenimientoRouter,
     reportesRouter, configuracionRouter, cobrosRouter, cajaRouter, comprasInsumosRouter, presupuestoRouter, cuotaLimpiezaRouter,
     recepcionRouter, turnosRouter, calendarioRouter, lavanderiaChecklistRouter, observacionesRouter, reportesPersonalRouter,
-    tarifasHorasSalidaRouter, cobrosHoraExtraRouter, comunicadosRouter, pagosTrabajadoresRouter];
+    tarifasHorasSalidaRouter, cobrosHoraExtraRouter, comunicadosRouter, pagosTrabajadoresRouter, checklistItemsRouter,
+    limpiezaRapidaRouter, limpiezaConfigRouter];
   for (const ruta of todasLasRutas) {
     for (const nombre of ['id', 'habitacionId', 'incidenteId', 'acompananteId']) {
       ruta.param(nombre, (_req, _res, next, valor) => {
@@ -114,6 +119,8 @@ async function main() {
   app.use('/api/habitaciones', habitacionesRouter);
   app.use('/api/clientes', clientesRouter);
   app.use('/api/limpieza', limpiezaRouter);
+  app.use('/api/limpieza', limpiezaRapidaRouter);
+  app.use('/api/limpieza-config', limpiezaConfigRouter);
   app.use('/api/tarifas', tarifasRouter);
   app.use('/api/reservas', reservasRouter);
   app.use('/api/personal', personalRouter);
@@ -135,9 +142,11 @@ async function main() {
   app.use('/api/turnos', turnosRouter);
   app.use('/api/calendario', calendarioRouter);
   app.use('/api/lavanderia-checklist', lavanderiaChecklistRouter);
+  app.use('/api/limpieza-checklist', limpiezaChecklistRouter);
   app.use('/api/observaciones', observacionesRouter);
   app.use('/api/reportes-personal', reportesPersonalRouter);
   app.use('/api/tarifas-horas-salida', tarifasHorasSalidaRouter);
+  app.use('/api/checklist-items', checklistItemsRouter);
   app.use('/api/cobros-hora-extra', cobrosHoraExtraRouter);
   app.use('/api/comunicados', comunicadosRouter);
   app.use('/api/pagos-trabajadores', pagosTrabajadoresRouter);

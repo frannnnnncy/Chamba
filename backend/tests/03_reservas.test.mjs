@@ -137,6 +137,20 @@ describe('Llegada del huésped, no-show y cancelaciones', () => {
     assert.equal((await estadoHab(hab.id)).o, 'ocupada');
   });
 
+  it('con el huésped ya en la habitación NO se puede cancelar: solo check-out o extender', async () => {
+    const hab = await habitacionLibre();
+    const r = await crearReserva({ habitacionId: hab.id, clienteId: await crearCliente() });
+    assert.equal(r.status, 201, JSON.stringify(r.datos));
+    for (const quien of [admin, como('recepcion')]) {
+      const c = await quien.post(`/reservas/${r.datos.id}/cancelar`, { motivo: 'Fue un error' });
+      assert.equal(c.status, 400);
+      assert.match(c.datos.error, /check-out/i);
+    }
+    const [f] = await consulta('SELECT estado FROM reservas WHERE id = ?', [r.datos.id]);
+    assert.equal(f.estado, 'activa', 'la reserva sigue en curso');
+    assert.equal((await estadoHab(hab.id)).o, 'ocupada');
+  });
+
   it('cancelar dos veces → 400', async () => {
     const hab = await habitacionLibre();
     const r = await crearReserva({ habitacionId: hab.id, clienteId: await crearCliente(), entradaMin: 3 * 1440, salidaMin: 4 * 1440 });

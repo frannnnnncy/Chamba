@@ -17,6 +17,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { api, ApiError } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { Header } from '../components/layout/Header';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Input } from '../components/ui/Input';
@@ -64,9 +65,18 @@ const TURNOS_HORARIOS = [
   { nombre: 'Nochero', horario: '23:00 - 7:00', color: 'text-purple-400' },
 ];
 
+const AYUDA_TAB: Record<Tab, string> = {
+  resumen: 'Mira de un vistazo cuánto dinero entró, cuántas reservas hubo y qué tan llena estuvo la casa. Cambia el período arriba (Hoy, semana, mes).',
+  detallado: 'La lista de cada reserva del período, una por una, para revisar o descargar en Excel o PDF.',
+  global: 'Todo el dinero junto: lo de las habitaciones, la tienda y los cobros directos, separado por cómo pagó la gente.',
+  turnos: 'Cuánto se vendió en cada turno de recepción (mañana, tarde, noche) y qué recepcionista lo atendió.',
+};
+
 export default function ReportesPage() {
+  const { user } = useAuth();
+  const soloHoy = user?.rol !== 'admin'; // recepción solo ve el movimiento de hoy
   const [tab, setTab] = useState<Tab>('resumen');
-  const [periodo, setPeriodo] = useState<Periodo>('mes');
+  const [periodo, setPeriodo] = useState<Periodo>(soloHoy ? 'hoy' : 'mes');
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
 
@@ -101,7 +111,7 @@ export default function ReportesPage() {
       const [ocup, ing, top, res, trn] = await Promise.all([
         api.get<OcupacionDia[]>('/reportes/ocupacion' + q),
         api.get<ReporteIngresos>('/reportes/ingresos' + q),
-        api.get<ClienteTop[]>('/reportes/clientes-top'),
+        soloHoy ? Promise.resolve([] as ClienteTop[]) : api.get<ClienteTop[]>('/reportes/clientes-top'),
         api.get<ReservaDetalle[]>('/reservas' + q),
         api.get<TurnoData[]>('/reportes/turnos' + q),
       ]);
@@ -339,8 +349,19 @@ export default function ReportesPage() {
           ))}
         </div>
 
+        <div className="flex items-start gap-2 rounded-xl border border-info/40 bg-info/10 px-4 py-3 text-sm text-text-primary">
+          <span className="text-info text-lg leading-none">ⓘ</span>
+          <p>{AYUDA_TAB[tab]}</p>
+        </div>
+
+        {soloHoy && (
+          <div className="rounded-xl border-2 border-accent/40 bg-accent/10 p-3 text-sm text-text-primary">
+            📅 Estás viendo el movimiento de <strong>hoy</strong>. Los reportes de otros días los ve la administración.
+          </div>
+        )}
+
         {/* Selector de período */}
-        <Card>
+        {!soloHoy && <Card>
           <CardContent className="p-4 space-y-3">
             <Label>Período</Label>
             <div className="flex gap-2 flex-wrap">
@@ -362,7 +383,7 @@ export default function ReportesPage() {
               </div>
             )}
           </CardContent>
-        </Card>
+        </Card>}
 
         {loading && <div className="flex justify-center py-12"><Loader2 className="size-6 text-accent animate-spin" /></div>}
         {error && <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">Error: {error}</div>}
@@ -373,10 +394,10 @@ export default function ReportesPage() {
             {tab === 'resumen' && ingresos && (
               <div className="space-y-4">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <ResumenCard label="Ingresos totales" value={`S/ ${Number(ingresos.total_general).toFixed(2)}`} icon={DollarSign} tone="accent" />
-                  <ResumenCard label="Reservas" value={ingresos.reservas.num_reservas} icon={Calendar} tone="info" />
-                  <ResumenCard label="Ventas productos" value={ingresos.ventas.num_ventas} icon={TrendingUp} tone="success" />
-                  <ResumenCard label="Tasa ocupación" value={`${promedioOcupacion}%`} icon={BarChart3} tone="default" hint="Promedio del período" />
+                  <ResumenCard label="Dinero que entró" value={`S/ ${Number(ingresos.total_general).toFixed(2)}`} icon={DollarSign} tone="accent" hint="Habitaciones + tienda + cobros" />
+                  <ResumenCard label="Reservas" value={ingresos.reservas.num_reservas} icon={Calendar} tone="info" hint="Estancias registradas" />
+                  <ResumenCard label="Ventas de tienda" value={ingresos.ventas.num_ventas} icon={TrendingUp} tone="success" hint="Tiendita y cafetería" />
+                  <ResumenCard label="Ocupación" value={`${promedioOcupacion}%`} icon={BarChart3} tone="default" hint="% de habitaciones usadas (promedio)" />
                 </div>
 
                 {ingresos.por_metodo.length > 0 && (
@@ -385,10 +406,10 @@ export default function ReportesPage() {
                     <CardContent>
                       <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3">
                         {ingresos.por_metodo.filter(m => m.metodo_pago).map(m => (
-                          <div key={m.metodo_pago} className="bg-bg-elevated rounded-md p-3">
+                          <div key={m.metodo_pago} className="bg-bg-elevated rounded-md p-3 border-l-4 border-accent">
                             <p className="text-xs text-text-muted">{METODO_PAGO_LABEL[m.metodo_pago as MetodoPago] ?? m.metodo_pago}</p>
                             <p className="text-lg font-semibold text-text-primary tabular-nums mt-1">S/ {Number(m.total).toFixed(2)}</p>
-                            <p className="text-xs text-text-secondary">{m.num} cobro{m.num !== 1 ? 's' : ''}</p>
+                            <p className="text-xs text-text-secondary">{m.num} cobro{m.num !== 1 ? 's' : ''}{Number(ingresos.total_general) > 0 ? ` · ${Math.round((Number(m.total) / Number(ingresos.total_general)) * 100)}% del total` : ''}</p>
                           </div>
                         ))}
                       </div>
@@ -400,13 +421,18 @@ export default function ReportesPage() {
                   <Card>
                     <CardHeader><CardTitle className="flex items-center gap-2"><BarChart3 className="size-5 text-accent" />Ocupación por día</CardTitle></CardHeader>
                     <CardContent>
+                      <div className="flex flex-wrap gap-3 text-xs text-text-secondary mb-3">
+                        <span className="flex items-center gap-1"><span className="size-3 rounded bg-slate-500" />Poca (menos de 30%)</span>
+                        <span className="flex items-center gap-1"><span className="size-3 rounded bg-amber-500" />Media (30–69%)</span>
+                        <span className="flex items-center gap-1"><span className="size-3 rounded bg-emerald-600" />Alta (70% o más)</span>
+                      </div>
                       <div className="space-y-2">
                         {ocupacion.slice(0, 15).map(d => (
                           <div key={d.fecha} className="flex items-center gap-3">
                             <span className="text-xs text-text-secondary w-24 shrink-0 tabular-nums">{formatDate(d.fecha)}</span>
                             <div className="flex-1 h-6 bg-bg-elevated rounded overflow-hidden">
-                              <div className="h-full bg-accent/60 flex items-center px-2" style={{ width: `${d.tasa_ocupacion}%` }}>
-                                <span className="text-xs text-text-primary font-medium">{d.tasa_ocupacion}%</span>
+                              <div className={cn('h-full flex items-center px-2 min-w-[2.5rem]', d.tasa_ocupacion >= 70 ? 'bg-emerald-600' : d.tasa_ocupacion >= 30 ? 'bg-amber-500' : 'bg-slate-500')} style={{ width: `${Math.max(d.tasa_ocupacion, 6)}%` }}>
+                                <span className="text-xs text-white font-bold">{d.tasa_ocupacion}%</span>
                               </div>
                             </div>
                             <span className="text-xs text-text-secondary w-32 text-right tabular-nums shrink-0">
@@ -419,7 +445,7 @@ export default function ReportesPage() {
                   </Card>
                 )}
 
-                {topClientes.length > 0 && (
+                {!soloHoy && topClientes.length > 0 && (
                   <Card>
                     <CardHeader><CardTitle className="flex items-center gap-2"><Users className="size-5 text-accent" />Top clientes</CardTitle></CardHeader>
                     <CardContent className="p-0">
@@ -692,7 +718,7 @@ function ResumenCard({ label, value, icon: Icon, tone, hint }: {
   label: string; value: string | number; icon: typeof BarChart3;
   tone: 'default' | 'success' | 'info' | 'accent'; hint?: string;
 }) {
-  const colors = { default: 'bg-bg-elevated text-text-primary', success: 'bg-success/10 text-success', info: 'bg-info/10 text-info', accent: 'bg-accent/10 text-accent' }[tone];
+  const colors = { default: 'bg-slate-600 text-white', success: 'bg-emerald-600 text-white', info: 'bg-sky-600 text-white', accent: 'bg-accent text-text-inverse' }[tone];
   return (
     <Card>
       <CardContent className="p-4">

@@ -30,6 +30,8 @@ import {
 import { TIPO_HABITACION_LABEL } from '../../types';
 import type { Habitacion, Cliente, TipoDocumento, Producto } from '../../types';
 import { cn } from '../../lib/cn';
+import { limpiarDocumento, errorDocumento } from '../../lib/documento';
+import { formatFechaLocal } from '../../lib/fecha';
 
 interface RecepcionExpressModalProps {
   open: boolean;
@@ -224,11 +226,52 @@ export function RecepcionExpressModal({
     api.get<TarifaActual>(`/tarifas/precio-actual/${habitacion.tipo}`)
       .then((data) => {
         setTarifaActual(data);
-        setPrecioTotal(data.precio !== null ? Number(data.precio) : 0);
       })
       .catch(() => { setTarifaActual(null); toast.error('No se pudo cargar la tarifa por horas'); })
       .finally(() => setLoadingTarifa(false));
   }, [open, habitacion, tipoEstancia]);
+
+  // Lista de tarifas por hora (entrada → salida): la hora de salida elegida define el precio
+  const [opcionesSalida, setOpcionesSalida] = useState<Array<{ id: number; hora_salida: string; cruza_dia: number; precio: string }>>([]);
+  const [salidaSel, setSalidaSel] = useState<{ id: number; hora_salida: string; cruza_dia: number; precio: string } | null>(null);
+  const [recargoHoy, setRecargoHoy] = useState<{ total: number; nombres: string[] }>({ total: 0, nombres: [] });
+  const horaEntradaFila = `${String(horaActual.getHours()).padStart(2, '0')}:00:00`;
+  // Hora de salida cuando el precio sale de la franja (no hay fila en la lista de tarifas para esta hora de entrada)
+  const [salidaManual, setSalidaManual] = useState('');
+  const hhmmAhoraExpress = `${String(horaActual.getHours()).padStart(2, '0')}:${String(horaActual.getMinutes()).padStart(2, '0')}`;
+  const cruzaManual = !!salidaManual && salidaManual <= hhmmAhoraExpress; // si esa hora ya pasó hoy, es mañana
+
+  useEffect(() => {
+    setSalidaSel(null);
+    setSalidaManual(''); // cada vez que se abre o cambia de habitación se vuelve a proponer la hora de la franja
+    if (!open || !habitacion || tipoEstancia !== 'por_horas') { setOpcionesSalida([]); return; }
+    api.get<Array<{ id: number; hora_entrada: string; hora_salida: string; cruza_dia: number; precio: string }>>(`/tarifas-horas-salida?tipo=${habitacion.tipo}`)
+      .then((filas) => setOpcionesSalida(
+        filas.filter((f) => f.hora_entrada === horaEntradaFila)
+          .sort((a, b) => a.cruza_dia - b.cruza_dia || a.hora_salida.localeCompare(b.hora_salida))
+      ))
+      .catch(() => setOpcionesSalida([]));
+    const hoy = formatFechaLocal(new Date());
+    const hhmmAhora = `${String(horaActual.getHours()).padStart(2, '0')}:${String(horaActual.getMinutes()).padStart(2, '0')}`;
+    api.get<{ total: number; items: Array<{ nombre: string }> }>(`/tarifas/recargos-activos?fecha=${hoy}&hora=${hhmmAhora}`)
+      .then((r) => setRecargoHoy({ total: r.total, nombres: r.items.map((i) => i.nombre) }))
+      .catch(() => setRecargoHoy({ total: 0, nombres: [] }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, habitacion, tipoEstancia, horaEntradaFila]);
+
+  // El total sale de la salida elegida (+ recargo por fiestas si lo hay); si no hay lista, de la franja antigua
+  useEffect(() => {
+    if (tipoEstancia !== 'por_horas') return;
+    if (salidaSel) setPrecioTotal(Number(salidaSel.precio) + recargoHoy.total);
+    else if (opcionesSalida.length > 0) setPrecioTotal(0);
+    else if (tarifaActual?.disponible && tarifaActual.precio !== null) setPrecioTotal(Number(tarifaActual.precio));
+  }, [salidaSel, opcionesSalida, tarifaActual, tipoEstancia, recargoHoy]);
+
+  useEffect(() => {
+    if (tipoEstancia !== 'por_horas' || opcionesSalida.length > 0 || !tarifaActual) return;
+    const FIN_FRANJA: Record<string, string> = { hasta_12: '12:00', hasta_19: '19:00', hasta_22: '22:00', madrugada: '11:00' };
+    setSalidaManual((prev) => prev || FIN_FRANJA[tarifaActual.franja] || '');
+  }, [tipoEstancia, opcionesSalida, tarifaActual]);
 
   useEffect(() => {
     if (!habitacion || tipoEstancia !== 'por_noche') return;
@@ -242,12 +285,28 @@ export function RecepcionExpressModal({
       .catch(() => setResultados([]));
   }, [debounced]);
 
+  // Horas que dura la estancia hasta la salida elegida (mínimo 1)
+  const horasDeEstancia = (() => {
+    const origen = salidaSel
+      ? { hora: salidaSel.hora_salida, cruza: !!salidaSel.cruza_dia }
+      : salidaManual ? { hora: salidaManual, cruza: cruzaManual } : null;
+    if (!origen) return 1;
+    const [h, m] = origen.hora.split(':').map(Number);
+    const salidaMin = (h ?? 0) * 60 + (m ?? 0) + (origen.cruza ? 1440 : 0);
+    const ahoraMin = horaActual.getHours() * 60 + horaActual.getMinutes();
+    return Math.max(1, Math.ceil((salidaMin - ahoraMin) / 60));
+  })();
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!habitacion) return;
     if (!cliente && !modoNuevo && !modoLibre) { toast.error('Selecciona o registra un cliente'); return; }
     if (modoLibre && comentarioLibre.trim().length < 5) {
       toast.error('Escribe un comentario (mínimo 5 caracteres) explicando por qué no se registran los datos'); return;
+    }
+    if (modoNuevo) {
+      const errDoc = errorDocumento(nuevoTipoDoc, nuevoNumeroDoc);
+      if (errDoc) { toast.error(errDoc); return; }
     }
     if (modoNuevo && (!nuevoNumeroDoc.trim() || !nuevoNombres.trim() || !nuevoApellidos.trim())) {
       toast.error('Llena documento, nombres y apellidos del cliente'); return;
@@ -257,8 +316,14 @@ export function RecepcionExpressModal({
       toast.error('Tienes un acompañante escrito sin agregar: pulsa "Agregar" o bórralo antes de registrar'); return;
     }
     if (precioTotal <= 0) { toast.error('El precio total debe ser mayor a 0'); return; }
-    if (tipoEstancia === 'por_horas' && tarifaActual && !tarifaActual.disponible) {
-      toast.error('No hay tarifa disponible para la franja horaria actual'); return;
+    if (tipoEstancia === 'por_horas' && opcionesSalida.length > 0 && !salidaSel) {
+      toast.error('Elige a qué hora se va el huésped: esa hora define el precio'); return;
+    }
+    if (tipoEstancia === 'por_horas' && opcionesSalida.length === 0 && !salidaManual) {
+      toast.error('Indica a qué hora se va el huésped'); return;
+    }
+    if (tipoEstancia === 'por_horas' && opcionesSalida.length === 0 && tarifaActual && !tarifaActual.disponible) {
+      toast.error('No hay tarifa disponible para esta hora. Puedes ingresar el precio manualmente.'); return;
     }
     const totalACobrar = precioTotal + totalConsumos;
     const errorMP = validarMetodoPago(metodoPago, numeroOperacion, { confirmado: pagoConfirmado, montoTotal: totalACobrar });
@@ -270,7 +335,9 @@ export function RecepcionExpressModal({
       const payload: Record<string, unknown> = {
         habitacion_id: habitacion.id, tipo_estancia: tipoEstancia,
         noches: tipoEstancia === 'por_noche' ? noches : null,
-        horas: tipoEstancia === 'por_horas' ? 1 : null,
+        horas: tipoEstancia === 'por_horas' ? horasDeEstancia : null,
+        hora_salida: tipoEstancia === 'por_horas' ? (salidaSel ? salidaSel.hora_salida.slice(0, 5) : salidaManual || null) : null,
+        cruza_dia: tipoEstancia === 'por_horas' ? (salidaSel ? !!salidaSel.cruza_dia : cruzaManual) : false,
         precio_total: precioTotal, notas: (() => {
           const arts = [
             articulos.papel && 'Papel higiénico',
@@ -378,7 +445,7 @@ export function RecepcionExpressModal({
                   <option value="DNI">DNI</option><option value="CI">CI</option>
                   <option value="Pasaporte">Pasaporte</option><option value="Otros">Otros</option>
                 </select>
-                <Input value={nuevoNumeroDoc} onChange={(e) => setNuevoNumeroDoc(e.target.value)} placeholder="N° documento *" className="col-span-2 h-9" />
+                <Input value={nuevoNumeroDoc} onChange={(e) => setNuevoNumeroDoc(limpiarDocumento(nuevoTipoDoc, e.target.value))} inputMode={nuevoTipoDoc === 'DNI' ? 'numeric' : 'text'} maxLength={nuevoTipoDoc === 'DNI' ? 8 : 20} placeholder={nuevoTipoDoc === 'DNI' ? 'DNI (8 números) *' : 'N° documento *'} className="col-span-2 h-9" />
                 <Input value={nuevoNombres} onChange={(e) => setNuevoNombres(e.target.value)} placeholder="Nombres *" className="h-9" />
                 <Input value={nuevoApellidos} onChange={(e) => setNuevoApellidos(e.target.value)} placeholder="Apellidos *" className="col-span-2 h-9" />
                 <Input value={nuevaNacionalidad} onChange={(e) => setNuevaNacionalidad(e.target.value)} placeholder="Nacionalidad" className="h-9" />
@@ -480,7 +547,7 @@ export function RecepcionExpressModal({
             <button type="button" onClick={() => setTipoEstancia('por_horas')}
               className={cn('p-3 rounded-md border text-left transition', tipoEstancia === 'por_horas' ? 'bg-accent/10 border-accent/50' : 'bg-bg-elevated border-border-color hover:border-accent/30')}>
               <div className="flex items-center gap-2 mb-1"><Clock className="size-4 text-accent" /><span className="text-sm font-medium text-text-primary">Por horas</span></div>
-              <p className="text-xs text-text-secondary">Tarifa según franja horaria</p>
+              <p className="text-xs text-text-secondary">Tú eliges a qué hora se va</p>
             </button>
           </div>
 
@@ -510,12 +577,44 @@ export function RecepcionExpressModal({
                   {horaActual.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
-              {loadingTarifa ? (
+              {opcionesSalida.length > 0 && (
+                <div className="p-3 rounded-md border-2 border-accent/40 bg-accent/5 space-y-2">
+                  <p className="text-sm font-semibold text-text-primary">¿A qué hora se va el huésped? <span className="text-danger">*</span></p>
+                  <p className="text-xs text-text-secondary">Entra ahora ({horaActual.toLocaleTimeString('es-PE', { hour: 'numeric', minute: '2-digit' })}). La hora de salida define el precio según la lista de tarifas.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {opcionesSalida.map((o) => {
+                      const sel = salidaSel?.id === o.id;
+                      const [hh, mm] = o.hora_salida.split(':').map(Number);
+                      const etiqueta = new Date(2000, 0, 1, hh ?? 0, mm ?? 0).toLocaleTimeString('es-PE', { hour: 'numeric', minute: '2-digit' });
+                      return (
+                        <button
+                          key={o.id}
+                          type="button"
+                          onClick={() => setSalidaSel(o)}
+                          className={cn('px-3 py-2 rounded-lg border-2 text-left transition', sel ? 'bg-accent text-text-inverse border-accent' : 'bg-bg-surface border-border-color hover:border-accent')}
+                        >
+                          <span className="block text-sm font-bold">{etiqueta}{o.cruza_dia ? ' (día siguiente)' : ''}</span>
+                          <span className={cn('block text-xs tabular-nums', sel ? 'opacity-90' : 'text-text-secondary')}>S/ {Number(o.precio).toFixed(2)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {salidaSel ? (
+                    <p className="text-sm font-semibold text-success">
+                      ✓ Entra {horaActual.toLocaleTimeString('es-PE', { hour: 'numeric', minute: '2-digit' })} → sale {new Date(2000, 0, 1, Number(salidaSel.hora_salida.slice(0, 2)), Number(salidaSel.hora_salida.slice(3, 5))).toLocaleTimeString('es-PE', { hour: 'numeric', minute: '2-digit' })}{salidaSel.cruza_dia ? ' del día siguiente' : ''} · {horasDeEstancia} h aprox.
+                      {recargoHoy.total > 0 && <span className="text-amber-500"> · incluye recargo {recargoHoy.nombres.join(', ')} (+S/ {recargoHoy.total.toFixed(2)})</span>}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-danger">Falta elegir la hora de salida.</p>
+                  )}
+                </div>
+              )}
+              {loadingTarifa && opcionesSalida.length === 0 ? (
                 <div className="flex items-center gap-2 p-3 bg-bg-elevated border border-border-color rounded-md">
                   <Loader2 className="size-4 animate-spin text-accent" />
                   <span className="text-sm text-text-secondary">Calculando tarifa...</span>
                 </div>
-              ) : tarifaActual ? (
+              ) : tarifaActual && opcionesSalida.length === 0 ? (
                 <>
                   <div className="flex items-center justify-between p-3 bg-accent/5 border border-accent/30 rounded-md">
                     <div>
@@ -525,6 +624,18 @@ export function RecepcionExpressModal({
                     {tarifaActual.disponible
                       ? <span className="text-xl font-bold text-accent tabular-nums">S/ {Number(tarifaActual.precio).toFixed(2)}</span>
                       : <span className="text-sm text-danger font-medium">No disponible</span>}
+                  </div>
+                  <div className="p-3 rounded-md border-2 border-accent/40 bg-accent/5 space-y-1.5">
+                    <Label htmlFor="salida-manual" className="font-semibold text-text-primary">¿A qué hora se va el huésped? <span className="text-danger">*</span></Label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Input id="salida-manual" type="time" value={salidaManual} onChange={(e) => setSalidaManual(e.target.value)} className="w-36" />
+                      {salidaManual && (
+                        <span className="text-sm font-semibold text-success">
+                          ✓ Entra {horaActual.toLocaleTimeString('es-PE', { hour: 'numeric', minute: '2-digit' })} → sale {new Date(2000, 0, 1, Number(salidaManual.slice(0, 2)), Number(salidaManual.slice(3, 5))).toLocaleTimeString('es-PE', { hour: 'numeric', minute: '2-digit' })}{cruzaManual ? ' de mañana' : ''} · {horasDeEstancia} h aprox.
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-text-muted">Ya viene la hora en que termina la franja; cámbiala si el cliente avisó otra. Así el sistema sabe cuándo alertar que se pasó de hora.</p>
                   </div>
                   {tarifaActual.periodo !== 'normal' && tarifaActual.periodo_nombre && (
                     <div className={cn('flex items-center gap-2 px-3 py-2 rounded-md border text-xs font-medium', PERIODO_COLOR[tarifaActual.periodo])}>
@@ -552,7 +663,7 @@ export function RecepcionExpressModal({
               onChange={(e) => setPrecioTotal(Number(e.target.value))}
               className="text-lg font-semibold text-accent tabular-nums" />
             <span className="text-xs text-text-muted whitespace-nowrap">
-              {tipoEstancia === 'por_noche' ? `base: S/ ${Number(habitacion.precio_base_noche).toFixed(2)}/noche` : tarifaActual?.franja ? FRANJA_LABEL[tarifaActual.franja] : 'por horas'}
+              {tipoEstancia === 'por_noche' ? `base: S/ ${Number(habitacion.precio_base_noche).toFixed(2)}/noche` : salidaSel ? 'según la hora de salida elegida' : 'por horas'}
             </span>
           </div>
         </div>

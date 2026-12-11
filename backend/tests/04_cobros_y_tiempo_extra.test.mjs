@@ -15,7 +15,9 @@ async function nuevaRecepcion() {
   await consulta('INSERT INTO usuarios (username, password_hash, nombres, apellidos, rol, activo) VALUES (?, ?, ?, ?, ?, 1)', [usuario, bcrypt.hashSync('Nueva-Test-123', 4), 'Nueva', 'Prueba', 'recepcionista']);
   const login = await sinSesion.post('/auth/login', { username: usuario, password: 'Nueva-Test-123' });
   const token = login.datos.accessToken;
+  const id = Number((await consulta('SELECT id FROM usuarios WHERE username = ?', [usuario]))[0].id);
   return {
+    id,
     get: (ruta) => peticion('GET', ruta, { token }),
     post: (ruta, cuerpo = {}) => peticion('POST', ruta, { token, cuerpo }),
   };
@@ -235,5 +237,60 @@ describe('Extensiones de estadía (modal de habitación ocupada)', () => {
     const r = await crearReserva({ habitacionId: hab.id, clienteId: await crearCliente() });
     assert.equal((await recepcion.post(`/reservas/${r.datos.id}/extension-noches`, { noches_extra: 1, monto: 0, metodo_pago: 'efectivo' })).status, 400);
     assert.equal((await recepcion.post(`/reservas/${r.datos.id}/extension-noches`, { noches_extra: 1, monto: 35, metodo_pago: 'yape' })).status, 400);
+  });
+});
+
+describe('Tope diario de cobros: bloquea a recepción, avisa al admin', () => {
+  const alertaTope = async (usuarioId) =>
+    (await consulta("SELECT * FROM notificaciones_sistema WHERE entidad_tabla = 'tope_cobros' AND entidad_id = ?", [usuarioId]))[0];
+
+  it('el admin cobra sin límite pero VE la alerta al acercarse a S/ 250', async () => {
+    const admin = como('admin');
+    let vioAlerta = false;
+    for (let i = 0; i < 3; i++) {
+      const r = await admin.post('/cobros', { concepto: 'Cobro grande del admin', monto: 200, metodo_pago: 'efectivo' });
+      assert.equal(r.status, 201, JSON.stringify(r.datos));
+      assert.equal(r.datos.aplica_tope, false, 'al admin no se le bloquea');
+      if (r.datos.acumulado_dia >= 225) {
+        assert.equal(r.datos.alerta_tope, true, 'el admin recibe la alerta aunque no se bloquee');
+        vioAlerta = true;
+      }
+    }
+    assert.ok(vioAlerta);
+    const resumen = await admin.get('/cobros/resumen/hoy/mio');
+    assert.equal(resumen.datos.alerta, true);
+    assert.equal(resumen.datos.aplica_tope, false);
+  });
+
+  it('la recepcionista que llega al 90% recibe la alerta y el admin queda notificado', async () => {
+    const nueva = await nuevaRecepcion();
+    const primero = await nueva.post('/cobros', { concepto: 'Recepción', monto: 100, metodo_pago: 'efectivo' });
+    assert.equal(primero.status, 201);
+    assert.equal(primero.datos.alerta_tope, false);
+    assert.equal(primero.datos.aplica_tope, true);
+    assert.equal(await alertaTope(nueva.id), undefined, 'todavía lejos del tope: no hay aviso');
+
+    const segundo = await nueva.post('/cobros', { concepto: 'Recepción', monto: 130, metodo_pago: 'efectivo' }); // 230 ≥ 225
+    assert.equal(segundo.status, 201);
+    assert.equal(segundo.datos.alerta_tope, true);
+    const aviso = await alertaTope(nueva.id);
+    assert.ok(aviso, 'se creó la notificación para el admin');
+    assert.equal(aviso.prioridad, 'advertencia');
+    assert.match(aviso.mensaje, /230.00/);
+
+    const lista = await como('admin').get('/notificaciones');
+    assert.ok(lista.datos.some((n) => n.id === aviso.id), 'el admin la ve en su centro de notificaciones');
+  });
+
+  it('el cobro que pasa el tope se bloquea y queda un aviso crítico para el admin', async () => {
+    const nueva = await nuevaRecepcion();
+    assert.equal((await nueva.post('/cobros', { concepto: 'Recepción', monto: 240, metodo_pago: 'efectivo' })).status, 201);
+    const pasada = await nueva.post('/cobros', { concepto: 'Recepción', monto: 30, metodo_pago: 'efectivo' });
+    assert.equal(pasada.status, 400);
+    assert.match(pasada.datos.error, /tope diario/);
+    const aviso = await alertaTope(nueva.id);
+    assert.equal(aviso.prioridad, 'critica');
+    assert.match(aviso.titulo, /se bloque/i);
+    assert.match(aviso.mensaje, /30.00/);
   });
 });

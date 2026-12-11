@@ -28,6 +28,8 @@ interface CalcularPrecioParams {
   cliente?: Cliente | null;
   /** Precio base de la habitación (fallback si no hay tarifas) */
   precioBase?: number;
+  /** Recargo por fiestas/feriados activos (solo estancias por horas) */
+  recargo?: { total: number; nombres: string[] } | null;
 }
 
 export interface PrecioCalculado {
@@ -57,6 +59,11 @@ export function calcularPrecio(p: CalcularPrecioParams): PrecioCalculado {
       detalle = `Entrada ${entradaFmt} → Salida ${salidaFmt}${
         p.tarifaHoraSalida.cruza_dia ? ' (día siguiente)' : ''
       }: S/ ${subtotal.toFixed(2)}`;
+      if (p.recargo && p.recargo.total > 0) {
+        subtotal += p.recargo.total;
+        detalle += ` + recargo ${p.recargo.nombres.join(', ')} S/ ${p.recargo.total.toFixed(2)}`;
+        temporadaUsada = p.recargo.nombres.join(', ');
+      }
     } else {
       subtotal = 0;
       detalle = 'Selecciona hora de entrada y hora de salida';

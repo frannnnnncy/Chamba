@@ -126,3 +126,27 @@ describe('Hora de Perú aunque el servidor esté en UTC', () => {
     assert.equal(fila.f.slice(0, 16).replace(' ', 'T'), entrada.iso);
   });
 });
+
+describe('Clientes: listado completo', () => {
+  it('lista a TODOS los clientes (frecuentes y de primera vez), el más reciente primero', async () => {
+    const a = await crearCliente({ tipo_cliente: 'frecuente' });
+    const b = await crearCliente();
+    const r = await como('recepcion').get('/clientes?limite=500');
+    assert.equal(r.status, 200);
+    const ids = r.datos.map((c) => c.id);
+    assert.ok(ids.includes(a) && ids.includes(b), 'trae frecuentes y temporales');
+    assert.ok(r.datos.some((c) => c.tipo_cliente === 'frecuente'));
+    assert.ok(r.datos.some((c) => c.tipo_cliente === 'temporal'));
+  });
+
+  it('respeta el límite y rechaza valores absurdos sin romperse', async () => {
+    assert.equal((await admin.get('/clientes?limite=2')).datos.length, 2);
+    assert.equal((await admin.get('/clientes?limite=-5&desde=abc')).status, 200);
+    assert.ok((await admin.get('/clientes?limite=99999')).datos.length <= 500);
+  });
+
+  it('limpieza no puede ver el listado de clientes', async () => {
+    assert.equal((await como('limpieza').get('/clientes')).status, 403);
+    assert.equal((await sinSesion.get('/clientes')).status, 401);
+  });
+});

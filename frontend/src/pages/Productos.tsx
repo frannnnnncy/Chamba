@@ -1,4 +1,5 @@
-﻿import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   Package,
@@ -7,10 +8,13 @@ import {
   Plus,
   Pencil,
   Loader2,
-  AlertCircle,
   Smartphone,
   Ban,
   Tags,
+  PackagePlus,
+  Search,
+  AlertTriangle,
+  Info,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
@@ -19,6 +23,8 @@ import { Header } from '../components/layout/Header';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { ProductoFormModal } from '../components/productos/ProductoFormModal';
+import { ReponerStockModal } from '../components/productos/ReponerStockModal';
+import { ReponerLoteModal } from '../components/productos/ReponerLoteModal';
 import { CategoriasTiendaModal } from '../components/productos/CategoriasTiendaModal';
 import { VentaFormModal } from '../components/productos/VentaFormModal';
 import { CobroRapidoModal } from '../components/cobros/CobroRapidoModal';
@@ -26,24 +32,57 @@ import { TIPO_COBRO_LABEL } from '../types';
 import { cn } from '../lib/cn';
 import type { Producto, Venta, Habitacion, Cobro } from '../types';
 
-type Tab = 'ventas' | 'cobros' | 'productos';
+type Tab = 'historial' | 'cobros' | 'catalogo';
+
+const TABS: Array<{ id: Tab; label: string; icon: typeof Package; ayuda: string }> = [
+  {
+    id: 'historial',
+    label: 'Historial de ventas',
+    icon: ShoppingCart,
+    ayuda:
+      'Todo lo que se vendió de la tienda y la cafetería, día por día. Para vender rápido usa Tiendita o Cafetería (menú de la izquierda), o el botón "Nueva venta".',
+  },
+  {
+    id: 'cobros',
+    label: 'Cobros sueltos',
+    icon: Receipt,
+    ayuda: 'Pagos directos que no son de la tienda: un servicio extra, uso de baño, etc. Aquí puedes ver y anular cobros.',
+  },
+  {
+    id: 'catalogo',
+    label: 'Catálogo y stock',
+    icon: Package,
+    ayuda: 'Los productos que se venden: precios, cuánto stock queda y botón para reponer cuando llega mercadería.',
+  },
+];
 
 export default function ProductosPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<Tab>('ventas');
+  // Se puede entrar directo al catálogo (ej. desde Tiendita o Cafetería con "Reponer stock")
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(params.get('tab') === 'catalogo' ? 'catalogo' : 'historial');
+  const soloReponerInicial = params.get('reponer') === '1';
 
   const productos = useApi<Producto[]>(() => api.get('/productos'));
+  const [reponiendoLote, setReponiendoLote] = useState(false);
+  const [categoriasLote, setCategoriasLote] = useState<{ value: string; label: string }[]>([]);
+  useEffect(() => {
+    api.get<{ value: string; label: string }[]>('/categorias-tienda').then((d) => setCategoriasLote(Array.isArray(d) ? d : [])).catch(() => {});
+  }, []);
   const ventas = useApi<Venta[]>(() => api.get('/productos/ventas/lista'));
   const habitaciones = useApi<Habitacion[]>(() => api.get('/habitaciones'));
   const cobros = useApi<Cobro[]>(() => api.get('/cobros'));
 
   const [productoEditando, setProductoEditando] = useState<Producto | null>(null);
+  const [productoReponiendo, setProductoReponiendo] = useState<Producto | null>(null);
   const [creandoProducto, setCreandoProducto] = useState(false);
   const [registrandoVenta, setRegistrandoVenta] = useState(false);
   const [registrandoCobro, setRegistrandoCobro] = useState(false);
   const [gestionandoCategorias, setGestionandoCategorias] = useState(false);
 
   const esAdmin = user?.rol === 'admin';
+  // Solo el administrador repone stock (recepción vende pero no ajusta el inventario)
+  const puedeReponer = esAdmin;
 
   const handleVentaCreada = () => {
     setRegistrandoVenta(false);
@@ -56,9 +95,9 @@ export default function ProductosPage() {
     cobros.refetch();
   };
 
-  // Botón principal según tab activa
+  // Botón principal según la pestaña activa
   const accionPrincipal =
-    tab === 'ventas' ? (
+    tab === 'historial' ? (
       <Button onClick={() => setRegistrandoVenta(true)}>
         <Plus className="size-4" />
         Nueva venta
@@ -81,44 +120,33 @@ export default function ProductosPage() {
       </div>
     ) : undefined;
 
+  const actual = TABS.find((t) => t.id === tab)!;
+
   return (
     <>
       <Header
-        title="Productos, Ventas & Cobros"
-        description="Gestión de productos, ventas con stock y cobros directos"
+        title="Productos y Ventas"
+        description="Lo vendido, los cobros sueltos y el catálogo con su stock"
         actions={accionPrincipal}
       />
 
       <div className="flex-1 p-4 md:p-8 space-y-4">
-        {/* Tabs */}
+        {/* Pestañas */}
         <div className="flex gap-1 border-b border-border-color overflow-x-auto">
-          <TabButton
-            active={tab === 'ventas'}
-            onClick={() => setTab('ventas')}
-            icon={ShoppingCart}
-            label="Ventas (productos)"
-          />
-          <TabButton
-            active={tab === 'cobros'}
-            onClick={() => setTab('cobros')}
-            icon={Receipt}
-            label="Cobros directos"
-          />
-          <TabButton
-            active={tab === 'productos'}
-            onClick={() => setTab('productos')}
-            icon={Package}
-            label="Catálogo de productos"
-          />
+          {TABS.map((t) => (
+            <TabButton key={t.id} active={tab === t.id} onClick={() => setTab(t.id)} icon={t.icon} label={t.label} />
+          ))}
         </div>
 
-        <div className="pt-2">
-          {tab === 'ventas' && (
-            <VentasTab
-              ventas={ventas.data ?? []}
-              loading={ventas.loading}
-              error={ventas.error}
-            />
+        {/* Qué es esta pestaña */}
+        <p className="flex items-start gap-2 text-sm text-text-secondary">
+          <Info className="size-4 mt-0.5 shrink-0 text-accent" />
+          {actual.ayuda}
+        </p>
+
+        <div className="pt-1">
+          {tab === 'historial' && (
+            <VentasTab ventas={ventas.data ?? []} loading={ventas.loading} error={ventas.error} />
           )}
           {tab === 'cobros' && (
             <CobrosTab
@@ -128,13 +156,17 @@ export default function ProductosPage() {
               onAnulado={() => cobros.refetch()}
             />
           )}
-          {tab === 'productos' && (
+          {tab === 'catalogo' && (
             <ProductosTab
               productos={productos.data ?? []}
               loading={productos.loading}
               error={productos.error}
               esAdmin={esAdmin}
+              puedeReponer={puedeReponer}
+              soloReponerInicial={soloReponerInicial}
               onEdit={(p) => setProductoEditando(p)}
+              onReponer={(p) => setProductoReponiendo(p)}
+              onReponerLote={() => setReponiendoLote(true)}
               onCrear={() => setCreandoProducto(true)}
             />
           )}
@@ -152,6 +184,23 @@ export default function ProductosPage() {
         onSaved={() => {
           setCreandoProducto(false);
           setProductoEditando(null);
+          productos.refetch();
+        }}
+      />
+      <ReponerLoteModal
+        open={reponiendoLote}
+        productos={productos.data ?? []}
+        categorias={categoriasLote}
+        onClose={() => setReponiendoLote(false)}
+        onSaved={() => { setReponiendoLote(false); productos.refetch(); }}
+      />
+
+      <ReponerStockModal
+        open={!!productoReponiendo}
+        producto={productoReponiendo}
+        onClose={() => setProductoReponiendo(null)}
+        onSaved={() => {
+          setProductoReponiendo(null);
           productos.refetch();
         }}
       />
@@ -205,28 +254,108 @@ function TabButton({
   );
 }
 
+function Cargando() {
+  return (
+    <div className="flex justify-center py-12">
+      <Loader2 className="size-6 text-accent animate-spin" />
+    </div>
+  );
+}
+
+function ErrorCaja({ mensaje }: { mensaje: string }) {
+  return (
+    <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">Error: {mensaje}</div>
+  );
+}
+
 // ============================================================================
-// Productos
+// Método de pago: etiqueta de color sólido
 // ============================================================================
+
+const METODO_ESTILO: Record<string, string> = {
+  efectivo: 'bg-emerald-600 text-white',
+  tarjeta: 'bg-indigo-600 text-white',
+  yape: 'bg-purple-600 text-white',
+  plin: 'bg-cyan-600 text-white',
+  transferencia: 'bg-blue-600 text-white',
+  pendiente: 'bg-amber-500 text-slate-900',
+};
+
+function MetodoChip({ metodo, pagado = true, operacion }: { metodo: string; pagado?: boolean; operacion?: string | null }) {
+  const esPendiente = metodo === 'pendiente' || !pagado;
+  const clave = esPendiente ? 'pendiente' : metodo;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span
+        className={cn(
+          'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide',
+          METODO_ESTILO[clave] ?? 'bg-slate-500 text-white'
+        )}
+      >
+        {(clave === 'yape' || clave === 'plin') && <Smartphone className="size-3" />}
+        {esPendiente ? 'Pendiente de cobro' : metodo}
+      </span>
+      {operacion && (
+        <span className="text-text-muted text-[10px]" title={`N.° de operación: ${operacion}`}>
+          #{operacion.slice(-6)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+// ============================================================================
+// Catálogo y stock
+// ============================================================================
+
+type EstadoStock = 'agotado' | 'bajo' | 'ok';
+
+function estadoStock(p: Producto): EstadoStock {
+  const minimo = p.stock_minimo ?? 5;
+  if (p.stock <= 0) return 'agotado';
+  if (minimo > 0 && p.stock < minimo) return 'bajo';
+  return 'ok';
+}
+
+const STOCK_ESTILO: Record<EstadoStock, { caja: string; barra: string; etiqueta: string }> = {
+  agotado: { caja: 'bg-red-600 text-white', barra: 'bg-red-300', etiqueta: 'AGOTADO' },
+  bajo: { caja: 'bg-amber-500 text-slate-900', barra: 'bg-amber-200', etiqueta: 'STOCK BAJO' },
+  ok: { caja: 'bg-emerald-600 text-white', barra: 'bg-emerald-300', etiqueta: 'STOCK OK' },
+};
+
+function formatCorto(s: string | null | undefined): string | null {
+  if (!s) return null;
+  const d = new Date(s.replace(' ', 'T'));
+  if (isNaN(d.getTime())) return null;
+  return d.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' });
+}
 
 function ProductosTab({
   productos,
   loading,
   error,
   esAdmin,
+  puedeReponer,
+  soloReponerInicial,
   onEdit,
+  onReponer,
+  onReponerLote,
   onCrear,
 }: {
   productos: Producto[];
   loading: boolean;
   error: string | null;
   esAdmin: boolean;
+  puedeReponer: boolean;
+  soloReponerInicial: boolean;
   onEdit: (p: Producto) => void;
+  onReponer: (p: Producto) => void;
+  onReponerLote: () => void;
   onCrear: () => void;
 }) {
   const [filtroCategoria, setFiltroCategoria] = useState<string>('todas');
   const [busquedaProducto, setBusquedaProducto] = useState('');
-  const [soloStockBajo, setSoloStockBajo] = useState(false);
+  const [soloReponer, setSoloReponer] = useState(soloReponerInicial);
   const [paginaActual, setPaginaActual] = useState(1);
   const PRODUCTOS_POR_PAGINA = 30;
 
@@ -241,33 +370,45 @@ function ProductosTab({
       .catch(() => setCategoriasApi([]));
   }, []);
 
-  const CATEGORIAS_POS: { value: string; label: string }[] = [
-    { value: 'todas', label: 'Todas las categorías' },
-    ...categoriasApi,
-  ];
+  const resumen = useMemo(() => {
+    let agotados = 0;
+    let bajos = 0;
+    for (const p of productos) {
+      const e = estadoStock(p);
+      if (e === 'agotado') agotados += 1;
+      else if (e === 'bajo') bajos += 1;
+    }
+    return { agotados, bajos };
+  }, [productos]);
 
-  if (loading) {
-    return (
-      <div className="flex justify-center py-12">
-        <Loader2 className="size-6 text-accent animate-spin" />
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">
-        Error: {error}
-      </div>
-    );
-  }
+  const conteoPorCategoria = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of productos) m.set(p.categoria_pos ?? 'otros', (m.get(p.categoria_pos ?? 'otros') ?? 0) + 1);
+    return m;
+  }, [productos]);
+
+  const productosFiltrados = useMemo(() => {
+    const q = busquedaProducto.trim().toLowerCase();
+    let base = productos.filter((p) => filtroCategoria === 'todas' || p.categoria_pos === filtroCategoria);
+    if (q) base = base.filter((p) => p.nombre.toLowerCase().includes(q));
+    if (soloReponer) base = base.filter((p) => estadoStock(p) !== 'ok');
+    // Lo más urgente primero (agotado, bajo, ok) y luego por nombre
+    const peso: Record<EstadoStock, number> = { agotado: 0, bajo: 1, ok: 2 };
+    return [...base].sort((a, b) => peso[estadoStock(a)] - peso[estadoStock(b)] || a.nombre.localeCompare(b.nombre));
+  }, [productos, filtroCategoria, busquedaProducto, soloReponer]);
+
+  useEffect(() => {
+    setPaginaActual(1);
+  }, [filtroCategoria, busquedaProducto, soloReponer]);
+
+  if (loading) return <Cargando />;
+  if (error) return <ErrorCaja mensaje={error} />;
   if (productos.length === 0) {
     return (
       <Card>
         <CardContent className="p-12 text-center">
           <Package className="size-12 text-text-muted mx-auto mb-3" />
-          <p className="text-text-secondary mb-4">
-            No hay productos registrados
-          </p>
+          <p className="text-text-secondary mb-4">No hay productos registrados</p>
           {esAdmin && (
             <Button onClick={onCrear}>
               <Plus className="size-4" />
@@ -279,116 +420,140 @@ function ProductosTab({
     );
   }
 
-  const productosFiltrados = useMemo(() => {
-    const q = busquedaProducto.trim().toLowerCase();
-    let base = filtroCategoria === 'todas'
-      ? [...productos].sort((a, b) => (a.categoria_pos ?? '').localeCompare(b.categoria_pos ?? '') || (a.stock - b.stock))
-      : [...productos].filter((p) => p.categoria_pos === filtroCategoria).sort((a, b) => a.stock - b.stock);
-    if (q) {
-      base = base.filter((p) => p.nombre.toLowerCase().includes(q));
-    }
-    if (soloStockBajo) {
-      base = base.filter((p) => p.stock < 5).sort((a, b) => a.stock - b.stock);
-    }
-    return base;
-  }, [productos, filtroCategoria, busquedaProducto, soloStockBajo]);
-
-  useEffect(() => {
-    setPaginaActual(1);
-  }, [filtroCategoria, busquedaProducto]);
+  const totalPaginas = Math.max(1, Math.ceil(productosFiltrados.length / PRODUCTOS_POR_PAGINA));
+  const visibles = productosFiltrados.slice((paginaActual - 1) * PRODUCTOS_POR_PAGINA, paginaActual * PRODUCTOS_POR_PAGINA);
+  const categorias = [{ value: 'todas', label: 'Todas' }, ...categoriasApi];
 
   return (
-    <>
-      {esAdmin && (
-        <p className="text-sm text-text-secondary mb-3">
-          {productosFiltrados.length} producto{productosFiltrados.length !== 1 ? 's' : ''} en el
-          catálogo · Click en lápiz para editar
-        </p>
-      )}
-      <div className="mb-4 flex flex-col sm:flex-row gap-2">
+    <div className="space-y-4">
+      {/* Resumen de stock */}
+      <div className="flex flex-wrap gap-2">
+        <div className="px-4 py-2 rounded-lg bg-bg-surface border border-border-color text-sm">
+          <span className="font-bold text-text-primary tabular-nums">{productos.length}</span>{' '}
+          <span className="text-text-secondary">productos</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setSoloReponer((v) => !v)}
+          className={cn(
+            'px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition',
+            resumen.agotados > 0 ? 'bg-red-600 text-white' : 'bg-bg-surface border border-border-color text-text-secondary'
+          )}
+          title="Ver solo lo que hay que reponer"
+        >
+          <AlertTriangle className="size-4" />
+          {resumen.agotados} agotado{resumen.agotados !== 1 ? 's' : ''}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSoloReponer((v) => !v)}
+          className={cn(
+            'px-4 py-2 rounded-lg text-sm font-semibold transition',
+            resumen.bajos > 0 ? 'bg-amber-500 text-slate-900' : 'bg-bg-surface border border-border-color text-text-secondary'
+          )}
+          title="Ver solo lo que hay que reponer"
+        >
+          {resumen.bajos} con stock bajo
+        </button>
+        {puedeReponer && (
+          <button type="button" onClick={onReponerLote} className="px-4 py-2 rounded-lg text-sm font-bold bg-accent text-text-inverse hover:bg-accent-hover flex items-center gap-2" title="Reponer varios productos de golpe">
+            <PackagePlus className="size-4" />Reponer varios de golpe
+          </button>
+        )}
+        <label className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border-color bg-bg-surface text-sm text-text-primary cursor-pointer">
+          <input type="checkbox" checked={soloReponer} onChange={(e) => setSoloReponer(e.target.checked)} className="accent-accent" />
+          Solo lo que hay que reponer
+        </label>
+      </div>
+
+      {/* Categorías */}
+      <div className="flex flex-wrap gap-2">
+        {categorias.map((c) => {
+          const n = c.value === 'todas' ? productos.length : conteoPorCategoria.get(c.value) ?? 0;
+          const activa = filtroCategoria === c.value;
+          return (
+            <button
+              key={c.value}
+              type="button"
+              onClick={() => setFiltroCategoria(c.value)}
+              className={cn(
+                'px-3.5 py-1.5 rounded-full border-2 text-sm font-medium transition',
+                activa
+                  ? 'border-accent bg-accent text-text-inverse'
+                  : 'border-border-color bg-bg-surface text-text-primary hover:border-accent/60'
+              )}
+            >
+              {c.label} <span className={cn('ml-1 text-xs', activa ? 'opacity-80' : 'text-text-muted')}>{n}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Buscador */}
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-text-muted" />
         <input
           type="text"
           value={busquedaProducto}
           onChange={(e) => setBusquedaProducto(e.target.value)}
           placeholder="Buscar producto por nombre..."
-          className="flex-1 rounded-lg border border-border-color bg-bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+          className="w-full rounded-lg border border-border-color bg-bg-surface pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
         />
-        <select
-          value={filtroCategoria}
-          onChange={(e) => setFiltroCategoria(e.target.value)}
-          className="rounded-lg border border-border-color bg-bg-surface px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
-        >
-          {CATEGORIAS_POS.map((c) => (
-            <option key={c.value} value={c.value}>{c.label}</option>
-          ))}
-        </select>
-        <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border-color bg-bg-surface text-sm text-text-primary cursor-pointer whitespace-nowrap">
-          <input
-            type="checkbox"
-            checked={soloStockBajo}
-            onChange={(e) => setSoloStockBajo(e.target.checked)}
-            className="accent-accent"
-          />
-          Solo stock bajo
-        </label>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {productosFiltrados.slice((paginaActual - 1) * PRODUCTOS_POR_PAGINA, paginaActual * PRODUCTOS_POR_PAGINA).map((p) => {
-          const stockBajo = p.stock < 5;
-          const sinStock = p.stock === 0;
+
+      {visibles.length === 0 && (
+        <p className="text-center text-text-muted py-8">No hay productos con ese filtro.</p>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {visibles.map((p) => {
+          const estado = estadoStock(p);
+          const est = STOCK_ESTILO[estado];
+          const minimo = p.stock_minimo ?? 5;
+          const tope = Math.max(minimo * 3, p.stock, 1);
+          const ultima = formatCorto(p.ultima_reposicion);
           return (
-            <Card
-              key={p.id}
-              className={cn(
-                'transition',
-                !p.activo && 'opacity-60',
-                sinStock && 'border-danger/40'
-              )}
-            >
-              <CardContent className="p-4 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-text-primary truncate">
-                      {p.nombre}
-                    </p>
-                    {p.descripcion && (
-                      <p className="text-xs text-text-secondary line-clamp-2 mt-0.5">
-                        {p.descripcion}
-                      </p>
+            <Card key={p.id} className={cn(!p.activo && 'opacity-60')}>
+              <CardContent className="p-0 overflow-hidden">
+                <div className="p-3.5 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-semibold text-text-primary leading-snug">{p.nombre}{p.contenido ? ` · ${p.contenido}` : ''}</p>
+                    {esAdmin && (
+                      <button type="button" onClick={() => onEdit(p)} className="p-1.5 rounded-md text-text-muted hover:text-accent hover:bg-bg-elevated shrink-0" title="Editar producto">
+                        <Pencil className="size-4" />
+                      </button>
                     )}
-                    <p className="text-xs text-text-muted mt-1">
-                      Categoría: {CATEGORIAS_POS.find((c) => c.value === p.categoria_pos)?.label ?? p.categoria}
-                    </p>
                   </div>
-                  {esAdmin && (
-                    <Button variant="ghost" size="sm" onClick={() => onEdit(p)}>
-                      <Pencil className="size-3.5" />
-                    </Button>
-                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-xl font-bold text-accent tabular-nums">S/ {Number(p.precio).toFixed(2)}</span>
+                    <span className="text-xs text-text-muted">por {p.unidad_medida}</span>
+                  </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-2">
-                  <span className="text-lg font-semibold text-accent tabular-nums">
-                    S/ {Number(p.precio).toFixed(2)}
-                  </span>
-                  <span className="text-xs text-text-muted">/ {p.unidad_medida}</span>
+                {/* Stock: color sólido para verlo de un vistazo */}
+                <div className={cn('px-3.5 py-2.5', est.caja)}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold tracking-wider">{est.etiqueta}</span>
+                    <span className="text-2xl font-extrabold tabular-nums leading-none">{p.stock}</span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 rounded-full bg-black/25 overflow-hidden">
+                    <div className={cn('h-full rounded-full', est.barra)} style={{ width: `${Math.min(100, (p.stock / tope) * 100)}%` }} />
+                  </div>
+                  <p className="text-[11px] mt-1 opacity-90">
+                    Avisar bajo {minimo}{ultima ? ` · Última reposición ${ultima}` : ''}
+                  </p>
                 </div>
 
-                <div
-                  className={cn(
-                    'flex items-center justify-between pt-2 border-t border-border-color',
-                    sinStock && 'text-danger',
-                    stockBajo && !sinStock && 'text-warning'
-                  )}
-                >
-                  <span className="text-xs uppercase">Stock</span>
-                  <span className="text-sm font-medium tabular-nums">
-                    {p.stock}
-                    {(stockBajo || sinStock) && (
-                      <AlertCircle className="size-3.5 inline ml-1" />
-                    )}
-                  </span>
-                </div>
+                {puedeReponer && (
+                  <button
+                    type="button"
+                    onClick={() => onReponer(p)}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 text-sm font-semibold text-accent hover:bg-accent hover:text-text-inverse transition border-t border-border-color"
+                  >
+                    <PackagePlus className="size-4" />
+                    Reponer stock
+                  </button>
+                )}
               </CardContent>
             </Card>
           );
@@ -400,40 +565,40 @@ function ProductosTab({
           <button
             onClick={() => setPaginaActual((p) => Math.max(1, p - 1))}
             disabled={paginaActual === 1}
-            className="px-3 py-1.5 text-sm text-text-secondary hover:text-accent disabled:opacity-30 disabled:hover:text-text-secondary"
+            className="px-3 py-1.5 text-sm text-text-secondary hover:text-accent disabled:opacity-30"
           >
             Anterior
           </button>
-          {Array.from({ length: Math.ceil(productosFiltrados.length / PRODUCTOS_POR_PAGINA) }, (_, i) => i + 1).map((n) => (
+          {Array.from({ length: totalPaginas }, (_, i) => i + 1).map((n) => (
             <button
               key={n}
               onClick={() => setPaginaActual(n)}
               className={cn(
                 'size-8 rounded-md text-sm',
-                n === paginaActual
-                  ? 'bg-accent text-text-inverse font-medium'
-                  : 'text-text-secondary hover:bg-bg-elevated'
+                n === paginaActual ? 'bg-accent text-text-inverse font-medium' : 'text-text-secondary hover:bg-bg-elevated'
               )}
             >
               {n}
             </button>
           ))}
           <button
-            onClick={() => setPaginaActual((p) => Math.min(Math.ceil(productosFiltrados.length / PRODUCTOS_POR_PAGINA), p + 1))}
-            disabled={paginaActual === Math.ceil(productosFiltrados.length / PRODUCTOS_POR_PAGINA)}
-            className="px-3 py-1.5 text-sm text-text-secondary hover:text-accent disabled:opacity-30 disabled:hover:text-text-secondary"
+            onClick={() => setPaginaActual((p) => Math.min(totalPaginas, p + 1))}
+            disabled={paginaActual === totalPaginas}
+            className="px-3 py-1.5 text-sm text-text-secondary hover:text-accent disabled:opacity-30"
           >
             Siguiente
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
 // ============================================================================
-// Ventas (lista de productos vendidos con stock)
+// Historial de ventas
 // ============================================================================
+
+const hoyISO = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD en hora local
 
 function VentasTab({
   ventas,
@@ -444,34 +609,57 @@ function VentasTab({
   loading: boolean;
   error: string | null;
 }) {
-  if (loading) {
-    return (
-      <div className="flex justify-center py-12">
-        <Loader2 className="size-6 text-accent animate-spin" />
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">
-        Error: {error}
-      </div>
-    );
-  }
+  const [busqueda, setBusqueda] = useState('');
+  const [metodo, setMetodo] = useState('todos');
+  const [soloPendientes, setSoloPendientes] = useState(false);
+
+  const esPendiente = (v: Venta) => v.metodo_pago === 'pendiente' || v.pagado === 0;
+
+  const resumen = useMemo(() => {
+    const hoy = hoyISO();
+    let hoyMonto = 0;
+    let hoyCant = 0;
+    let porCobrar = 0;
+    let porCobrarCant = 0;
+    for (const v of ventas) {
+      if (esPendiente(v)) {
+        porCobrar += Number(v.subtotal);
+        porCobrarCant += 1;
+      } else if (v.fecha.slice(0, 10) === hoy) {
+        hoyMonto += Number(v.subtotal);
+        hoyCant += 1;
+      }
+    }
+    return { hoyMonto, hoyCant, porCobrar, porCobrarCant };
+  }, [ventas]);
+
+  const filtradas = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return ventas.filter((v) => {
+      if (soloPendientes && !esPendiente(v)) return false;
+      if (metodo !== 'todos' && (metodo === 'pendiente' ? !esPendiente(v) : v.metodo_pago !== metodo)) return false;
+      if (q) {
+        const texto = `${v.producto_nombre} ${v.cliente_nombre ?? ''} ${v.habitacion_numero ?? ''} ${v.vendedor_nombre ?? ''}`.toLowerCase();
+        if (!texto.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [ventas, busqueda, metodo, soloPendientes]);
+
+  if (loading) return <Cargando />;
+  if (error) return <ErrorCaja mensaje={error} />;
   if (ventas.length === 0) {
     return (
       <Card>
         <CardContent className="p-12 text-center">
           <ShoppingCart className="size-12 text-text-muted mx-auto mb-3" />
-          <p className="text-text-secondary">
-            No hay ventas de productos registradas
-          </p>
+          <p className="text-text-secondary">Todavía no hay ventas registradas</p>
         </CardContent>
       </Card>
     );
   }
 
-  const porDia = ventas.reduce<Record<string, Venta[]>>((acc, v) => {
+  const porDia = filtradas.reduce<Record<string, Venta[]>>((acc, v) => {
     const dia = v.fecha.slice(0, 10);
     if (!acc[dia]) acc[dia] = [];
     acc[dia].push(v);
@@ -481,26 +669,78 @@ function VentasTab({
   // Más reciente primero: días descendente, y dentro de cada día, hora descendente
   const diasOrdenados = Object.entries(porDia)
     .sort(([fechaA], [fechaB]) => fechaB.localeCompare(fechaA))
-    .map(([fecha, items]) => [
-      fecha,
-      [...items].sort((a, b) => b.fecha.localeCompare(a.fecha)),
-    ] as [string, Venta[]]);
+    .map(([fecha, items]) => [fecha, [...items].sort((a, b) => b.fecha.localeCompare(a.fecha))] as [string, Venta[]]);
 
   return (
-    <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+    <div className="space-y-4">
+      {/* Resumen */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-border-color bg-bg-surface p-4">
+          <p className="text-xs uppercase tracking-wide text-text-muted">Vendido y cobrado hoy</p>
+          <p className="text-2xl font-extrabold text-accent tabular-nums mt-1">S/ {resumen.hoyMonto.toFixed(2)}</p>
+          <p className="text-xs text-text-secondary">{resumen.hoyCant} venta{resumen.hoyCant !== 1 ? 's' : ''}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setSoloPendientes((v) => !v)}
+          className={cn(
+            'rounded-xl p-4 text-left transition',
+            resumen.porCobrarCant > 0 ? 'bg-amber-500 text-slate-900' : 'border border-border-color bg-bg-surface text-text-primary'
+          )}
+        >
+          <p className="text-xs uppercase tracking-wide opacity-80">Por cobrar (cargado a habitaciones)</p>
+          <p className="text-2xl font-extrabold tabular-nums mt-1">S/ {resumen.porCobrar.toFixed(2)}</p>
+          <p className="text-xs opacity-80">{resumen.porCobrarCant} venta{resumen.porCobrarCant !== 1 ? 's' : ''} · se cobra al hacer el check-out</p>
+        </button>
+        <div className="rounded-xl border border-border-color bg-bg-surface p-4">
+          <p className="text-xs uppercase tracking-wide text-text-muted">Mostrando</p>
+          <p className="text-2xl font-extrabold text-text-primary tabular-nums mt-1">{filtradas.length}</p>
+          <p className="text-xs text-text-secondary">de las últimas {ventas.length} ventas</p>
+        </div>
+      </div>
+
+      {/* Filtros */}
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-text-muted" />
+          <input
+            type="text"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar por producto, cliente, habitación o vendedor..."
+            className="w-full rounded-lg border border-border-color bg-bg-surface pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+          />
+        </div>
+        <select
+          value={metodo}
+          onChange={(e) => setMetodo(e.target.value)}
+          className="rounded-lg border border-border-color bg-bg-surface px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
+        >
+          <option value="todos">Todos los métodos de pago</option>
+          <option value="efectivo">Efectivo</option>
+          <option value="tarjeta">Tarjeta</option>
+          <option value="yape">Yape</option>
+          <option value="plin">Plin</option>
+          <option value="transferencia">Transferencia</option>
+          <option value="pendiente">Pendientes de cobro</option>
+        </select>
+        <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border-color bg-bg-surface text-sm text-text-primary cursor-pointer whitespace-nowrap">
+          <input type="checkbox" checked={soloPendientes} onChange={(e) => setSoloPendientes(e.target.checked)} className="accent-accent" />
+          Solo pendientes
+        </label>
+      </div>
+
+      {diasOrdenados.length === 0 && <p className="text-center text-text-muted py-8">No hay ventas con ese filtro.</p>}
+
       {diasOrdenados.map(([fecha, items]) => {
-        const totalDia = items.reduce((sum, v) => sum + Number(v.subtotal), 0);
+        const totalDia = items.filter((v) => !esPendiente(v)).reduce((sum, v) => sum + Number(v.subtotal), 0);
         return (
           <div key={fecha}>
             <div className="flex items-center justify-between mb-2 px-1">
-              <h3 className="text-sm font-medium text-text-primary">
-                {formatDate(fecha)}
-              </h3>
+              <h3 className="text-sm font-semibold text-text-primary first-letter:uppercase">{formatDate(fecha)}</h3>
               <p className="text-sm text-text-secondary">
-                {items.length} venta{items.length !== 1 ? 's' : ''} · Total{' '}
-                <span className="text-accent font-semibold tabular-nums">
-                  S/ {totalDia.toFixed(2)}
-                </span>
+                {items.length} venta{items.length !== 1 ? 's' : ''} · Cobrado{' '}
+                <span className="text-accent font-semibold tabular-nums">S/ {totalDia.toFixed(2)}</span>
               </p>
             </div>
             <Card>
@@ -508,56 +748,30 @@ function VentasTab({
                 <div className="overflow-x-auto">
                   <table className="w-full">
                     <thead>
-                      <tr className="border-b border-border-color text-xs text-text-muted uppercase">
+                      <tr className="border-b border-border-color text-xs text-text-muted uppercase bg-bg-surface-2">
                         <th className="text-left py-2 px-3">Hora</th>
                         <th className="text-left py-2 px-3">Producto</th>
                         <th className="text-right py-2 px-3">Cant.</th>
                         <th className="text-right py-2 px-3">Subtotal</th>
-                        <th className="text-left py-2 px-3">Método</th>
-                        <th className="text-left py-2 px-3">Hab.</th>
+                        <th className="text-left py-2 px-3">Cliente / Habitación</th>
+                        <th className="text-left py-2 px-3">Pago</th>
                         <th className="text-left py-2 px-3">Vendedor</th>
                       </tr>
                     </thead>
                     <tbody>
                       {items.map((v) => (
-                        <tr
-                          key={v.id}
-                          className="border-b border-border-color/40 text-sm"
-                        >
-                          <td className="py-2 px-3 text-text-secondary tabular-nums">
-                            {v.fecha.slice(11, 16)}
-                          </td>
-                          <td className="py-2 px-3 text-text-primary">
-                            {v.producto_nombre}
-                          </td>
-                          <td className="py-2 px-3 text-right tabular-nums">
-                            {v.cantidad}
-                          </td>
-                          <td className="py-2 px-3 text-right text-accent font-medium tabular-nums">
-                            S/ {Number(v.subtotal).toFixed(2)}
-                          </td>
-                          <td className="py-2 px-3 text-xs text-text-secondary">
-                            <div className="flex items-center gap-1">
-                              {(v.metodo_pago === 'yape' || v.metodo_pago === 'plin') && (
-                                <Smartphone className="size-3 text-info" />
-                              )}
-                              {v.metodo_pago}
-                              {v.numero_operacion && (
-                                <span
-                                  className="text-text-muted text-[10px] ml-1"
-                                  title={`Op: ${v.numero_operacion}`}
-                                >
-                                  #{v.numero_operacion.slice(-6)}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-2 px-3 text-text-secondary">
-                            {v.habitacion_numero ?? '—'}
-                          </td>
+                        <tr key={v.id} className={cn('border-b border-border-color/40 text-sm', esPendiente(v) && 'bg-amber-500/10')}>
+                          <td className="py-2 px-3 text-text-secondary tabular-nums">{v.fecha.slice(11, 16)}</td>
+                          <td className="py-2 px-3 text-text-primary font-medium">{v.producto_nombre}</td>
+                          <td className="py-2 px-3 text-right tabular-nums">{v.cantidad}</td>
+                          <td className="py-2 px-3 text-right text-accent font-semibold tabular-nums">S/ {Number(v.subtotal).toFixed(2)}</td>
                           <td className="py-2 px-3 text-text-secondary text-xs">
-                            {v.vendedor_nombre ?? '—'}
+                            {v.habitacion_numero ? <span className="font-semibold text-text-primary">Hab. {v.habitacion_numero}</span> : null}
+                            {v.habitacion_numero && v.cliente_nombre ? ' · ' : ''}
+                            {v.cliente_nombre ?? (v.habitacion_numero ? '' : 'Cliente libre')}
                           </td>
+                          <td className="py-2 px-3"><MetodoChip metodo={v.metodo_pago} pagado={v.pagado !== 0} operacion={v.numero_operacion} /></td>
+                          <td className="py-2 px-3 text-text-secondary text-xs">{v.vendedor_nombre ?? '—'}</td>
                         </tr>
                       ))}
                     </tbody>

@@ -3,6 +3,7 @@ import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import { NotificacionesProvider } from './context/NotificacionesContext';
+import { ConfirmHost } from './components/dialogs/ConfirmDialog';
 import { AppLayout } from './components/layout/AppLayout';
 import LoginPage from './pages/Login';
 import DashboardPage from './pages/Dashboard';
@@ -22,14 +23,14 @@ import TiendaPage from './pages/TiendaPOS';
 import CafeteriaPage from './pages/CafeteriaPOS';
 import LavanderiaPage from './pages/Lavanderia';
 import AlmacenPage from './pages/Almacen';
+import NotificacionesPage from './pages/Notificaciones';
+import RegistrarLimpiezaPage from './pages/RegistrarLimpieza';
 import MantenimientoPage from './pages/Mantenimiento';
-import CompraseInsumosPage from './pages/CompraseInsumos';
 import PresupuestoPage from './pages/Presupuesto';
 import RecepcionChecklistPage from './pages/RecepcionChecklist';
 import MiTurnoPage from './pages/MiTurno';
 import AdministracionGeneralPage from './pages/AdministracionGeneral';
 import ReportesPersonalPage from './pages/ReportesPersonal';
-import TarifasHorasSalidaPage from './pages/TarifasHorasSalida';
 import { Hotel } from 'lucide-react';
 import type { Rol } from './types';
 
@@ -104,13 +105,16 @@ export default function App() {
               <Route path="/lavanderia" element={<RoleRoute roles={['admin', 'lavanderia']}><LavanderiaPage /></RoleRoute>} />
               <Route path="/almacen" element={<RoleRoute roles={['admin']}><AlmacenPage /></RoleRoute>} />
               <Route path="/mantenimiento" element={<RoleRoute roles={['admin', 'limpieza']}><MantenimientoPage /></RoleRoute>} />
-              <Route path="/compras-insumos" element={<RoleRoute roles={['admin']}><CompraseInsumosPage /></RoleRoute>} />
+              <Route path="/compras-insumos" element={<Navigate to="/almacen?tab=compras" replace />} />
               <Route path="/presupuesto" element={<RoleRoute roles={['admin']}><PresupuestoPage /></RoleRoute>} />
-              <Route path="/recepcion-checklist" element={<RoleRoute roles={['admin', 'recepcionista']}><RecepcionChecklistPage /></RoleRoute>} />
+              <Route path="/recepcion-checklist" element={<RoleRoute roles={['admin', 'recepcionista', 'lavanderia']}><RecepcionChecklistPage /></RoleRoute>} />
               <Route path="/mi-turno" element={<RoleRoute roles={['admin', 'recepcionista', 'limpieza', 'lavanderia']}><MiTurnoPage /></RoleRoute>} />
+              <Route path="/registrar-limpieza" element={<RoleRoute roles={['limpieza']}><RegistrarLimpiezaPage /></RoleRoute>} />
+              <Route path="/configuracion-limpieza" element={<Navigate to="/limpieza?tab=configuracion" replace />} />
+              <Route path="/notificaciones" element={<RoleRoute roles={['admin']}><NotificacionesPage /></RoleRoute>} />
               <Route path="/administracion-general" element={<RoleRoute roles={['admin']}><AdministracionGeneralPage /></RoleRoute>} />
               <Route path="/reportes-personal" element={<RoleRoute roles={['admin']}><ReportesPersonalPage /></RoleRoute>} />
-              <Route path="/tarifas-horas-salida" element={<RoleRoute roles={['admin']}><TarifasHorasSalidaPage /></RoleRoute>} />
+              <Route path="/tarifas-horas-salida" element={<Navigate to="/tarifas" replace />} />
             </Route>
 
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -129,6 +133,7 @@ export default function App() {
               },
             }}
           />
+          <ConfirmHost />
         </NotificacionesProvider>
       </SocketProvider>
     </AuthProvider>

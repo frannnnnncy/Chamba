@@ -1,8 +1,10 @@
 ﻿import { useState, useRef, useEffect } from 'react';
-import { Bell, Receipt, X, CheckCheck, Smartphone, PackageX, Clock, ClipboardList, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Bell, Receipt, X, CheckCheck, Smartphone, PackageX, Clock, ClipboardList, AlertTriangle, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
 import { useNotificaciones } from '../../context/NotificacionesContext';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/cn';
+import { CampanaRecepcion } from './CampanaRecepcion';
 
 export function NotificacionesBell() {
   const { user } = useAuth();
@@ -27,7 +29,8 @@ export function NotificacionesBell() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [open]);
 
-  // Solo mostrar para admin
+  // Recepción tiene su propia campana (sin lo de administración); el resto no ve ninguna
+  if (user?.rol === 'recepcionista') return <CampanaRecepcion />;
   if (user?.rol !== 'admin') return null;
 
   // Las alertas de stock bajo son una por producto (decenas): se agrupan en una sola fila
@@ -168,6 +171,14 @@ export function NotificacionesBell() {
               </div>
             </div>
           )}
+          <Link
+            to="/notificaciones"
+            onClick={() => setOpen(false)}
+            className="flex items-center justify-between gap-2 px-3 py-2.5 bg-accent text-text-inverse text-sm font-semibold rounded-t-lg hover:bg-accent-hover"
+          >
+            Ver todas las notificaciones (urgentes primero)
+            <ArrowRight className="size-4" />
+          </Link>
           {/* Header */}
           <div className="flex items-center justify-between p-3 border-b border-border-color">
             <h3 className="text-sm font-semibold text-text-primary">

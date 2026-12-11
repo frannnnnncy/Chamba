@@ -39,7 +39,7 @@ export class NotFoundError extends HttpError {
 }
 
 export class ConflictError extends HttpError {
-  constructor(message = 'Conflicto con el estado actual') {
-    super(409, message);
+  constructor(message = 'Conflicto con el estado actual', details?: unknown) {
+    super(409, message, details);
   }
 }

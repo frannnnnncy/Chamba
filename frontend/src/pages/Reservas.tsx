@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Plus, Calendar, Search, Loader2, Download, List, CalendarDays } from 'lucide-react';
 import jsPDF from 'jspdf';
@@ -30,11 +31,14 @@ export default function ReservasPage() {
   );
   const { on } = useSocket();
 
-  const [filtro, setFiltro] = useState<FiltroEstado>('activa');
+  const [params] = useSearchParams();
+  const ESTADOS_URL: FiltroEstado[] = ['todas', 'activa', 'fecha_abierta', 'check_out', 'cancelada', 'no_show'];
+  const estadoUrl = params.get('estado') as FiltroEstado | null;
+  const [filtro, setFiltro] = useState<FiltroEstado>(estadoUrl && ESTADOS_URL.includes(estadoUrl) ? estadoUrl : 'activa');
   const [busqueda, setBusqueda] = useState('');
   const [creando, setCreando] = useState(false);
   const [seleccionada, setSeleccionada] = useState<Reserva | null>(null);
-  const [vista, setVista] = useState<'lista' | 'calendario'>('lista');
+  const [vista, setVista] = useState<'lista' | 'calendario'>(params.get('vista') === 'calendario' ? 'calendario' : 'lista');
 
   // Tiempo real: nuevas reservas
   useEffect(() => {

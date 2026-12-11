@@ -7,25 +7,31 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   LayoutGrid,
+  CalendarDays,
   ListChecks,
-  Target,
   Plus,
   Trash2,
   AlertTriangle,
   Loader2,
   Download,
+  Pencil,
+  Copy,
+  Info,
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
 import { Header } from '../components/layout/Header';
+import { CalendarioPresupuesto } from '../components/presupuesto/CalendarioPresupuesto';
 import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Label } from '../components/ui/Label';
 import { Input } from '../components/ui/Input';
+import { PrecioEditable } from '../components/tarifas/PrecioEditable';
 import { cn } from '../lib/cn';
 import { formatFechaLocal } from '../lib/fecha';
+import { confirmar } from '../components/dialogs/ConfirmDialog';
 
 // ----------------------------------------------------------------------------
 // Tipos
@@ -84,10 +90,10 @@ function nivelPorUso(presupuestado: number, gastado: number): Nivel {
   return 'success';
 }
 
-const BARRA_COLOR: Record<Nivel, string> = {
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
+const BARRA_SOLIDA: Record<Nivel, string> = {
+  success: 'bg-emerald-500',
+  warning: 'bg-amber-500',
+  danger: 'bg-red-600',
   neutral: 'bg-bg-elevated',
 };
 
@@ -108,7 +114,7 @@ function errorMessage(err: unknown, fallback: string) {
 // Componente principal
 // ----------------------------------------------------------------------------
 
-type Tab = 'resumen' | 'gastos';
+type Tab = 'resumen' | 'gastos' | 'calendario';
 
 interface ServicioPago {
   nombre: string;
@@ -210,7 +216,7 @@ export default function PresupuestoPage() {
     <div className="flex-1 flex flex-col">
       <Header
         title="Presupuesto"
-        description="Metas de inversión y gastos reales por categoría"
+        description="Cuánto planeas gastar cada mes y cuánto llevas gastado"
         actions={
           <Button variant="outline" onClick={descargarReporte} isLoading={generandoPdf}>
             <Download className="size-4" />
@@ -221,12 +227,15 @@ export default function PresupuestoPage() {
 
       <div className="p-4 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <div className="flex gap-1 border-b border-border-color">
+          <div className="flex gap-1 border-b border-border-color max-w-full overflow-x-auto">
             <TabButton active={tab === 'resumen'} onClick={() => setTab('resumen')} icon={LayoutGrid}>
-              Resumen
+              Resumen del mes
             </TabButton>
             <TabButton active={tab === 'gastos'} onClick={() => setTab('gastos')} icon={ListChecks}>
               Gastos registrados
+            </TabButton>
+            <TabButton active={tab === 'calendario'} onClick={() => setTab('calendario')} icon={CalendarDays}>
+              Calendario
             </TabButton>
           </div>
 
@@ -244,7 +253,9 @@ export default function PresupuestoPage() {
           </div>
         </div>
 
-        {tab === 'resumen' ? <Resumen mes={mes} /> : <GastosRegistrados mes={mes} />}
+        {tab === 'resumen' && <Resumen mes={mes} />}
+        {tab === 'gastos' && <GastosRegistrados mes={mes} />}
+        {tab === 'calendario' && <CalendarioPresupuesto mes={mes} onMes={setMes} />}
       </div>
     </div>
   );
@@ -317,24 +328,94 @@ function Resumen({ mes }: { mes: string }) {
     () => api.get<ResumenCategoria[]>(`/presupuesto/resumen?mes=${mes}`),
     { immediate: true, deps: [mes] }
   );
-  const [modalMeta, setModalMeta] = useState<ResumenCategoria | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [nuevaCategoria, setNuevaCategoria] = useState('');
+  const [agregando, setAgregando] = useState(false);
+  const [copiando, setCopiando] = useState(false);
+  const [gastoPara, setGastoPara] = useState<ResumenCategoria | null>(null);
+  const [busyGasto, setBusyGasto] = useState(false);
+  const [renombrandoId, setRenombrandoId] = useState<number | null>(null);
+  const [nombreEditado, setNombreEditado] = useState('');
 
-  async function guardarMeta(categoriaId: number, monto: number) {
-    setBusy(true);
+  // PrecioEditable necesita que la función falle (throw) si no se pudo guardar
+  async function guardarMeta(categoriaId: number, monto: number | null) {
     try {
       await api.post('/presupuesto/metas', {
         categoria_id: categoriaId,
         mes_anio: mes,
-        monto_objetivo: monto,
+        monto_objetivo: monto ?? 0,
       });
       toast.success('Meta actualizada');
-      setModalMeta(null);
       refetch();
     } catch (err) {
       toast.error(errorMessage(err, 'No se pudo guardar la meta'));
+      throw err;
+    }
+  }
+
+  async function agregarCategoria() {
+    const nombre = nuevaCategoria.trim();
+    if (!nombre) return;
+    setAgregando(true);
+    try {
+      await api.post('/presupuesto/categorias', { nombre });
+      toast.success(`Categoría "${nombre}" agregada`);
+      setNuevaCategoria('');
+      refetch();
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudo agregar la categoría'));
     } finally {
-      setBusy(false);
+      setAgregando(false);
+    }
+  }
+
+  async function renombrar(id: number) {
+    const nombre = nombreEditado.trim();
+    setRenombrandoId(null);
+    if (!nombre) return;
+    try {
+      await api.put(`/presupuesto/categorias/${id}`, { nombre });
+      toast.success('Nombre cambiado');
+      refetch();
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudo cambiar el nombre'));
+    }
+  }
+
+  async function eliminarCategoria(f: ResumenCategoria) {
+    if (!(await confirmar(`¿Quitar la categoría "${f.nombre}"? Solo se puede si no tiene gastos ni metas registradas.`))) return;
+    try {
+      await api.delete(`/presupuesto/categorias/${f.categoria_id}`);
+      toast.success('Categoría quitada');
+      refetch();
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudo quitar la categoría'));
+    }
+  }
+
+  async function copiarMesAnterior() {
+    setCopiando(true);
+    try {
+      const r = await api.post<{ copiadas: number }>('/presupuesto/metas/copiar-mes-anterior', { mes_anio: mes });
+      toast.success(r.copiadas > 0 ? `Se copiaron ${r.copiadas} metas del mes anterior` : 'No había metas nuevas para copiar');
+      refetch();
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudieron copiar las metas'));
+    } finally {
+      setCopiando(false);
+    }
+  }
+
+  async function crearGasto(payload: { categoria_id: number; concepto: string; monto: number; fecha: string }) {
+    setBusyGasto(true);
+    try {
+      await api.post('/presupuesto/gastos', payload);
+      toast.success('Gasto registrado');
+      setGastoPara(null);
+      refetch();
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudo registrar el gasto'));
+    } finally {
+      setBusyGasto(false);
     }
   }
 
@@ -344,28 +425,64 @@ function Resumen({ mes }: { mes: string }) {
   const filas = resumen ?? [];
   const totalPresupuestado = filas.reduce((s, f) => s + Number(f.presupuestado), 0);
   const totalGastado = filas.reduce((s, f) => s + Number(f.gastado), 0);
+  const disponibleTotal = totalPresupuestado - totalGastado;
+  const excedidas = filas.filter((f) => Number(f.presupuestado) > 0 && Number(f.gastado) > Number(f.presupuestado)).length;
+  const sinMeta = filas.filter((f) => Number(f.presupuestado) <= 0).length;
+  const categoriasParaGasto: CategoriaPresupuesto[] = filas.map((f) => ({ id: f.categoria_id, nombre: f.nombre, orden: f.orden, activo: 1 }));
 
   return (
-    <div>
-      <Card className="mb-4">
-        <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
-          <div>
-            <p className="text-xs text-text-muted capitalize">{mesLegible(mes)}</p>
-            <p className="text-lg font-semibold text-text-primary">
-              {formatSoles(totalGastado)}{' '}
-              <span className="text-sm font-normal text-text-muted">de {formatSoles(totalPresupuestado)} presupuestado</span>
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs text-text-muted">Disponible total</p>
-            <p className={cn('text-lg font-semibold', totalPresupuestado - totalGastado < 0 ? 'text-danger' : 'text-success')}>
-              {formatSoles(totalPresupuestado - totalGastado)}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+    <div className="space-y-4">
+      <p className="flex items-start gap-2 text-sm text-text-secondary">
+        <Info className="size-4 mt-0.5 shrink-0 text-accent" />
+        <span>
+          Aquí defines <strong className="text-text-primary">cuánto planeas gastar este mes en cada rubro</strong> (la "meta") y ves cuánto llevas gastado.
+          Haz clic en la meta de un rubro para cambiarla, y usa "+ Gasto" cuando pagues algo.
+        </span>
+      </p>
 
-      <div className="grid grid-cols-1 gap-3">
+      {/* Totales del mes */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-border-color bg-bg-surface p-4">
+          <p className="text-xs uppercase tracking-wide text-text-muted">Meta total de {mesLegible(mes)}</p>
+          <p className="text-2xl font-extrabold text-text-primary tabular-nums mt-1">{formatSoles(totalPresupuestado)}</p>
+          {sinMeta > 0 && <p className="text-xs text-text-secondary mt-0.5">{sinMeta} rubro{sinMeta !== 1 ? 's' : ''} sin meta todavía</p>}
+        </div>
+        <div className="rounded-xl border border-border-color bg-bg-surface p-4">
+          <p className="text-xs uppercase tracking-wide text-text-muted">Gastado hasta hoy</p>
+          <p className="text-2xl font-extrabold text-accent tabular-nums mt-1">{formatSoles(totalGastado)}</p>
+          {excedidas > 0 && <p className="text-xs font-semibold text-danger mt-0.5">{excedidas} rubro{excedidas !== 1 ? 's' : ''} pasado{excedidas !== 1 ? 's' : ''} de la meta</p>}
+        </div>
+        <div className={cn('rounded-xl p-4', disponibleTotal < 0 ? 'bg-red-600 text-white' : totalPresupuestado > 0 ? 'bg-emerald-600 text-white' : 'border border-border-color bg-bg-surface text-text-primary')}>
+          <p className="text-xs uppercase tracking-wide opacity-80">{disponibleTotal < 0 ? 'Te pasaste por' : 'Te queda disponible'}</p>
+          <p className="text-2xl font-extrabold tabular-nums mt-1">{formatSoles(Math.abs(disponibleTotal))}</p>
+        </div>
+      </div>
+
+      {/* Agregar rubro / copiar metas */}
+      <div className="flex flex-wrap items-end gap-2 rounded-xl border border-border-color bg-bg-surface p-3">
+        <div className="flex-1 min-w-[14rem]">
+          <Label htmlFor="nueva-categoria" className="text-sm font-semibold text-text-primary">¿En qué más vas a gastar? Agrega un rubro</Label>
+          <div className="flex gap-2 mt-1">
+            <Input
+              id="nueva-categoria"
+              value={nuevaCategoria}
+              onChange={(e) => setNuevaCategoria(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') agregarCategoria(); }}
+              placeholder="Ej: Mantenimiento de ascensor, Publicidad…"
+              maxLength={60}
+            />
+            <Button onClick={agregarCategoria} isLoading={agregando} disabled={!nuevaCategoria.trim()}>
+              <Plus className="size-4" />Agregar
+            </Button>
+          </div>
+        </div>
+        <Button variant="outline" onClick={copiarMesAnterior} isLoading={copiando} title="Copia las metas del mes anterior a los rubros que aún no tienen meta">
+          <Copy className="size-4" />Copiar metas del mes anterior
+        </Button>
+      </div>
+
+      {/* Rubros en cuadrícula (se ve todo sin tanto scroll) */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {filas.map((f) => {
           const presupuestado = Number(f.presupuestado);
           const gastado = Number(f.gastado);
@@ -374,107 +491,80 @@ function Resumen({ mes }: { mes: string }) {
           const pct = presupuestado > 0 ? Math.min((gastado / presupuestado) * 100, 100) : 0;
 
           return (
-            <Card key={f.categoria_id}>
-              <CardContent className="py-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-                  <p className="font-semibold text-text-primary truncate">{f.nombre}</p>
-                  <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 min-w-0">
-                    <span className={cn('text-xs font-medium', TEXTO_COLOR[nivel])}>
-                      {presupuestado > 0
-                        ? `${formatSoles(gastado)} / ${formatSoles(presupuestado)}`
-                        : 'Sin meta este mes'}
-                    </span>
-                    <Button size="sm" variant="outline" onClick={() => setModalMeta(f)}>
-                      <Target className="size-3.5" />
-                      Meta
-                    </Button>
+            <Card key={f.categoria_id} className={cn('border-2', nivel === 'danger' ? 'border-red-500' : nivel === 'warning' ? 'border-amber-500' : '')}>
+              <CardContent className="p-3.5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  {renombrandoId === f.categoria_id ? (
+                    <input
+                      autoFocus
+                      value={nombreEditado}
+                      onChange={(e) => setNombreEditado(e.target.value)}
+                      onBlur={() => renombrar(f.categoria_id)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') renombrar(f.categoria_id); if (e.key === 'Escape') setRenombrandoId(null); }}
+                      className="flex-1 min-w-0 h-8 px-2 rounded border border-accent bg-bg-elevated text-sm font-semibold text-text-primary"
+                    />
+                  ) : (
+                    <p className="font-bold text-text-primary leading-snug">{f.nombre}</p>
+                  )}
+                  <div className="flex items-center shrink-0">
+                    <button type="button" onClick={() => { setRenombrandoId(f.categoria_id); setNombreEditado(f.nombre); }} className="p-1.5 rounded text-text-muted hover:text-accent hover:bg-bg-elevated" title="Cambiar nombre">
+                      <Pencil className="size-3.5" />
+                    </button>
+                    <button type="button" onClick={() => eliminarCategoria(f)} className="p-1.5 rounded text-text-muted hover:text-danger hover:bg-bg-elevated" title="Quitar este rubro">
+                      <Trash2 className="size-3.5" />
+                    </button>
                   </div>
                 </div>
 
-                {presupuestado > 0 && (
-                  <>
-                    <div className="h-2 rounded-full bg-bg-elevated overflow-hidden">
-                      <div
-                        className={cn('h-full rounded-full transition-all', BARRA_COLOR[nivel])}
-                        style={{ width: `${pct}%` }}
-                      />
+                <div className="grid grid-cols-2 gap-2 items-end">
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wide text-text-muted mb-1">Meta del mes</p>
+                    <PrecioEditable precio={presupuestado > 0 ? presupuestado : null} onSave={(m) => guardarMeta(f.categoria_id, m)} />
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[11px] uppercase tracking-wide text-text-muted mb-1">Gastado</p>
+                    <p className={cn('text-xl font-extrabold tabular-nums', TEXTO_COLOR[nivel] === 'text-text-muted' ? 'text-text-primary' : TEXTO_COLOR[nivel])}>{formatSoles(gastado)}</p>
+                  </div>
+                </div>
+
+                {presupuestado > 0 ? (
+                  <div>
+                    <div className="h-2.5 rounded-full bg-bg-elevated overflow-hidden">
+                      <div className={cn('h-full rounded-full transition-all', BARRA_SOLIDA[nivel])} style={{ width: `${pct}%` }} />
                     </div>
-                    <p className={cn('text-xs mt-1', disponible < 0 ? 'text-danger' : 'text-text-muted')}>
-                      {disponible < 0
-                        ? `Excedido en ${formatSoles(Math.abs(disponible))}`
-                        : `Disponible: ${formatSoles(disponible)}`}
+                    <p className={cn('text-xs mt-1 font-medium', disponible < 0 ? 'text-danger' : 'text-text-secondary')}>
+                      {disponible < 0 ? `Te pasaste por ${formatSoles(Math.abs(disponible))}` : `Te quedan ${formatSoles(disponible)}`}
                     </p>
-                  </>
+                  </div>
+                ) : (
+                  <p className="text-xs text-text-muted">Sin meta este mes: haz clic en "+ Agregar" para ponerla.</p>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setGastoPara(f)}
+                  className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-border-color py-1.5 text-sm font-semibold text-accent hover:bg-accent hover:text-text-inverse transition"
+                >
+                  <Plus className="size-4" />Gasto
+                </button>
               </CardContent>
             </Card>
           );
         })}
-
-        {filas.length === 0 && <EmptyState text="No hay categorías de presupuesto activas." />}
       </div>
 
-      {modalMeta && (
-        <ModalMeta
-          categoria={modalMeta}
-          busy={busy}
-          onCancel={() => setModalMeta(null)}
-          onConfirm={(monto) => guardarMeta(modalMeta.categoria_id, monto)}
+      {filas.length === 0 && <EmptyState text="No hay rubros de presupuesto. Agrega el primero arriba." />}
+
+      {gastoPara && (
+        <ModalNuevoGasto
+          categorias={categoriasParaGasto}
+          categoriaInicial={gastoPara.categoria_id}
+          mesDefault={mes}
+          busy={busyGasto}
+          onCancel={() => setGastoPara(null)}
+          onConfirm={crearGasto}
         />
       )}
-    </div>
-  );
-}
-
-function ModalMeta({
-  categoria,
-  busy,
-  onCancel,
-  onConfirm,
-}: {
-  categoria: ResumenCategoria;
-  busy: boolean;
-  onCancel: () => void;
-  onConfirm: (monto: number) => void;
-}) {
-  const [monto, setMonto] = useState(
-    categoria.presupuestado > 0 ? categoria.presupuestado.toString() : ''
-  );
-  const valido = monto !== '' && Number(monto) >= 0;
-
-  return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <Card className="w-full max-w-sm">
-        <CardContent className="p-5">
-          <h3 className="text-base font-semibold text-text-primary mb-1">
-            Meta de inversión — {categoria.nombre}
-          </h3>
-          <p className="text-xs text-text-muted mb-4">
-            Cuánto planea invertir Gerencia en esta categoría este mes.
-          </p>
-
-          <Label htmlFor="monto-meta">Monto objetivo (S/)</Label>
-          <Input
-            id="monto-meta"
-            type="number"
-            min={0}
-            step="0.01"
-            value={monto}
-            onChange={(e) => setMonto(e.target.value)}
-            placeholder="0.00"
-            className="mt-1 mb-4"
-          />
-
-          <div className="flex gap-2 justify-end">
-            <Button variant="outline" onClick={onCancel} disabled={busy}>
-              Cancelar
-            </Button>
-            <Button disabled={!valido} isLoading={busy} onClick={() => onConfirm(Number(monto))}>
-              Guardar meta
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }
@@ -577,12 +667,14 @@ function GastosRegistrados({ mes }: { mes: string }) {
 
 function ModalNuevoGasto({
   categorias,
+  categoriaInicial,
   mesDefault,
   busy,
   onCancel,
   onConfirm,
 }: {
   categorias: CategoriaPresupuesto[];
+  categoriaInicial?: number;
   mesDefault: string;
   busy: boolean;
   onCancel: () => void;
@@ -595,7 +687,7 @@ function ModalNuevoGasto({
     return hoyISO.slice(0, 7) === mesDefault ? hoyISO : `${mesDefault}-01`;
   }, [mesDefault]);
 
-  const [categoriaId, setCategoriaId] = useState<number>(categorias[0]?.id ?? 0);
+  const [categoriaId, setCategoriaId] = useState<number>(categoriaInicial ?? categorias[0]?.id ?? 0);
   const [concepto, setConcepto] = useState('');
   const [monto, setMonto] = useState('');
   const [fecha, setFecha] = useState(hoy);

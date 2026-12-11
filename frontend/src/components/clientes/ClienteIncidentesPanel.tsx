@@ -12,6 +12,7 @@ import { api, ApiError } from '../../services/api';
 import { Button } from '../ui/Button';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/cn';
+import { confirmar } from '../dialogs/ConfirmDialog';
 
 interface Incidente {
   id: number;
@@ -54,7 +55,7 @@ export function ClienteIncidentesPanel({ clienteId }: { clienteId: number }) {
   }
 
   async function eliminar(id: number) {
-    if (!confirm('¿Eliminar este registro?')) return;
+    if (!(await confirmar('¿Eliminar este registro?'))) return;
     try {
       await api.delete(`/clientes/incidentes/${id}`);
       refetch();

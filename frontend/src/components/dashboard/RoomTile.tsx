@@ -1,4 +1,4 @@
-import { BedDouble, User, Check } from 'lucide-react';
+import { User } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { minutosPasados, formatTiempoPasado } from '../../lib/tiempoExtra';
 import type {
@@ -47,89 +47,27 @@ function getEstadoVisual(
   return 'disponible';
 }
 
+// Colores SÓLIDOS (también en modo oscuro): el personal debe reconocer el estado de un vistazo.
+// fg = color del texto sobre el fondo; chip = fondo de la etiqueta de estado.
 const estadoStyles: Record<
   EstadoVisual,
-  { bg: string; border: string; text: string; badgeBg: string; iconBg: string; swatch: string; label: string }
+  { solid: string; fg: string; chip: string; swatch: string; label: string }
 > = {
-  disponible: {
-    bg: 'bg-success/10',
-    border: 'border-success/50',
-    text: 'text-success',
-    badgeBg: 'bg-success/15',
-    iconBg: 'bg-success/20',
-    swatch: 'bg-success',
-    label: 'Disponible',
-  },
-  ocupada: {
-    bg: 'bg-danger/10',
-    border: 'border-danger/50',
-    text: 'text-danger',
-    badgeBg: 'bg-danger',
-    iconBg: 'bg-danger/20',
-    swatch: 'bg-danger',
-    label: 'Ocupada',
-  },
-  reservada: {
-    bg: 'bg-warning/10',
-    border: 'border-warning/50',
-    text: 'text-warning',
-    badgeBg: 'bg-warning',
-    iconBg: 'bg-warning/20',
-    swatch: 'bg-warning',
-    label: 'Reservada',
-  },
-  sucia: {
-    bg: 'bg-fuchsia-500/10',
-    border: 'border-fuchsia-500/50',
-    text: 'text-fuchsia-500',
-    badgeBg: 'bg-fuchsia-500',
-    iconBg: 'bg-fuchsia-500/20',
-    swatch: 'bg-fuchsia-500',
-    label: 'Por limpiar',
-  },
-  en_limpieza: {
-    bg: 'bg-cyan-500/10',
-    border: 'border-cyan-500/50',
-    text: 'text-cyan-500',
-    badgeBg: 'bg-cyan-500',
-    iconBg: 'bg-cyan-500/20',
-    swatch: 'bg-cyan-500',
-    label: 'En limpieza',
-  },
-  pendiente_validacion: {
-    bg: 'bg-info/10',
-    border: 'border-info/50',
-    text: 'text-info',
-    badgeBg: 'bg-info',
-    iconBg: 'bg-info/20',
-    swatch: 'bg-info',
-    label: 'Validar',
-  },
-  vencida: {
-    bg: 'bg-orange-500/15',
-    border: 'border-orange-500 ring-2 ring-orange-500/40',
-    text: 'text-orange-500',
-    badgeBg: 'bg-orange-500 animate-pulse',
-    iconBg: 'bg-orange-500/25',
-    swatch: 'bg-orange-500',
-    label: 'Pasada de hora',
-  },
-  fuera: {
-    bg: 'bg-bg-elevated',
-    border: 'border-border-color',
-    text: 'text-text-muted',
-    badgeBg: 'bg-text-muted',
-    iconBg: 'bg-bg-elevated',
-    swatch: 'bg-text-muted',
-    label: 'Fuera',
-  },
+  disponible: { solid: 'bg-emerald-600 border-emerald-400', fg: 'text-white', chip: 'bg-black/25', swatch: 'bg-emerald-600', label: 'Disponible' },
+  ocupada: { solid: 'bg-red-600 border-red-400', fg: 'text-white', chip: 'bg-black/25', swatch: 'bg-red-600', label: 'Ocupada' },
+  reservada: { solid: 'bg-yellow-400 border-yellow-200', fg: 'text-slate-900', chip: 'bg-black/15', swatch: 'bg-yellow-400', label: 'Reservada' },
+  sucia: { solid: 'bg-fuchsia-600 border-fuchsia-400', fg: 'text-white', chip: 'bg-black/25', swatch: 'bg-fuchsia-600', label: 'Por limpiar' },
+  en_limpieza: { solid: 'bg-cyan-600 border-cyan-400', fg: 'text-white', chip: 'bg-black/25', swatch: 'bg-cyan-600', label: 'En limpieza' },
+  pendiente_validacion: { solid: 'bg-blue-600 border-blue-400', fg: 'text-white', chip: 'bg-black/25', swatch: 'bg-blue-600', label: 'Validar' },
+  vencida: { solid: 'bg-orange-500 border-white ring-4 ring-orange-400/60', fg: 'text-white', chip: 'bg-black/30 animate-pulse', swatch: 'bg-orange-500', label: 'Pasada de hora' },
+  fuera: { solid: 'bg-slate-500 border-slate-300', fg: 'text-white', chip: 'bg-black/25', swatch: 'bg-slate-500', label: 'Fuera de servicio' },
 };
 
 function formatFecha(fecha: string | null | undefined): { dia: string; hora: string } | null {
   if (!fecha) return null;
   const d = new Date(fecha);
   return {
-    dia: d.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+    dia: d.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit' }),
     hora: d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
   };
 }
@@ -155,76 +93,45 @@ export function RoomTile({ habitacion, onClick, size = 'md', ahora }: RoomTilePr
       type="button"
       onClick={() => onClick?.(habitacion)}
       disabled={!isClickable}
+      title={`Hab. ${habitacion.numero} · ${TIPO_HABITACION_LABEL[habitacion.tipo]} · ${styles.label}${tieneHuesped ? ` · ${habitacion.huesped_nombre}` : ''}`}
       className={cn(
-        'relative rounded-xl border-2 p-3 text-left flex flex-col transition-all',
-        styles.bg,
-        styles.border,
-        size === 'md' ? 'min-h-[9rem]' : 'min-h-[7rem]',
-        isClickable && 'hover:shadow-md hover:-translate-y-0.5 cursor-pointer',
+        'relative rounded-xl border-2 p-2.5 text-left flex flex-col gap-1.5 transition-all shadow-sm',
+        styles.solid,
+        styles.fg,
+        size === 'md' ? 'min-h-[6.5rem]' : 'min-h-[5rem]',
+        isClickable && 'hover:shadow-lg hover:-translate-y-0.5 cursor-pointer',
         !isClickable && 'cursor-default'
       )}
     >
-      <div className="mb-2.5 space-y-1.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className={cn('size-8 rounded-lg flex items-center justify-center shrink-0', styles.iconBg)}>
-            <BedDouble className={cn('size-4', styles.text)} />
-          </div>
-          <div className="min-w-0">
-            <p className="font-bold text-text-primary text-lg leading-tight">{habitacion.numero}</p>
-            {!tieneHuesped && (
-              <p className="text-[11px] text-text-muted uppercase tracking-wide truncate">
-                {TIPO_HABITACION_LABEL[habitacion.tipo]}
-              </p>
-            )}
-          </div>
-        </div>
-        <span className={cn('inline-block max-w-full text-[11px] leading-tight font-bold px-2 py-1 rounded-md uppercase tracking-wide text-white break-words', styles.badgeBg)}>
+      {/* Número grande + estado */}
+      <div className="flex items-start justify-between gap-1.5">
+        <p className="font-extrabold text-2xl leading-none tabular-nums">{habitacion.numero}</p>
+        <span className={cn('text-[10px] leading-tight font-bold px-1.5 py-1 rounded-md uppercase tracking-wide text-right', styles.chip)}>
           {styles.label}
         </span>
       </div>
 
-      {!tieneHuesped ? (
-        <div className="flex-1 flex flex-col items-center justify-center gap-1.5 py-1">
-          <div className={cn('size-9 rounded-full flex items-center justify-center', styles.iconBg)}>
-            <Check className={cn('size-4', styles.text)} />
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 space-y-2">
-          <p className="text-xs font-medium text-text-primary flex items-start gap-1.5 leading-snug break-words">
-            <User className="size-3.5 shrink-0 text-text-muted mt-0.5" />
-            {habitacion.huesped_nombre}
+      {/* Tipo de habitación completo, sin recortar */}
+      <p className="text-[11px] leading-tight font-medium opacity-90">{TIPO_HABITACION_LABEL[habitacion.tipo]}</p>
+
+      {tieneHuesped && (
+        <div className="mt-auto space-y-1">
+          <p className="text-xs font-semibold flex items-center gap-1 min-w-0">
+            <User className="size-3.5 shrink-0" />
+            <span className="truncate">{habitacion.huesped_nombre}</span>
           </p>
 
           {visual === 'vencida' && (
-            <p className="text-xs font-bold text-orange-500 tabular-nums">
-              ⏱ +{formatTiempoPasado(minutosVencida)} pasado
+            <p className="text-[11px] font-extrabold tabular-nums bg-black/30 rounded px-1.5 py-0.5 inline-block">
+              +{formatTiempoPasado(minutosVencida)} pasado
             </p>
           )}
 
           {(entrada || salida) && (
-            <div className="grid grid-cols-1 gap-1.5">
-              {entrada && (
-                <div className="bg-info/10 rounded-md px-2 py-1">
-                  <p className="text-[11px] font-semibold text-info uppercase tracking-wide">Entrada</p>
-                  <p className="text-xs font-medium text-text-primary leading-tight">
-                    <span className="block sm:inline">{entrada.dia}</span>
-                    <span className="hidden sm:inline"> · </span>
-                    <span className="block sm:inline">{entrada.hora}</span>
-                  </p>
-                </div>
-              )}
-              {salida && (
-                <div className="bg-warning/10 rounded-md px-2 py-1">
-                  <p className="text-[11px] font-semibold text-warning uppercase tracking-wide">Salida</p>
-                  <p className="text-xs font-medium text-text-primary leading-tight">
-                    <span className="block sm:inline">{salida.dia}</span>
-                    <span className="hidden sm:inline"> · </span>
-                    <span className="block sm:inline">{salida.hora}</span>
-                  </p>
-                </div>
-              )}
-            </div>
+            <p className="text-[11px] leading-snug tabular-nums opacity-95">
+              {entrada && <span className="block truncate">Entrada {entrada.dia} {entrada.hora}</span>}
+              {salida && <span className="block truncate">Salida {salida.dia} {salida.hora}</span>}
+            </p>
           )}
         </div>
       )}

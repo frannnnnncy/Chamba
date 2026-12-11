@@ -132,6 +132,7 @@ comprasInsumosRouter.get(
          categoria,
          ultima_compra,
          proxima_alerta,
+         stock_id,
          activo
        FROM compras_frecuencia
        WHERE activo = 1
@@ -151,6 +152,8 @@ const comprasUpsertSchema = z.object({
   precio: z.number().min(0).nullable().optional(),
   frecuencia: z.enum(FRECUENCIAS),
   categoria: z.enum(CATEGORIAS).default('otros'),
+  /** Insumo del almacén al que se suma la cantidad cuando se marca como comprado */
+  stock_id: z.number().int().positive().nullable().optional(),
 });
 
 comprasInsumosRouter.post(
@@ -158,9 +161,9 @@ comprasInsumosRouter.post(
   asyncHandler(async (req, res) => {
     const data = comprasUpsertSchema.parse(req.body);
     const [result] = await db.query<ResultSetHeader>(
-      `INSERT INTO compras_frecuencia (descripcion, cantidad, unidad, precio, frecuencia, categoria)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [data.descripcion, data.cantidad, data.unidad, data.precio ?? null, data.frecuencia, data.categoria]
+      `INSERT INTO compras_frecuencia (descripcion, cantidad, unidad, precio, frecuencia, categoria, stock_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [data.descripcion, data.cantidad, data.unidad, data.precio ?? null, data.frecuencia, data.categoria, data.stock_id ?? null]
     );
     res.status(201).json({ id: result.insertId, ok: true });
   })
@@ -192,6 +195,10 @@ comprasInsumosRouter.post(
   '/compras/:id/marcar-comprado',
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
+    const [fila] = await db.query<RowDataPacket[]>(
+      'SELECT stock_id, cantidad, descripcion FROM compras_frecuencia WHERE id = ?',
+      [id]
+    );
     const [result] = await db.query<ResultSetHeader>(
       `UPDATE compras_frecuencia
        SET ultima_compra = CURDATE(),
@@ -206,6 +213,19 @@ comprasInsumosRouter.post(
       [id]
     );
     if (result.affectedRows === 0) throw new NotFoundError('Artículo no encontrado');
-    res.json({ ok: true });
+
+    // Si la compra está ligada a un insumo del almacén, lo que llegó se suma solo al stock
+    let stockSumado: { nombre: string; cantidad: number; stock_actual: number } | null = null;
+    if (fila[0]?.stock_id) {
+      const [u] = await db.query<ResultSetHeader>(
+        'UPDATE almacen_stock SET cantidad_actual = cantidad_actual + ? WHERE id = ?',
+        [Number(fila[0].cantidad), fila[0].stock_id]
+      );
+      if (u.affectedRows > 0) {
+        const [s] = await db.query<RowDataPacket[]>('SELECT nombre, cantidad_actual FROM almacen_stock WHERE id = ?', [fila[0].stock_id]);
+        if (s[0]) stockSumado = { nombre: String(s[0].nombre), cantidad: Number(fila[0].cantidad), stock_actual: Number(s[0].cantidad_actual) };
+      }
+    }
+    res.json({ ok: true, stock_sumado: stockSumado });
   })
 );

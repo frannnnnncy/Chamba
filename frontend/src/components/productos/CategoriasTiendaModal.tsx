@@ -10,6 +10,7 @@ import { Modal } from '../dialogs/Modal';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
 import { api, ApiError } from '../../services/api';
+import { confirmar } from '../dialogs/ConfirmDialog';
 
 interface CategoriaTienda {
   id: number;
@@ -84,7 +85,7 @@ export function CategoriasTiendaModal({ open, onClose, onCambio }: Props) {
   }
 
   async function eliminar(c: CategoriaTienda) {
-    if (!confirm(`¿Eliminar la categoría "${c.label}"? Solo se puede si no tiene productos.`)) return;
+    if (!(await confirmar(`¿Eliminar la categoría "${c.label}"? Solo se puede si no tiene productos.`))) return;
     try {
       await api.delete(`/categorias-tienda/${c.id}`);
       toast.success('Categoría eliminada');

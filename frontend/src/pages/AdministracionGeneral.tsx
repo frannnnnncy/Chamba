@@ -21,6 +21,7 @@ import { ReporteOtrasAreas } from '../components/dashboard/ReporteOtrasAreas';
 import { cn } from '../lib/cn';
 import { formatFechaLocal } from '../lib/fecha';
 import type { Comunicado, RolDestinoComunicado, EmpleadoPago, UnidadFrecuenciaPago, TipoPagoTrabajador, PagoTrabajadorRegistro } from '../types';
+import { confirmar } from '../components/dialogs/ConfirmDialog';
 
 interface EventoCalendario {
   id: number;
@@ -457,7 +458,7 @@ function ComunicadosAdmin() {
   const [editando, setEditando] = useState<Comunicado | null>(null);
 
   async function cancelar(c: Comunicado) {
-    if (!confirm(`¿Cancelar el comunicado "${c.titulo}"?`)) return;
+    if (!(await confirmar(`¿Cancelar el comunicado "${c.titulo}"?`))) return;
     try {
       await api.delete(`/comunicados/${c.id}`);
       toast.success('Comunicado cancelado');
@@ -946,6 +947,7 @@ function ModalRegistrarPagoTrabajador({
   const [tipo, setTipo] = useState<TipoPagoTrabajador>(empleado.unidad === 'horas' ? 'horas' : 'regular');
   const [monto, setMonto] = useState('');
   const [horas, setHoras] = useState('');
+  const [dias, setDias] = useState('1');
   const [notas, setNotas] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -962,6 +964,7 @@ function ModalRegistrarPagoTrabajador({
         tipo,
         monto_pagado: n,
         horas_trabajadas: tipo === 'horas' && horas.trim() ? Number(horas) : null,
+        dias_trabajados: tipo === 'dia' ? (Number(dias) > 0 ? Number(dias) : 1) : null,
         notas: notas.trim() || null,
       });
       toast.success(`Pago registrado para ${empleado.nombre}`);
@@ -988,7 +991,7 @@ function ModalRegistrarPagoTrabajador({
           <div className="grid gap-3 mb-4">
             <div>
               <Label>Tipo de pago</Label>
-              <div className="grid grid-cols-2 gap-2 mt-1">
+              <div className="grid grid-cols-3 gap-2 mt-1">
                 <button
                   type="button"
                   onClick={() => setTipo('regular')}
@@ -1013,8 +1016,27 @@ function ModalRegistrarPagoTrabajador({
                 >
                   Por horas (reemplazo)
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setTipo('dia')}
+                  className={cn(
+                    'py-2 rounded-md border text-sm font-medium transition-colors',
+                    tipo === 'dia'
+                      ? 'border-accent bg-accent/10 text-accent'
+                      : 'border-border-color text-text-secondary hover:border-accent/50'
+                  )}
+                >
+                  Por día (jornal)
+                </button>
               </div>
             </div>
+
+            {tipo === 'dia' && (
+              <div>
+                <Label htmlFor="pago-dias">¿Cuántos días cubre este pago?</Label>
+                <Input id="pago-dias" type="number" min={1} step="0.5" value={dias} onChange={(e) => setDias(e.target.value)} placeholder="Ej. 1" className="mt-1" />
+              </div>
+            )}
 
             {tipo === 'horas' && (
               <div>
@@ -1088,7 +1110,7 @@ function ModalHistorialPagos({
   );
 
   async function eliminar(id: number) {
-    if (!confirm('¿Eliminar este registro de pago? Esta acción no se puede deshacer.')) return;
+    if (!(await confirmar('¿Eliminar este registro de pago? Esta acción no se puede deshacer.'))) return;
     try {
       await api.delete(`/pagos-trabajadores/registrar/${id}`);
       toast.success('Registro eliminado');
@@ -1118,9 +1140,9 @@ function ModalHistorialPagos({
       head: [['Fecha', 'Tipo', 'Monto', 'Horas', 'Registrado por', 'Notas']],
       body: registros.map((p) => [
         formatFechaCorta(p.fecha_pago),
-        p.tipo === 'horas' ? 'Por horas' : 'Regular',
+        p.tipo === 'horas' ? 'Por horas' : p.tipo === 'dia' ? 'Por día' : 'Regular',
         `S/ ${Number(p.monto_pagado).toFixed(2)}`,
-        p.horas_trabajadas ? `${p.horas_trabajadas}h` : '—',
+        p.horas_trabajadas ? `${p.horas_trabajadas}h` : p.dias_trabajados ? `${p.dias_trabajados} día(s)` : '—',
         p.registrado_por_nombre,
         p.notas || '—',
       ]),
@@ -1170,6 +1192,11 @@ function ModalHistorialPagos({
                       {p.tipo === 'horas' && (
                         <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-warning/15 text-warning">
                           Por horas{p.horas_trabajadas ? ` (${p.horas_trabajadas}h)` : ''}
+                        </span>
+                      )}
+                      {p.tipo === 'dia' && (
+                        <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-info/15 text-info">
+                          Por día{p.dias_trabajados ? ` (${p.dias_trabajados})` : ''}
                         </span>
                       )}
                     </p>

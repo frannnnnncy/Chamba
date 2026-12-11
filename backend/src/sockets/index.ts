@@ -14,6 +14,12 @@ interface JwtPayload {
 
 export function initSockets(httpServer: HTTPServer) {
   io = new SocketIOServer(httpServer, {
+    // Cabeceras CORS para el navegador cuando el frontend y el backend están en puertos/dominios distintos
+    // (desarrollo: 5173 → 3000). En producción, mismo sitio, no hace falta pero no estorba.
+    cors: {
+      origin: (origin, callback) => callback(null, origenPermitido(origin, undefined)),
+      credentials: true,
+    },
     // Mismo criterio que la API: dominios de CORS_ORIGIN o el mismo sitio que sirve la página
     allowRequest: (req, callback) => {
       callback(null, origenPermitido(req.headers.origin, req.headers.host));

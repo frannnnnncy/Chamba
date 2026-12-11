@@ -20,6 +20,7 @@ import { db } from '../config/db.js';
 import type { RowDataPacket } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth } from '../middleware/auth.js';
+import { cuotaEfectiva, leerTemporadaAlta, temporadaAltaVigente } from '../utils/cuotaLimpieza.js';
 
 export const cuotaLimpiezaRouter = Router();
 cuotaLimpiezaRouter.use(requireAuth);
@@ -38,6 +39,7 @@ cuotaLimpiezaRouter.get(
          t.hora_fin,
          t.orden,
          cl.cantidad_objetivo AS objetivo_fijo,
+         cl.cantidad_temporada_alta AS objetivo_alta,
          cl.hora_reporte_limite,
          COUNT(lr.id) AS objetivo_dinamico,
          SUM(CASE WHEN lr.estado IN ('completada_por_limpieza','validada_por_recepcion') THEN 1 ELSE 0 END) AS limpiadas
@@ -50,19 +52,20 @@ cuotaLimpiezaRouter.get(
            OR
            (t.hora_inicio > t.hora_fin AND (TIME(lr.fecha_creacion) >= t.hora_inicio OR TIME(lr.fecha_creacion) <= t.hora_fin))
          )
-       WHERE t.area = 'limpieza'
-       GROUP BY t.id, t.nombre, t.hora_inicio, t.hora_fin, t.orden, cl.cantidad_objetivo, cl.hora_reporte_limite
+       WHERE t.area = 'limpieza' AND t.activo = 1
+       GROUP BY t.id, t.nombre, t.hora_inicio, t.hora_fin, t.orden, cl.cantidad_objetivo, cl.cantidad_temporada_alta, cl.hora_reporte_limite
        ORDER BY t.orden`
     );
 
-    // objetivo final: usa el fijo si existe (Mañana 1/2), si no el dinámico (Tarde 1/2, Nochero)
+    // objetivo final: usa el fijo si existe (con su valor de temporada alta cuando rige), si no el dinámico
+    const vigente = temporadaAltaVigente(await leerTemporadaAlta());
     const resultado = rows.map((r) => ({
       turno_id: r.turno_id,
       turno: r.turno,
       hora_inicio: r.hora_inicio,
       hora_fin: r.hora_fin,
       hora_reporte_limite: r.hora_reporte_limite,
-      objetivo: r.objetivo_fijo !== null ? r.objetivo_fijo : r.objetivo_dinamico,
+      objetivo: r.objetivo_fijo !== null ? cuotaEfectiva(r.objetivo_fijo, r.objetivo_alta, vigente) : r.objetivo_dinamico,
       tipo_objetivo: r.objetivo_fijo !== null ? 'fijo' : 'dinamico',
       limpiadas: Number(r.limpiadas) || 0,
     }));

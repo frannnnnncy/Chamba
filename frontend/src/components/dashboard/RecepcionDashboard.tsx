@@ -11,8 +11,9 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useApi } from '../../hooks/useApi';
+import { useSocket } from '../../context/SocketContext';
 import { api, ApiError } from '../../services/api';
 import { StatCard } from './StatCard';
 import { RoomsByFloor } from './RoomsByFloor';
@@ -51,8 +52,19 @@ interface LlegadaHoy {
 }
 
 export function RecepcionDashboard() {
+  const navigate = useNavigate();
   const stats = useApi<DashboardStats>(() => api.get('/habitaciones/dashboard'));
   const habs = useApi<Habitacion[]>(() => api.get('/habitaciones'));
+
+  // Cuando limpieza registra una habitación, el mapa se actualiza solo
+  const { on } = useSocket();
+  const refetchHabs = habs.refetch;
+  const refetchStats = stats.refetch;
+  useEffect(() => {
+    const off1 = on('habitacion:estado', () => refetchHabs());
+    const off2 = on('limpieza:lista_para_validar', () => { refetchHabs(); refetchStats(); });
+    return () => { off1(); off2(); };
+  }, [on, refetchHabs, refetchStats]);
 
   const [pasadasDeHora, setPasadasDeHora] = useState<ReservaPasada[]>([]);
   const [modalCobroExtra, setModalCobroExtra] = useState<ReservaPasada | null>(null);
@@ -200,6 +212,7 @@ export function RecepcionDashboard() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard
           label="Disponibles"
+          onClick={() => navigate('/habitaciones?estado=disponible')}
           value={stats.data?.hab_disponibles ?? 0}
           icon={CheckCircle2}
           tone="success"
@@ -208,6 +221,7 @@ export function RecepcionDashboard() {
         />
         <StatCard
           label="Ocupadas"
+          onClick={() => navigate('/habitaciones?estado=ocupada')}
           value={stats.data?.hab_ocupadas ?? 0}
           icon={BedDouble}
           tone="info"
@@ -215,6 +229,7 @@ export function RecepcionDashboard() {
         />
         <StatCard
           label="Reservadas"
+          onClick={() => navigate('/reservas?estado=activa&vista=calendario')}
           value={stats.data?.hab_reservadas ?? 0}
           icon={Bookmark}
           tone="accent"
@@ -222,6 +237,7 @@ export function RecepcionDashboard() {
         />
         <StatCard
           label="Reservas activas"
+          onClick={() => navigate('/reservas?estado=activa&vista=calendario')}
           value={stats.data?.reservas_activas ?? 0}
           icon={Calendar}
           tone="default"

@@ -116,12 +116,20 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
       });
     };
 
+    const handleAlertaSistema = (data: { titulo: string; mensaje: string; prioridad?: string }) => {
+      const mostrar = data.prioridad === 'critica' ? toast.error : toast.warning;
+      mostrar(data.titulo, { description: data.mensaje, duration: 10000 });
+      refreshAlertasSistema();
+    };
+
     const offNuevo = on('cobro:nuevo', handleCobroNuevo);
     const offAnulado = on('cobro:anulado', handleCobroAnulado);
+    const offAlerta = on('alerta:sistema', handleAlertaSistema);
 
     return () => {
       offNuevo();
       offAnulado();
+      offAlerta();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, user]);

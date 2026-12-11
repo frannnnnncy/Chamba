@@ -24,7 +24,7 @@ personalRouter.get(
   '/',
   asyncHandler(async (req, res) => {
     const rol = typeof req.query.rol === 'string'
-      ? (req.query.rol as 'admin' | 'recepcionista' | 'limpieza')
+      ? (req.query.rol as 'admin' | 'recepcionista' | 'limpieza' | 'lavanderia')
       : undefined;
     const usuarios = await UsuarioModel.listAll(rol);
     // Nunca devolver el hash
@@ -296,7 +296,7 @@ const createSchema = z.object({
   dni: z.string().optional().nullable(),
   email: z.string().email().optional().nullable().or(z.literal('')),
   telefono: z.string().optional().nullable(),
-  rol: z.enum(['admin', 'recepcionista', 'limpieza']),
+  rol: z.enum(['admin', 'recepcionista', 'limpieza', 'lavanderia']),
   rol_secundario: z.enum(['recepcionista', 'limpieza']).nullable().optional(),
   turno: z.enum(['mañana', 'tarde', 'noche', 'rotativo']).optional().nullable(),
   hora_inicio_turno: z.string().optional().nullable(),

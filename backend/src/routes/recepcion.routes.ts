@@ -17,7 +17,7 @@ import { db } from '../config/db.js';
 import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { NotFoundError } from '../utils/errors.js';
+import { NotFoundError, BadRequestError } from '../utils/errors.js';
 import { hoyLocal, formatFechaLocal, fechaOperativaTurno } from '../utils/fecha.js';
 
 export const recepcionRouter = Router();
@@ -127,6 +127,33 @@ recepcionRouter.post(
     const turno = turnos[0];
     if (!turno) throw new NotFoundError('Turno no encontrado');
     const fecha = fechaOperativaTurno(turno.hora_inicio, turno.hora_fin);
+
+    // El personal solo marca las tareas del turno que está en curso (la administración puede marcar cualquiera)
+    if (req.user!.rol !== 'admin') {
+      const ahora = new Date();
+      const min = ahora.getHours() * 60 + ahora.getMinutes();
+      const aMin = (h: string) => Number(String(h).slice(0, 2)) * 60 + Number(String(h).slice(3, 5));
+      const ini = aMin(turno.hora_inicio);
+      const fin = aMin(turno.hora_fin);
+      const enCurso = ini <= fin ? min >= ini && min < fin : min >= ini || min < fin;
+      if (!enCurso) {
+        throw new BadRequestError('Este turno no está en curso: solo puedes marcar las tareas de tu turno actual.');
+      }
+    }
+
+    // Lo que ya quedó guardado no se desmarca ni se vuelve a editar: solo la administración lo corrige
+    const [previo] = await db.query<RowDataPacket[]>(
+      'SELECT completado FROM recepcion_checklist_diario WHERE turno_id = ? AND item_id = ? AND fecha = ?',
+      [data.turno_id, data.item_id, fecha]
+    );
+    if (Number(previo[0]?.completado) === 1 && req.user!.rol !== 'admin') {
+      throw new BadRequestError('Esta tarea ya quedó guardada y no se puede cambiar. Si hay un error, avisa a la administración.');
+    }
+    // El inventario de papel, jabón y toalla no es un simple "check": exige las cantidades contadas
+    const [item] = await db.query<RowDataPacket[]>('SELECT clave FROM recepcion_checklist_items WHERE id = ?', [data.item_id]);
+    if (item[0]?.clave === 'inventario_papel_jabon_toalla' && data.completado && !(data.notas ?? '').trim()) {
+      throw new BadRequestError('Anota las cantidades de papel, jabón y toalla que contaste.');
+    }
 
     await db.query(
       `INSERT INTO recepcion_checklist_diario

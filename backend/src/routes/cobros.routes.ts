@@ -117,6 +117,34 @@ const createCobroSchema = z
     }
   );
 
+/**
+ * Avisa al administrador del tope diario de una recepcionista: cuando llega al 90% o cuando
+ * intenta pasarse y el sistema lo bloquea. Va al centro de notificaciones (una por persona, se renueva cada día).
+ */
+async function avisarTopeAlAdmin(opts: { usuarioId: number; total: number; tope: number; bloqueadoMonto?: number }) {
+  try {
+    const [u] = await db.query<RowDataPacket[]>("SELECT CONCAT(nombres, ' ', apellidos) AS nombre FROM usuarios WHERE id = ?", [opts.usuarioId]);
+    const nombre = String(u[0]?.nombre ?? 'Una recepcionista');
+    const bloqueado = opts.bloqueadoMonto !== undefined;
+    const titulo = bloqueado
+      ? `Tope diario: se bloqueó un cobro de ${nombre}`
+      : `Tope diario: ${nombre} está por llegar al límite`;
+    const mensaje = bloqueado
+      ? `${nombre} intentó cobrar S/ ${opts.bloqueadoMonto!.toFixed(2)} y el sistema lo impidió: lleva S/ ${opts.total.toFixed(2)} de S/ ${opts.tope.toFixed(2)} hoy.`
+      : `${nombre} lleva S/ ${opts.total.toFixed(2)} de S/ ${opts.tope.toFixed(2)} hoy (quedan S/ ${Math.max(0, opts.tope - opts.total).toFixed(2)}). Al pasar el límite el sistema bloquea sus cobros.`;
+    await db.query(
+      `INSERT INTO notificaciones_sistema (tipo, titulo, mensaje, prioridad, entidad_tabla, entidad_id)
+       VALUES ('otro', ?, ?, ?, 'tope_cobros', ?)
+       ON DUPLICATE KEY UPDATE titulo = VALUES(titulo), mensaje = VALUES(mensaje), prioridad = VALUES(prioridad),
+         resuelta = 0, resuelta_en = NULL, creado_en = NOW()`,
+      [titulo, mensaje, bloqueado ? 'critica' : 'advertencia', opts.usuarioId]
+    );
+    getIO().to('admins').emit('alerta:sistema', { titulo, mensaje, prioridad: bloqueado ? 'critica' : 'advertencia' });
+  } catch (err) {
+    console.warn('[cobros] No se pudo avisar el tope al admin', err);
+  }
+}
+
 cobrosRouter.post(
   '/',
   asyncHandler(async (req, res) => {
@@ -138,7 +166,10 @@ cobrosRouter.post(
     const acumuladoHoy = Number(acumuladoRows[0]?.total) || 0;
     const totalConEsteCobro = acumuladoHoy + data.monto;
 
-    if (totalConEsteCobro > topeBoletaDiario) {
+    // El tope de boleta controla a recepción; el admin tiene el control y no está sujeto a él
+    const aplicaTope = req.user!.rol !== 'admin';
+    if (aplicaTope && totalConEsteCobro > topeBoletaDiario) {
+      await avisarTopeAlAdmin({ usuarioId: req.user!.userId, total: acumuladoHoy, tope: topeBoletaDiario, bloqueadoMonto: data.monto });
       throw new BadRequestError(
         `Este cobro superaría el tope diario de S/${topeBoletaDiario.toFixed(2)}. ` +
         `Llevas S/${acumuladoHoy.toFixed(2)} hoy — quedan S/${(topeBoletaDiario - acumuladoHoy).toFixed(2)} disponibles.`
@@ -199,11 +230,18 @@ cobrosRouter.post(
       console.warn('[cobros] No se pudo emitir cobro:nuevo', err);
     }
 
+    const cercaDelTope = totalConEsteCobro >= topeBoletaDiario * UMBRAL_ALERTA;
+    if (aplicaTope && cercaDelTope) {
+      await avisarTopeAlAdmin({ usuarioId: req.user!.userId, total: totalConEsteCobro, tope: topeBoletaDiario });
+    }
+
     res.status(201).json({
       ...cobroCreado,
       acumulado_dia: totalConEsteCobro,
       tope_dia: topeBoletaDiario,
-      alerta_tope: totalConEsteCobro >= topeBoletaDiario * UMBRAL_ALERTA,
+      aplica_tope: aplicaTope,
+      // La alerta le llega a todos; el bloqueo automático solo rige para recepción
+      alerta_tope: cercaDelTope,
     });
   })
 );
@@ -306,6 +344,7 @@ cobrosRouter.get(
       restante: Math.max(0, tope - total),
       porcentaje: Math.min(100, (total / tope) * 100),
       alerta: total >= tope * 0.9,
+      aplica_tope: req.user!.rol !== 'admin',
     });
   })
 );

@@ -6,6 +6,7 @@ import { Label } from '../ui/Label';
 import { Button } from '../ui/Button';
 import { api, ApiError } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { limpiarDocumento, errorDocumento } from '../../lib/documento';
 import type {
   Cliente,
   ClienteCreatePayload,
@@ -81,6 +82,8 @@ export function ClienteFormModal({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const errDoc = errorDocumento(form.tipo_documento, form.numero_documento);
+    if (errDoc) { toast.error(errDoc); return; }
     setBusy(true);
     try {
       // Limpieza: convertir strings vacíos a null
@@ -153,8 +156,10 @@ export function ClienteFormModal({
               <Input
                 id="numero_documento"
                 value={form.numero_documento}
-                onChange={(e) => update('numero_documento', e.target.value)}
-                placeholder="12345678"
+                onChange={(e) => update('numero_documento', limpiarDocumento(form.tipo_documento, e.target.value))}
+                inputMode={form.tipo_documento === 'DNI' ? 'numeric' : 'text'}
+                maxLength={form.tipo_documento === 'DNI' ? 8 : 20}
+                placeholder={form.tipo_documento === 'DNI' ? '8 números' : 'Número de documento'}
                 required
                 className="mt-1"
               />

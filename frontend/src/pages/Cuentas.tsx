@@ -21,13 +21,14 @@ import { Input } from '../components/ui/Input';
 import { Label } from '../components/ui/Label';
 import { Modal } from '../components/dialogs/Modal';
 import { cn } from '../lib/cn';
+import { confirmar } from '../components/dialogs/ConfirmDialog';
 
 interface Usuario {
   id: number;
   username: string;
   nombres: string;
   apellidos: string;
-  rol: 'admin' | 'recepcionista' | 'limpieza';
+  rol: 'admin' | 'recepcionista' | 'limpieza' | 'lavanderia';
   rol_secundario: 'recepcionista' | 'limpieza' | null;
   activo: boolean;
   email: string | null;
@@ -37,11 +38,12 @@ interface Usuario {
   creado_en: string;
 }
 
-const ROL_LABEL = { admin: 'Admin', recepcionista: 'Recepcionista', limpieza: 'Limpieza' };
+const ROL_LABEL = { admin: 'Admin', recepcionista: 'Recepcionista', limpieza: 'Limpieza', lavanderia: 'Lavandería' };
 const ROL_COLOR = {
   admin: 'bg-accent/15 text-accent border-accent/30',
   recepcionista: 'bg-info/15 text-info border-info/30',
   limpieza: 'bg-success/15 text-success border-success/30',
+  lavanderia: 'bg-info/15 text-info border-info/30',
 };
 
 type ModalTipo = 'crear' | 'editar' | 'password' | null;
@@ -67,7 +69,7 @@ export default function CuentasPage() {
   const inactivos = (data ?? []).filter((u) => !u.activo).length;
 
   const handleDesactivar = async (u: Usuario) => {
-    if (!confirm(`¿Deshabilitar la cuenta de ${u.nombres} ${u.apellidos}?`)) return;
+    if (!(await confirmar(`¿Deshabilitar la cuenta de ${u.nombres} ${u.apellidos}?`))) return;
     try {
       await api.post(`/personal/${u.id}/desactivar`, {});
       toast.success(`Cuenta de ${u.nombres} deshabilitada`);
@@ -136,6 +138,7 @@ export default function CuentasPage() {
             <option value="admin">Admin</option>
             <option value="recepcionista">Recepcionista</option>
             <option value="limpieza">Limpieza</option>
+            <option value="lavanderia">Lavandería</option>
           </select>
           <select
             value={filtroActivo}
@@ -302,7 +305,7 @@ function ModalUsuario({ tipo, usuario, onClose, onDone }: {
 }) {
   const [form, setForm] = useState({
     username: '', password: '', nombres: '', apellidos: '',
-    rol: 'recepcionista' as 'admin' | 'recepcionista' | 'limpieza',
+    rol: 'recepcionista' as 'admin' | 'recepcionista' | 'limpieza' | 'lavanderia',
     rol_secundario: '' as '' | 'recepcionista' | 'limpieza',
     email: '', telefono: '', dni: '',
     turno: '' as '' | 'mañana' | 'tarde' | 'noche' | 'rotativo',
@@ -414,6 +417,8 @@ function ModalUsuario({ tipo, usuario, onClose, onDone }: {
               <option value="admin">Admin</option>
               <option value="recepcionista">Recepcionista</option>
               <option value="limpieza">Limpieza</option>
+              <option value="lavanderia">Lavandería</option>
+            <option value="lavanderia">Lavandería</option>
             </select>
           </div>
           <div>
@@ -424,6 +429,8 @@ function ModalUsuario({ tipo, usuario, onClose, onDone }: {
               <option value="">Ninguno</option>
               <option value="recepcionista">Recepcionista</option>
               <option value="limpieza">Limpieza</option>
+              <option value="lavanderia">Lavandería</option>
+            <option value="lavanderia">Lavandería</option>
             </select>
           </div>
         </div>

@@ -86,7 +86,7 @@ export function CobroRapidoModal({
   const [pagoConfirmado, setPagoConfirmado] = useState(false);
   const [notas, setNotas] = useState('');
   const [busy, setBusy] = useState(false);
-  const [resumenTope, setResumenTope] = useState<{ total_hoy: number; tope: number; restante: number; porcentaje: number; alerta: boolean } | null>(null);
+  const [resumenTope, setResumenTope] = useState<{ total_hoy: number; tope: number; restante: number; porcentaje: number; alerta: boolean; aplica_tope?: boolean } | null>(null);
 
   function cargarResumenTope() {
     api.get('/cobros/resumen/hoy/mio')
@@ -185,8 +185,12 @@ export function CobroRapidoModal({
         notas: notas.trim() || null,
       };
 
-      const resp = await api.post<{ codigo: string; monto: number }>('/cobros', payload);
+      const resp = await api.post<{ codigo: string; monto: number; acumulado_dia?: number; tope_dia?: number; alerta_tope?: boolean }>('/cobros', payload);
       toast.success(`✓ Cobro ${resp.codigo} registrado · S/ ${Number(resp.monto).toFixed(2)}`);
+      if (resp.alerta_tope && resp.acumulado_dia !== undefined && resp.tope_dia !== undefined) {
+        const quedan = Math.max(0, Number(resp.tope_dia) - Number(resp.acumulado_dia));
+        toast.warning(`Tope diario: llevas S/ ${Number(resp.acumulado_dia).toFixed(2)} de S/ ${Number(resp.tope_dia).toFixed(2)} hoy · quedan S/ ${quedan.toFixed(2)}`, { duration: 9000 });
+      }
       cargarResumenTope();
       onSaved();
     } catch (err) {
@@ -411,6 +415,9 @@ export function CobroRapidoModal({
             {resumenTope.alerta && (
               <p className="text-xs text-warning mt-1.5">
                 Quedan S/ {resumenTope.restante.toFixed(2)} disponibles antes del tope diario.
+                {resumenTope.aplica_tope === false
+                  ? ' Como administrador no se te bloquea, pero recepción sí se bloquea al llegar al tope.'
+                  : ' Al llegar al tope el sistema bloquea los cobros automáticamente.'}
               </p>
             )}
           </div>

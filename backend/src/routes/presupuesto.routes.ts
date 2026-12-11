@@ -12,7 +12,7 @@ import { db } from '../config/db.js';
 import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { NotFoundError, BadRequestError } from '../utils/errors.js';
+import { NotFoundError, BadRequestError, ConflictError } from '../utils/errors.js';
 import { hoyLocal } from '../utils/fecha.js';
 
 export const presupuestoRouter = Router();
@@ -35,7 +35,7 @@ presupuestoRouter.get(
 );
 
 const categoriaSchema = z.object({
-  nombre: z.string().min(1).max(60),
+  nombre: z.string().trim().min(1).max(60),
   orden: z.number().int().optional(),
 });
 
@@ -43,11 +43,50 @@ presupuestoRouter.post(
   '/categorias',
   asyncHandler(async (req, res) => {
     const data = categoriaSchema.parse(req.body);
+
+    // Si ya existía y se había quitado, se vuelve a activar (el nombre es único)
+    const [existentes] = await db.query<RowDataPacket[]>(
+      'SELECT id, activo FROM presupuesto_categorias WHERE nombre = ?',
+      [data.nombre]
+    );
+    if (existentes[0]) {
+      if (existentes[0].activo) throw new ConflictError('Ya existe una categoría con ese nombre');
+      await db.query('UPDATE presupuesto_categorias SET activo = 1 WHERE id = ?', [existentes[0].id]);
+      res.status(201).json({ id: existentes[0].id, ok: true, reactivada: true });
+      return;
+    }
+
+    // Va al final de la lista salvo que se indique otro orden
+    let orden = data.orden;
+    if (orden === undefined) {
+      const [maxFilas] = await db.query<RowDataPacket[]>('SELECT COALESCE(MAX(orden), 0) AS m FROM presupuesto_categorias');
+      orden = Number(maxFilas[0]?.m ?? 0) + 1;
+    }
     const [result] = await db.query<ResultSetHeader>(
       `INSERT INTO presupuesto_categorias (nombre, orden) VALUES (?, ?)`,
-      [data.nombre, data.orden ?? 0]
+      [data.nombre, orden]
     );
     res.status(201).json({ id: result.insertId, ok: true });
+  })
+);
+
+// Cambiar el nombre de una categoría
+presupuestoRouter.put(
+  '/categorias/:id',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { nombre } = z.object({ nombre: z.string().trim().min(1).max(60) }).parse(req.body);
+    const [repetida] = await db.query<RowDataPacket[]>(
+      'SELECT id FROM presupuesto_categorias WHERE nombre = ? AND id <> ?',
+      [nombre, id]
+    );
+    if (repetida.length > 0) throw new ConflictError('Ya existe una categoría con ese nombre');
+    const [result] = await db.query<ResultSetHeader>(
+      'UPDATE presupuesto_categorias SET nombre = ? WHERE id = ? AND activo = 1',
+      [nombre, id]
+    );
+    if (result.affectedRows === 0) throw new NotFoundError('Categoría no encontrada');
+    res.json({ ok: true });
   })
 );
 
@@ -126,6 +165,27 @@ presupuestoRouter.post(
       [data.categoria_id, data.mes_anio, data.monto_objetivo]
     );
     res.status(201).json({ ok: true });
+  })
+);
+
+// Copia las metas del mes anterior a las categorías que todavía no tienen meta este mes
+presupuestoRouter.post(
+  '/metas/copiar-mes-anterior',
+  asyncHandler(async (req, res) => {
+    const { mes_anio } = z.object({ mes_anio: mesAnioSchema }).parse(req.body);
+    const [anio = 0, mes = 1] = mes_anio.split('-').map(Number);
+    const anterior = new Date(anio, mes - 2, 1);
+    const mesAnterior = `${anterior.getFullYear()}-${String(anterior.getMonth() + 1).padStart(2, '0')}`;
+    const [result] = await db.query<ResultSetHeader>(
+      `INSERT INTO presupuesto_metas (categoria_id, mes_anio, monto_objetivo)
+       SELECT m.categoria_id, ?, m.monto_objetivo
+       FROM presupuesto_metas m
+       JOIN presupuesto_categorias c ON c.id = m.categoria_id AND c.activo = 1
+       WHERE m.mes_anio = ?
+         AND NOT EXISTS (SELECT 1 FROM presupuesto_metas x WHERE x.categoria_id = m.categoria_id AND x.mes_anio = ?)`,
+      [mes_anio, mesAnterior, mes_anio]
+    );
+    res.json({ ok: true, copiadas: result.affectedRows, desde: mesAnterior });
   })
 );
 

@@ -17,6 +17,7 @@ import { Label } from '../ui/Label';
 import { PrecioEditable } from './PrecioEditable';
 import { TIPO_HABITACION_LABEL } from '../../types';
 import type { TemporadaConTarifas, TipoHabitacion } from '../../types';
+import { confirmar } from '../dialogs/ConfirmDialog';
 
 const TIPOS: TipoHabitacion[] = [
   'matrimonial_privada_ducha',
@@ -82,7 +83,7 @@ export function TarifasPorNocheTemporada() {
   }
 
   async function handleEliminar(temporada: TemporadaConTarifas) {
-    if (!confirm(`¿Eliminar la temporada "${temporada.nombre}"?`)) return;
+    if (!(await confirmar(`¿Eliminar la temporada "${temporada.nombre}"?`))) return;
     try {
       await api.delete(`/tarifas/temporadas/${temporada.id}`);
       setTemporadas((prev) => prev.filter((t) => t.id !== temporada.id));

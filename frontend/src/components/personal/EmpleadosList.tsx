@@ -8,6 +8,7 @@ import { EmpleadoFormModal } from './EmpleadoFormModal';
 import { ROL_LABEL, TURNO_LABEL } from '../../types';
 import { cn } from '../../lib/cn';
 import type { Empleado, Rol } from '../../types';
+import { confirmar } from '../dialogs/ConfirmDialog';
 
 const ROL_COLOR: Record<Rol, string> = {
   admin: 'bg-accent/15 text-accent border-accent/40',
@@ -58,7 +59,7 @@ export function EmpleadosList() {
   const toggleActivo = async (e: Empleado) => {
     const nuevoEstado = !e.activo;
     const accion = nuevoEstado ? 'activar' : 'desactivar';
-    if (!confirm(`¿${accion === 'activar' ? 'Activar' : 'Desactivar'} a ${e.nombres} ${e.apellidos}?`)) {
+    if (!(await confirmar(`¿${accion === 'activar' ? 'Activar' : 'Desactivar'} a ${e.nombres} ${e.apellidos}?`))) {
       return;
     }
     try {
@@ -78,7 +79,7 @@ export function EmpleadosList() {
       {/* Filtros + botón crear */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex gap-2 flex-wrap">
-          {(['todos', 'admin', 'recepcionista', 'limpieza'] as const).map((f) => (
+          {(['todos', 'admin', 'recepcionista', 'limpieza', 'lavanderia'] as const).map((f) => (
             <button
               key={f}
               type="button"

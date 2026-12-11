@@ -63,10 +63,14 @@ export function StatCard({
   return (
     <div
       onClick={onClick}
+      role={isClickable ? 'link' : undefined}
+      tabIndex={isClickable ? 0 : undefined}
+      onKeyDown={isClickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.(); } } : undefined}
+      title={isClickable ? `Ver ${label.toLowerCase()}` : undefined}
       className={cn(
-        'bg-bg-surface border border-border-color rounded-lg p-5',
+        'group bg-bg-surface border border-border-color rounded-lg p-5',
         'transition-all',
-        isClickable && 'cursor-pointer hover:border-accent/50 hover:bg-bg-surface-2'
+        isClickable && 'cursor-pointer hover:border-accent hover:bg-bg-surface-2 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -81,6 +85,9 @@ export function StatCard({
           )}
           {hint && !loading && (
             <p className="text-xs text-text-muted mt-1">{hint}</p>
+          )}
+          {isClickable && !loading && (
+            <p className="text-xs font-medium text-accent mt-1.5 opacity-80 group-hover:opacity-100">Ver detalle →</p>
           )}
         </div>
         <div

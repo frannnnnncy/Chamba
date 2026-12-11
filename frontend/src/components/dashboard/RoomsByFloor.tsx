@@ -53,10 +53,12 @@ export function RoomsByFloor({ habitaciones, onChange }: RoomsByFloorProps) {
           .sort(([a], [b]) => Number(a) - Number(b))
           .map(([piso, items]) => (
             <div key={piso}>
-              <h3 className="text-xs font-semibold text-text-secondary uppercase mb-2 tracking-wide">
-                Piso {piso}
-              </h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3">
+              <div className="flex items-center gap-3 mb-2">
+                <h3 className="text-sm font-bold text-text-primary uppercase tracking-wide">Piso {piso}</h3>
+                <span className="text-xs text-text-muted">{items.length} habitaciones</span>
+                <div className="flex-1 h-px bg-border-color" />
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-9 gap-2.5">
                 {items
                   .sort((a, b) => a.numero.localeCompare(b.numero))
                   .map((h) => (
