@@ -189,3 +189,47 @@ El sistema guarda todo en la base de datos del servidor. Configura al menos una 
 - Contraseñas **largas y distintas** para cada persona; cámbialas si alguien deja de trabajar en el hotel (Personal → desactivar usuario).
 - No compartas `JWT_SECRET`, `JWT_REFRESH_SECRET` ni la contraseña de la base.
 - Mantén tu panel de Plesk con contraseña segura y verificación en dos pasos.
+
+---
+
+## Que no se cuelgue con el uso diario (ya viene incluido)
+
+El sistema ya trae estas protecciones; no hay que activar nada, solo conocerlas:
+
+- **Se corta lo que tarda demasiado:** una petición que pasa de 30 segundos responde "el servidor tardó demasiado" en vez de dejar la pantalla congelada.
+- **Aviso de sistema ocupado:** si la base de datos se satura, el personal ve "el sistema está ocupado, inténtalo en unos segundos" y no un error raro.
+- **Las pantallas no sobrecargan al servidor:** se actualizan por tiempo real y solo consultan de respaldo si la pestaña está visible. Una pestaña olvidada en segundo plano no gasta nada.
+- **Datos siempre al día:** la API nunca guarda copias en caché (ni el navegador ni el hosting), y las respuestas viajan comprimidas.
+- **Freno a robots:** 1200 peticiones por minuto por IP (el personal del hotel comparte una IP, por eso es amplio) y 10 intentos fallidos de contraseña por usuario cada 15 minutos.
+- **Registro de lentitud:** cualquier consulta que pase de 2 segundos queda escrita en el registro de la aplicación con su dirección. Si algo se siente lento, ahí se ve cuál es.
+- **Cierre ordenado:** al reiniciar o actualizar, termina lo que está en curso antes de apagarse.
+
+### Comprobación de salud (para vigilar el sistema)
+`https://hotel.tudominio.com/api/health/ready` responde `{"status":"ok","db":"ok"}` si todo está bien y la base de datos responde; si no, devuelve error 503. Conviene registrarla en un monitor gratuito (por ejemplo UptimeRobot, cada 5 minutos) para que avise al celular si el sistema se cae.
+
+### Variables opcionales (en Plesk → Node.js → Variables de entorno)
+Solo si hace falta ajustar. Los valores por defecto sirven para un hotel de este tamaño.
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `DB_POOL_SIZE` | 15 | Conexiones a la base. **Bájala a 8 si el hosting limita las conexiones por usuario** (error "Too many connections"). |
+| `DB_QUEUE_LIMIT` | 200 | Peticiones que esperan una conexión libre antes de avisar "ocupado". |
+| `REQUEST_TIMEOUT_SECONDS` | 30 | Tiempo máximo de una petición. |
+| `API_RATE_LIMIT_PER_MINUTE` | 1200 | Peticiones por minuto por IP. Súbela si muchos equipos comparten IP y aparece "demasiadas peticiones". |
+
+### Si de todos modos se pone lento
+1. Abre `/api/health/ready`: si falla, el problema es la base de datos o el servicio; reinicia la aplicación desde Plesk.
+2. Revisa el registro de la aplicación y busca líneas con 🐢 (consulta lenta) o ⏱️ (petición cortada): dicen exactamente qué pantalla.
+3. Si el hosting es compartido y se queda corto, la solución real es un plan con más memoria o un VPS pequeño; el código ya no es el cuello de botella (probado: 1000 consultas simultáneas en menos de 3 segundos en un equipo normal).
+
+---
+
+## Contraseñas olvidadas
+
+- **El personal:** en la pantalla de ingreso toca *¿Olvidaste tu contraseña?*, escribe su usuario y su DNI y el administrador recibe el aviso (campana y panel en **Cuentas**). El administrador genera una **clave temporal** que se muestra una sola vez y se la entrega en persona; al ingresar, el sistema le obliga a crear la suya (mínimo 8 caracteres, con letras y un número). No necesita correo ni ningún servicio externo.
+- **Importante:** para que esto funcione, cada persona debe tener su **DNI registrado** en Cuentas.
+- **Si el administrador olvida la suya** hay tres salidas, de la más cómoda a la más básica:
+  1. **Código al correo de respaldo (recomendado).** En la pantalla de ingreso, *¿Olvidaste tu contraseña?* → usuario y DNI del administrador → le llega un **código de 6 dígitos** al correo de respaldo (vence en 15 minutos, sirve una vez, se bloquea a los 5 intentos fallidos). Con el código crea una contraseña nueva. La contraseña actual **no cambia** hasta usar el código, así que nadie puede bloquear al administrador solo por conocer su usuario y DNI. Para activarlo hay que configurar en Plesk (Node.js → variables de entorno) `ADMIN_RECOVERY_EMAIL` (tu correo) y los datos del servidor de correo `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (ver `.env.production.example`; en Plesk se crea un buzón tipo `no-responder@tudominio.com`). Sin esos datos el sistema avisa que el correo no está configurado.
+  2. **Otro administrador.** Si hay dos cuentas de administrador, una restablece a la otra desde **Cuentas** (clave temporal). Conviene tener siempre un segundo administrador de confianza.
+  3. **Desde tu computadora, sin correo.** En la carpeta `backend`: `npm run admin:restablecer -- "NuevaContraseña123"`. Imprime una sentencia `UPDATE`; se pega en phpMyAdmin (pestaña SQL, con la base del hotel seleccionada) y debe decir "1 fila afectada". También reactiva la cuenta si estaba deshabilitada.
+- Hay un freno: 5 solicitudes por IP cada 15 minutos, y la respuesta es siempre la misma exista o no el usuario (no revela quién tiene cuenta).

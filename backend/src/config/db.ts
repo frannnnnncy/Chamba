@@ -13,8 +13,15 @@ export const db = mysql.createPool({
   password: env.DB_PASSWORD,
   database: env.DB_NAME,
   waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
+  connectionLimit: env.DB_POOL_SIZE,
+  // Si se llena la cola, la petición falla rápido con "servidor ocupado" en lugar de quedarse esperando para siempre
+  queueLimit: env.DB_QUEUE_LIMIT,
+  // La nube corta conexiones que llevan rato quietas: se mantienen vivas y se reciclan las ociosas
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10_000,
+  connectTimeout: 10_000,
+  maxIdle: Math.min(5, env.DB_POOL_SIZE),
+  idleTimeout: 60_000,
   // Importante: que devuelva fechas como strings, no como objetos Date
   // (evita problemas de timezone entre MySQL y Node)
   dateStrings: true,

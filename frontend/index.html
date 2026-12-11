@@ -3,7 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Hotel — Sistema de Gestión</title>
+    <title>Hotel Sol de Mayo — Sistema de Gestión</title>
+    <link rel="icon" type="image/webp" href="/logo-sol-de-mayo.webp" />
+    <script>
+      // Modo claro por defecto, aplicado antes de pintar para que no parpadee en oscuro
+      try { if (localStorage.getItem('hotel_theme_v2') !== 'dark') document.documentElement.setAttribute('data-theme', 'light'); } catch (e) {}
+    </script>
   </head>
   <body class="bg-bg-base text-text-primary">
     <div id="root"></div>

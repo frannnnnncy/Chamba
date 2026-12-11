@@ -5,6 +5,7 @@ import { existsSync } from 'fs';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import { createServer } from 'http';
 import { env } from './config/env.js';
@@ -73,16 +74,74 @@ async function main() {
     })
   );
 
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
+  // Respuestas comprimidas: las pantallas cargan mucho más rápido con datos móviles
+  app.use(compression());
 
-  app.get('/api/health', (_req, res) => {
-    res.json({
-      status: 'ok',
-      env: env.NODE_ENV,
-      timestamp: new Date().toISOString(),
-    });
+  // Tamaño máximo de lo que se envía al servidor (protege la memoria)
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+  // Los datos de la API nunca se guardan en caché del navegador, del hosting ni de proxys:
+  // lo que ve el personal es siempre lo último
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
   });
+
+  // Una petición que tarda demasiado se corta con un aviso claro en vez de dejar la pantalla colgada
+  app.use('/api', (req, res, next) => {
+    const t = setTimeout(() => {
+      if (!res.headersSent) {
+        console.warn(`⏱️  Petición lenta cortada: ${req.method} ${req.originalUrl}`);
+        res.status(503).json({ error: 'El servidor tardó demasiado en responder. Inténtalo de nuevo en unos segundos.' });
+      }
+    }, env.REQUEST_TIMEOUT_SECONDS * 1000);
+    res.on('finish', () => clearTimeout(t));
+    res.on('close', () => clearTimeout(t));
+    next();
+  });
+
+  // Se avisa en el registro de cualquier petición que pase de 2 segundos (para encontrar consultas pesadas)
+  app.use('/api', (req, res, next) => {
+    const inicio = Date.now();
+    res.on('finish', () => {
+      const ms = Date.now() - inicio;
+      if (ms > 2000) console.warn(`🐢 Lenta (${ms} ms): ${req.method} ${req.originalUrl.split('?')[0]}`);
+    });
+    next();
+  });
+
+  // Estado del servidor. /api/health responde siempre; /api/health/ready además comprueba la base de datos
+  // (sirve para que el hosting o un monitor externo avise si algo se cayó)
+  app.get('/api/health', (_req, res) => {
+    res.json({ status: 'ok', env: env.NODE_ENV, timestamp: new Date().toISOString() });
+  });
+  app.get('/api/health/ready', async (_req, res) => {
+    try {
+      await Promise.race([
+        db.query('SELECT 1'),
+        new Promise((_, rechazar) => setTimeout(() => rechazar(new Error('timeout')), 3000)),
+      ]);
+      res.json({ status: 'ok', db: 'ok', uptime_s: Math.round(process.uptime()) });
+    } catch {
+      res.status(503).json({ status: 'degradado', db: 'sin respuesta' });
+    }
+  });
+
+  // Freno general a la API. Los equipos del hotel comparten una misma IP, por eso el límite es amplio:
+  // detiene a un robot que repite miles de peticiones, no al personal trabajando.
+  // (el ingreso tiene su propio freno más estricto, más abajo)
+  app.use(
+    '/api',
+    rateLimit({
+      windowMs: 60 * 1000,
+      limit: env.API_RATE_LIMIT_PER_MINUTE,
+      standardHeaders: true,
+      legacyHeaders: false,
+      skip: (req) => req.path.startsWith('/health'),
+      message: { error: 'Demasiadas peticiones seguidas. Espera un momento e inténtalo de nuevo.' },
+    })
+  );
 
   // Un identificador de la dirección (/algo/:id) que no sea un número da 400, no un error 500 de la base de datos
   const todasLasRutas = [authRouter, habitacionesRouter, clientesRouter, limpiezaRouter, tarifasRouter, reservasRouter, personalRouter,
@@ -113,6 +172,30 @@ async function main() {
       keyGenerator: (req) => `${req.ip}|${String(req.body?.username ?? '').toLowerCase()}`,
       message: { error: 'Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo.' },
     })
+  );
+
+  // Pedir restablecer contraseña: 5 solicitudes por IP cada 15 minutos (evita llenar de avisos al administrador)
+  app.use(
+    '/api/auth/olvide-password',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: env.RECOVERY_RATE_LIMIT,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Ya enviaste varias solicitudes. Espera unos minutos o avisa al administrador.' },
+    })
+  );
+  // Código del administrador: 10 intentos por IP cada 15 minutos (además del tope de 5 por código)
+  app.use(
+    '/api/auth/restablecer-con-codigo',
+    rateLimit({ windowMs: 15 * 60 * 1000, limit: env.RECOVERY_RATE_LIMIT * 2, standardHeaders: true, legacyHeaders: false,
+      message: { error: 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.' } })
+  );
+  // Cambiar contraseña: 10 intentos por IP cada 15 minutos (la actual se comprueba con bcrypt)
+  app.use(
+    '/api/auth/cambiar-password',
+    rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false,
+      message: { error: 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.' } })
   );
 
   app.use('/api/auth', authRouter);
@@ -179,6 +262,12 @@ async function main() {
   const httpServer = createServer(app);
   initSockets(httpServer);
 
+  // Tiempos del servidor: cortan conexiones lentas o abandonadas (ataques de "conexión lenta" y equipos caídos).
+  // keepAlive por encima de los 60 s típicos del proxy de la nube, para que no corte una conexión que aún se reutiliza.
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
+  httpServer.requestTimeout = (env.REQUEST_TIMEOUT_SECONDS + 10) * 1000;
+
   httpServer.listen(env.PORT, () => {
     console.log('');
     console.log('╔════════════════════════════════════════════╗');
@@ -211,10 +300,18 @@ async function main() {
     console.log('');
   });
 
+  // Cierre ordenado (al reiniciar o actualizar en la nube): termina lo que está en curso y, si algo se
+  // queda colgado, fuerza el cierre a los 10 segundos para que el servicio no quede a medias.
+  let cerrando = false;
   const shutdown = async (signal: string) => {
+    if (cerrando) return;
+    cerrando = true;
     console.log(`\n📥 Recibida señal ${signal}, cerrando...`);
+    const forzar = setTimeout(() => { console.error('Cierre forzado por demora'); process.exit(1); }, 10_000);
+    forzar.unref();
     httpServer.close();
-    await db.end();
+    httpServer.closeIdleConnections?.();
+    try { await db.end(); } catch { /* ya cerrada */ }
     process.exit(0);
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));

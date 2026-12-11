@@ -13,6 +13,8 @@ export interface Usuario {
   rol: Rol;
   rol_secundario: 'recepcionista' | 'limpieza' | null;
   email: string | null;
+  /** true cuando entró con una clave temporal que el administrador le restableció */
+  debe_cambiar_password?: boolean;
 }
 
 export interface AuthResponse {

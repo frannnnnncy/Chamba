@@ -123,6 +123,10 @@ function levantarBackend() {
     DB_USER: cfg.user,
     DB_PASSWORD: cfg.password,
     DB_NAME: cfg.database,
+    ADMIN_RECOVERY_EMAIL: 'respaldo@prueba.invalid', // correo simulado: no se envía a ninguna parte
+    SMTP_HOST: 'json',
+    RECOVERY_RATE_LIMIT: '100000', // varias pruebas piden restablecer desde la misma IP
+    API_RATE_LIMIT_PER_MINUTE: "100000", // las pruebas disparan cientos de peticiones por segundo desde una sola IP
     APP_TZ: 'America/Lima',
     DB_TIMEZONE: '-05:00',
     DB_SQL_MODE: 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION',

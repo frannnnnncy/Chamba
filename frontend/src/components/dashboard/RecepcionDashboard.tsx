@@ -28,6 +28,7 @@ import { PasadasDeHoraAlert } from './PasadasDeHoraAlert';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
 import type { Habitacion, DashboardStats } from '../../types';
+import { usePolling } from '../../hooks/usePolling';
 
 interface ReservaPasada {
   id: number;
@@ -76,9 +77,10 @@ export function RecepcionDashboard() {
         .catch(() => {});
     }
     cargar();
-    const interval = setInterval(cargar, 60000);
-    return () => clearInterval(interval);
   }, []);
+  usePolling(() => {
+    api.get<ReservaPasada[]>('/reservas/pasadas-de-hora').then(data => setPasadasDeHora(data)).catch(() => {});
+  }, 60000);
 
   // Reservas programadas cuyo día de llegada ya es hoy — hay que confirmar
   // si el huésped se presentó o marcarlo como no-show.
@@ -93,9 +95,8 @@ export function RecepcionDashboard() {
 
   useEffect(() => {
     cargarLlegadasHoy();
-    const interval = setInterval(cargarLlegadasHoy, 60000);
-    return () => clearInterval(interval);
   }, []);
+  usePolling(cargarLlegadasHoy, 60000);
 
   async function marcarLlegada(r: LlegadaHoy) {
     setBusyLlegada(r.id);

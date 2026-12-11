@@ -11,7 +11,10 @@ import {
   Loader2,
   ChevronDown,
   ChevronUp,
+  Copy,
+  Check,
 } from 'lucide-react';
+import { usePolling } from '../hooks/usePolling';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
 import { Header } from '../components/layout/Header';
@@ -46,6 +49,15 @@ const ROL_COLOR = {
   lavanderia: 'bg-info/15 text-info border-info/30',
 };
 
+interface SolicitudPassword {
+  id: number;
+  usuario_id: number;
+  solicitado_en: string;
+  username: string;
+  nombres: string;
+  apellidos: string;
+}
+
 type ModalTipo = 'crear' | 'editar' | 'password' | null;
 
 export default function CuentasPage() {
@@ -55,6 +67,30 @@ export default function CuentasPage() {
   const [filtroActivo, setFiltroActivo] = useState('');
   const [modalTipo, setModalTipo] = useState<ModalTipo>(null);
   const [usuarioSel, setUsuarioSel] = useState<Usuario | null>(null);
+  const [claveTemporal, setClaveTemporal] = useState<{ usuario: string; nombre: string; clave: string } | null>(null);
+  const solicitudes = useApi<SolicitudPassword[]>(() => api.get('/personal/solicitudes-password'));
+  usePolling(solicitudes.refetch, 60000);
+
+  // Genera una clave temporal (la persona deberá cambiarla al entrar). Se muestra UNA sola vez.
+  const restablecer = async (id: number, nombre: string) => {
+    if (!(await confirmar(`¿Generar una clave temporal para ${nombre}? Su contraseña actual dejará de funcionar.`))) return;
+    try {
+      const r = await api.post<{ password_temporal: string; usuario: string }>(`/personal/${id}/restablecer-password`, {});
+      setClaveTemporal({ usuario: r.usuario, nombre, clave: r.password_temporal });
+      solicitudes.refetch();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'No se pudo generar la clave');
+    }
+  };
+
+  const descartarSolicitud = async (id: number) => {
+    try {
+      await api.post(`/personal/${id}/descartar-solicitud-password`, {});
+      solicitudes.refetch();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'No se pudo descartar');
+    }
+  };
 
   const usuarios = (data ?? []).filter((u) => {
     const nombre = `${u.nombres} ${u.apellidos} ${u.username}`.toLowerCase();
@@ -94,6 +130,36 @@ export default function CuentasPage() {
       <Header title="Gestión de Cuentas" description="Administra los accesos al sistema" />
 
       <div className="flex-1 p-4 md:p-8 space-y-6">
+        {(solicitudes.data ?? []).length > 0 && (
+          <div className="rounded-xl border border-warning/40 bg-warning/10 p-4" role="region" aria-label="Solicitudes de contraseña">
+            <p className="flex items-center gap-2 font-semibold text-text-primary">
+              <KeyRound className="size-4 text-warning" /> Piden restablecer su contraseña ({(solicitudes.data ?? []).length})
+            </p>
+            <p className="mt-0.5 text-xs text-text-secondary">Verificaron su usuario y DNI. Genera una clave temporal y entrégasela en persona: al ingresar deberán crear la suya.</p>
+            <ul className="mt-3 space-y-2">
+              {(solicitudes.data ?? []).map((sol) => (
+                <li key={sol.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bg-surface px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-text-primary">{sol.nombres} {sol.apellidos} <span className="font-normal text-text-muted">· {sol.username}</span></p>
+                    <p className="text-xs text-text-muted">Pidió el {new Date(sol.solicitado_en.replace(' ', 'T')).toLocaleString('es-PE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => descartarSolicitud(sol.usuario_id)}>Descartar</Button>
+                    <Button size="sm" onClick={() => restablecer(sol.usuario_id, `${sol.nombres} ${sol.apellidos}`)}><KeyRound className="size-4" />Generar clave temporal</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {(data ?? []).filter((u) => u.rol === 'admin' && u.activo).length === 1 && (
+          <p className="flex items-start gap-2 rounded-lg border border-info/30 bg-info/10 px-3 py-2 text-xs text-text-secondary">
+            <Shield className="mt-0.5 size-4 shrink-0 text-info" />
+            <span>Solo hay <strong className="text-text-primary">un administrador</strong>. Si olvida su contraseña nadie podrá restablecérsela desde aquí. Conviene crear una segunda cuenta de administrador de confianza o dejar configurado el correo de respaldo (ver guía de despliegue).</span>
+          </p>
+        )}
+
         {/* Stats */}
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <Card>
@@ -193,7 +259,10 @@ export default function CuentasPage() {
         usuario={modalTipo === 'password' ? usuarioSel : null}
         onClose={() => setModalTipo(null)}
         onDone={() => { setModalTipo(null); toast.success('Contraseña actualizada'); }}
+        onTemporal={(u) => { setModalTipo(null); restablecer(u.id, `${u.nombres} ${u.apellidos}`); }}
       />
+
+      <ClaveTemporalModal dato={claveTemporal} onClose={() => setClaveTemporal(null)} />
     </>
   );
 }
@@ -480,10 +549,11 @@ function ModalUsuario({ tipo, usuario, onClose, onDone }: {
 // ============================================================================
 // ModalPassword — Cambiar contraseña
 // ============================================================================
-function ModalPassword({ usuario, onClose, onDone }: {
+function ModalPassword({ usuario, onClose, onDone, onTemporal }: {
   usuario: Usuario | null;
   onClose: () => void;
   onDone: () => void;
+  onTemporal: (u: Usuario) => void;
 }) {
   const [password, setPassword] = useState('');
   const [confirmar, setConfirmar] = useState('');
@@ -526,7 +596,41 @@ function ModalPassword({ usuario, onClose, onDone }: {
             <KeyRound className="size-4" />Cambiar contraseña
           </Button>
         </div>
+        {usuario && (
+          <div className="border-t border-border-color pt-3">
+            <p className="text-xs text-text-muted">¿La persona no está presente o la olvidó? Genera una clave temporal al azar: la entregas en persona y ella crea la suya al ingresar.</p>
+            <Button variant="outline" size="sm" className="mt-2" onClick={() => onTemporal(usuario)} disabled={busy}>Generar clave temporal</Button>
+          </div>
+        )}
       </div>
+    </Modal>
+  );
+}
+
+// ============================================================================
+// ClaveTemporalModal — muestra la clave una sola vez
+// ============================================================================
+function ClaveTemporalModal({ dato, onClose }: { dato: { usuario: string; nombre: string; clave: string } | null; onClose: () => void }) {
+  const [copiada, setCopiada] = useState(false);
+  const copiar = async () => {
+    if (!dato) return;
+    try { await navigator.clipboard.writeText(dato.clave); setCopiada(true); setTimeout(() => setCopiada(false), 2000); } catch { toast.error('No se pudo copiar; anótala a mano'); }
+  };
+  return (
+    <Modal open={!!dato} onClose={onClose} title="Clave temporal lista" size="sm">
+      {dato && (
+        <div className="space-y-4">
+          <p className="text-sm text-text-secondary">
+            Entrégasela a <strong className="text-text-primary">{dato.nombre}</strong> (usuario <span className="font-mono">{dato.usuario}</span>). Al ingresar, el sistema le pedirá crear su propia contraseña.
+          </p>
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3">
+            <span className="select-all font-mono text-2xl font-bold tracking-wider text-text-primary" aria-label="Clave temporal">{dato.clave}</span>
+            <Button size="sm" variant="outline" onClick={copiar}>{copiada ? <Check className="size-4" /> : <Copy className="size-4" />}{copiada ? 'Copiada' : 'Copiar'}</Button>
+          </div>
+          <p className="text-xs text-warning">Se muestra una sola vez: no queda guardada en ninguna parte. Si la pierdes, genera otra.</p>
+          <div className="flex justify-end"><Button onClick={onClose}>Listo</Button></div>
+        </div>
+      )}
     </Modal>
   );
 }

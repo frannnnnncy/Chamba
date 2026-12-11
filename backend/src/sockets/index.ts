@@ -14,6 +14,11 @@ interface JwtPayload {
 
 export function initSockets(httpServer: HTTPServer) {
   io = new SocketIOServer(httpServer, {
+    // Los mensajes en tiempo real son pequeños: se rechaza cualquier cosa grande
+    maxHttpBufferSize: 100_000,
+    // Detecta equipos que perdieron la señal (celular sin datos) y libera su conexión
+    pingInterval: 25_000,
+    pingTimeout: 20_000,
     // Cabeceras CORS para el navegador cuando el frontend y el backend están en puertos/dominios distintos
     // (desarrollo: 5173 → 3000). En producción, mismo sitio, no hace falta pero no estorba.
     cors: {

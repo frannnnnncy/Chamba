@@ -3,6 +3,7 @@ import { Megaphone } from 'lucide-react';
 import { api } from '../../services/api';
 import { Card, CardContent } from '../ui/Card';
 import type { ComunicadoActivo } from '../../types';
+import { usePolling } from '../../hooks/usePolling';
 
 function formatFecha(iso: string): string {
   return new Date(iso).toLocaleDateString('es-PE', { day: 'numeric', month: 'long' });
@@ -18,9 +19,10 @@ export function ComunicadosPanel() {
         .catch(() => {});
     }
     cargar();
-    const interval = setInterval(cargar, 60000);
-    return () => clearInterval(interval);
   }, []);
+  usePolling(() => {
+    api.get<ComunicadoActivo[]>('/comunicados/activos').then(setComunicados).catch(() => {});
+  }, 60000);
 
   if (comunicados.length === 0) return null;
 

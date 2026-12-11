@@ -27,6 +27,7 @@ import { cn } from '../lib/cn';
 import ConfiguracionLimpiezaPage from './ConfiguracionLimpieza';
 import { ChecklistLimpieza } from './RecepcionChecklist';
 import type { LimpiezaRegistro, Rol } from '../types';
+import { usePolling } from '../hooks/usePolling';
 
 const ESTADOS_LIMPIEZA = {
   pendiente: { label: 'Por limpiar', color: 'warning', icon: Sparkles },
@@ -110,11 +111,8 @@ function LimpiezaOperativa() {
     api.get('/limpieza/pendientes?_t=' + Date.now())
   );
 
-  // Polling cada 5 segundos
-  useEffect(() => {
-    const interval = setInterval(() => refetch(), 5000);
-    return () => clearInterval(interval);
-  }, [refetch]);
+  // Respaldo cada 20 segundos (lo inmediato llega por tiempo real); no consulta con la pestaña oculta
+  usePolling(refetch, 20000);
 
   // Suscribirse a eventos de tiempo real
   useEffect(() => {

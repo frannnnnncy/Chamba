@@ -4,6 +4,7 @@ import { Bell, PackageX, Sparkles, LogOut, ClipboardList, ArrowRight } from 'luc
 import { api } from '../../services/api';
 import { useSocket } from '../../context/SocketContext';
 import { cn } from '../../lib/cn';
+import { usePolling } from '../../hooks/usePolling';
 
 interface Aviso {
   id: string;
@@ -29,11 +30,11 @@ export function CampanaRecepcion() {
 
   useEffect(() => {
     cargar();
-    const t = setInterval(cargar, 60000);
     const offs = ['limpieza:lista_para_validar', 'limpieza:validada', 'habitacion:estado', 'habitacion:disponible', 'cobro:nuevo']
       .map((e) => on(e, cargar));
-    return () => { clearInterval(t); offs.forEach((o) => o()); };
+    return () => { offs.forEach((o) => o()); };
   }, [cargar, on]);
+  usePolling(cargar, 60000);
 
   useEffect(() => {
     if (!abierto) return undefined;

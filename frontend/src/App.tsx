@@ -6,6 +6,7 @@ import { NotificacionesProvider } from './context/NotificacionesContext';
 import { ConfirmHost } from './components/dialogs/ConfirmDialog';
 import { AppLayout } from './components/layout/AppLayout';
 import LoginPage from './pages/Login';
+import { CambiarPasswordObligatorio } from './components/auth/CambiarPasswordObligatorio';
 import DashboardPage from './pages/Dashboard';
 import LimpiezaPage from './pages/Limpieza';
 import HabitacionesPage from './pages/Habitaciones';
@@ -47,6 +48,8 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
+  // Entró con una clave temporal: primero debe crear la suya
+  if (user.debe_cambiar_password) return <CambiarPasswordObligatorio />;
   return <>{children}</>;
 }
 

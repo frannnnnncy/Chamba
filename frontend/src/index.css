@@ -126,3 +126,27 @@ button, a, input, select {
   --color-danger: #dc2626;
   --color-info: #1d4ed8;
 }
+
+/* ============================================================================
+   PANTALLAS DE ACCESO (login, recuperar contraseña): siempre en tonos claros del logo
+   azul marino #0B2250 y dorado #E5A50A, sin importar el modo elegido en el sistema
+   ============================================================================ */
+.auth-fondo {
+  background:
+    radial-gradient(52rem 34rem at 12% 8%, #fdf0c8 0%, transparent 62%),
+    radial-gradient(46rem 34rem at 92% 18%, #dce8f8 0%, transparent 62%),
+    radial-gradient(44rem 30rem at 55% 112%, #fbe7b8 0%, transparent 62%),
+    #fbfaf6;
+}
+.auth-mancha { position: absolute; border-radius: 9999px; filter: blur(60px); pointer-events: none; }
+@keyframes auth-flotar { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, -18px, 0); } }
+.auth-mancha-a { animation: auth-flotar 14s ease-in-out infinite; }
+.auth-mancha-b { animation: auth-flotar 18s ease-in-out infinite reverse; }
+.auth-campo {
+  width: 100%; height: 3rem; border-radius: 0.875rem; border: 1px solid rgba(11, 34, 80, 0.12);
+  background: rgba(255, 255, 255, 0.75); padding: 0 2.75rem 0 2.75rem; font-size: 0.9375rem; color: #0b2250;
+  transition: border-color .15s, box-shadow .15s, background-color .15s;
+}
+.auth-campo::placeholder { color: #8a94a8; }
+.auth-campo:hover { border-color: rgba(11, 34, 80, 0.28); }
+.auth-campo:focus { outline: none; border-color: #e5a50a; background: #fff; box-shadow: 0 0 0 4px rgba(229, 165, 10, 0.18); }

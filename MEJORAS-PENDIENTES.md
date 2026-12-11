@@ -276,3 +276,28 @@ Flexibilidad (pantalla **"Configuración de limpieza"**, solo admin):
 Estilo de referencia de los prototipos: barra superior azul oscuro (#1E3A5F) con logo "SM" en amarillo (#F2B134), barra lateral blanca con el ítem activo en azul, tarjetas blancas con borde suave; verde #22A06B, rojo #DC3545, gris #94A3B8 (colores sólidos también en modo oscuro, punto 2). Capturas: prototipo inicial / mejorado / configuración en el informe de la práctica (Practica_Laboratorio_SGH_Sol_de_Mayo_APA7.docx; versión final en PDF del 5 de noviembre). Prototipo en Figma: https://www.figma.com/design/xtkyzTZAnJZCdr2Z8T9iIn/Sin-t%C3%ADtulo?node-id=0-1&t=MIDE0oOsAWSzFYpz-1
 
 ## (siguientes mejoras que el dueño vaya indicando)
+
+## Estabilidad y seguridad para la nube (2026-12-11) — HECHO
+- Compresión de respuestas, API sin caché, límite de 1 MB por envío (413), freno general por IP (1200/min) además del freno de ingreso.
+- Tiempo máximo por petición (30 s → aviso 503), cola limitada de la base y mensaje "sistema ocupado" si se satura; conexiones a MySQL con keep-alive y reciclaje.
+- `/api/health/ready` (revisa la base) para monitor externo; registro de consultas lentas (>2 s); cierre ordenado con límite de 10 s.
+- Socket.IO con tamaño máximo de mensaje y detección de equipos desconectados.
+- Pantallas: `usePolling` (no consulta con la pestaña oculta, consulta al volver, variación aleatoria); Limpieza pasó de 5 s a 20 s con tiempo real de respaldo.
+- Dependencias actualizadas con `npm audit fix` (Socket.IO y body-parser tenían fallos de denegación de servicio). Queda 1 aviso de Zod (requiere pasar a Zod 4, cambio grande); mitigado por el límite de 1 MB.
+- Tema: **modo claro por defecto** (clave `hotel_theme_v2`; cada persona puede pasar a oscuro desde el menú).
+- Pruebas nuevas `18_estabilidad_y_proteccion` (368/368). Guía de Plesk ampliada.
+
+## Login nuevo y recuperar contraseña (2026-12-11) — HECHO
+- Login rediseñado (referencia: tarjeta de cristal sobre fondo claro) con el logo del hotel (`frontend/public/logo-sol-de-mayo.webp`, fondo transparente), colores azul marino y dorado del logo, siempre en modo claro. Sin "Recordarme" ni ingreso con Google/Apple (no aplican a un sistema interno).
+- "¿Olvidaste tu contraseña?": usuario + DNI → aviso al administrador → clave temporal (una sola vez) → la persona debe crear la suya al entrar. Sin correo.
+- Cuentas: panel de solicitudes pendientes, botón "Generar clave temporal" también dentro de "Cambiar contraseña".
+- Nuevo `POST /auth/cambiar-password` (cada quien cambia la suya). Migración `2026_recuperacion_password` (columna `debe_cambiar_password` + tabla `solicitudes_password`).
+- Pruebas `19_recuperar_password` (377/377).
+- Pendiente a futuro: recuperación por correo (requiere un servicio de envío, p. ej. SMTP del hosting) y usar el logo también en el menú lateral y los reportes PDF.
+
+## Si el administrador olvida su contraseña (2026-12-11) — HECHO
+- Código de 6 dígitos al correo de respaldo (`ADMIN_RECOVERY_EMAIL`, solo en el `.env`/variables del servidor, nunca en el repositorio): vence en 15 min, un solo uso, 5 intentos, se guarda cifrado. La clave actual no cambia hasta usar el código.
+- Requiere configurar el SMTP del hosting (`SMTP_*`); sin eso el login avisa que el correo no está configurado y se usa otra salida.
+- Otras salidas: otro administrador desde Cuentas, o `npm run admin:restablecer -- "clave"` (genera el UPDATE para phpMyAdmin).
+- Migración `2026_codigos_recuperacion_admin`; pruebas `20_recuperar_admin_por_correo` (383/383).
+- **Pendiente del dueño:** crear el buzón de correo en Plesk y poner los datos SMTP; sugerido tener un 2.º administrador.

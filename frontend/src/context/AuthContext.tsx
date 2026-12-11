@@ -16,6 +16,8 @@ interface AuthState {
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
+  /** Vuelve a leer los datos del usuario (por ejemplo tras cambiar su contraseña) */
+  refrescarUsuario: () => Promise<void>;
   hasRole: (...roles: Rol[]) => boolean;
 }
 
@@ -59,6 +61,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api.post('/reportes-personal/registrar-sesion', {}).catch(() => {});
   }, []);
 
+  const refrescarUsuario = useCallback(async () => {
+    const u = await api.get<Usuario>('/auth/me');
+    const access = tokenStorage.getAccess();
+    const refresh = tokenStorage.getRefresh();
+    if (access && refresh) tokenStorage.set(access, refresh, u);
+    setUser(u);
+  }, []);
+
   const logout = useCallback(() => {
     disconnectSocket();
     tokenStorage.clear();
@@ -71,8 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ user, loading, login, logout, hasRole }),
-    [user, loading, login, logout, hasRole]
+    () => ({ user, loading, login, logout, refrescarUsuario, hasRole }),
+    [user, loading, login, logout, refrescarUsuario, hasRole]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

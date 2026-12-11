@@ -29,6 +29,7 @@ import { Button } from '../components/ui/Button';
 import { TIPO_HABITACION_LABEL } from '../types';
 import type { TipoHabitacion } from '../types';
 import { cn } from '../lib/cn';
+import { usePolling } from '../hooks/usePolling';
 
 type EstadoHab = 'por_limpiar' | 'limpia' | 'ocupada' | 'fuera_de_servicio';
 type EstadoFinal = 'limpia' | 'limpia_con_observacion' | 'requiere_mantenimiento';
@@ -99,11 +100,11 @@ export default function RegistrarLimpiezaPage() {
 
   // Se actualiza sola: cada medio minuto y cuando recepción valida o rechaza una limpieza
   useEffect(() => {
-    const t = setInterval(() => refetch(), 30000);
     const off1 = on('limpieza:cambio', () => refetch());
     const off2 = on('limpieza:validada', () => refetch());
-    return () => { clearInterval(t); off1(); off2(); };
+    return () => { off1(); off2(); };
   }, [on, refetch]);
+  usePolling(refetch, 30000);
 
   function tocar(h: HabTurno) {
     if (h.estado === 'por_limpiar') {

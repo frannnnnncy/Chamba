@@ -4,6 +4,7 @@ import { db } from '../config/db.js';
 import type { RowDataPacket } from 'mysql2';
 import { UsuarioModel } from '../models/usuario.model.js';
 import { hashPassword } from '../utils/auth.js';
+import { randomInt } from 'crypto';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { NotFoundError, ConflictError } from '../utils/errors.js';
@@ -271,6 +272,65 @@ personalRouter.get(
     });
 
     res.json(resultado);
+  })
+);
+
+// ---- Solicitudes de "olvidé mi contraseña" (solo admin) ----
+personalRouter.get(
+  '/solicitudes-password',
+  asyncHandler(async (_req, res) => {
+    const [filas] = await db.query<RowDataPacket[]>(
+      `SELECT s.id, s.usuario_id, s.solicitado_en, u.username, u.nombres, u.apellidos, u.rol
+       FROM solicitudes_password s JOIN usuarios u ON u.id = s.usuario_id
+       WHERE s.estado = 'pendiente' ORDER BY s.solicitado_en DESC`
+    );
+    res.json(filas);
+  })
+);
+
+function claveTemporal(): string {
+  // Sin caracteres que se confunden (0/O, 1/l/I): se la dictan por teléfono o la leen en pantalla
+  const letras = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz';
+  const numeros = '23456789';
+  const elegir = (set: string, n: number) => Array.from({ length: n }, () => set[randomInt(set.length)]).join('');
+  return `${elegir(letras, 4)}-${elegir(numeros, 3)}${elegir(letras, 3)}${elegir(numeros, 1)}`;
+}
+
+personalRouter.post(
+  '/:id/restablecer-password',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const u = await UsuarioModel.findById(id);
+    if (!u) throw new NotFoundError('Usuario no encontrado');
+    const temporal = claveTemporal();
+    const hash = await hashPassword(temporal);
+    await db.query('UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 1 WHERE id = ?', [hash, id]);
+    await db.query(
+      "UPDATE solicitudes_password SET estado = 'atendida', atendido_en = NOW(), atendido_por = ? WHERE usuario_id = ? AND estado = 'pendiente'",
+      [req.user!.userId, id]
+    );
+    await db.query(
+      "UPDATE notificaciones_sistema SET resuelta = 1, resuelta_en = NOW() WHERE entidad_tabla = 'solicitud_password' AND entidad_id = ?",
+      [id]
+    );
+    // La clave temporal se muestra UNA vez y no se guarda en ningún registro
+    res.json({ password_temporal: temporal, usuario: u.username });
+  })
+);
+
+personalRouter.post(
+  '/:id/descartar-solicitud-password',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    await db.query(
+      "UPDATE solicitudes_password SET estado = 'descartada', atendido_en = NOW(), atendido_por = ? WHERE usuario_id = ? AND estado = 'pendiente'",
+      [req.user!.userId, id]
+    );
+    await db.query(
+      "UPDATE notificaciones_sistema SET resuelta = 1, resuelta_en = NOW() WHERE entidad_tabla = 'solicitud_password' AND entidad_id = ?",
+      [id]
+    );
+    res.json({ ok: true });
   })
 );
 

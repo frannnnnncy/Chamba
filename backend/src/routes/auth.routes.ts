@@ -10,6 +10,14 @@ import {
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { UnauthorizedError } from '../utils/errors.js';
 import { requireAuth } from '../middleware/auth.js';
+import { db } from '../config/db.js';
+import { getIO } from '../sockets/index.js';
+import { hashPassword } from '../utils/auth.js';
+import { BadRequestError, NotFoundError } from '../utils/errors.js';
+import type { RowDataPacket } from 'mysql2';
+import { randomInt } from 'crypto';
+import { env } from '../config/env.js';
+import { correoConfigurado, enviarCorreo, ocultarCorreo } from '../services/correo.js';
 
 export const authRouter = Router();
 
@@ -59,6 +67,7 @@ authRouter.post(
         rol: usuario.rol,
         rol_secundario: usuario.rol_secundario ?? null,
         email: usuario.email,
+        debe_cambiar_password: !!usuario.debe_cambiar_password,
       },
     });
   })
@@ -103,6 +112,7 @@ authRouter.post(
         rol: usuario.rol,
         rol_secundario: usuario.rol_secundario ?? null,
         email: usuario.email,
+        debe_cambiar_password: !!usuario.debe_cambiar_password,
       },
     });
   })
@@ -126,6 +136,168 @@ authRouter.get(
       rol: usuario.rol,
       rol_secundario: usuario.rol_secundario ?? null,
       email: usuario.email,
+      debe_cambiar_password: !!usuario.debe_cambiar_password,
     });
+  })
+);
+
+// ----------------------------------------------------------------------------
+// POST /api/auth/olvide-password  (sin sesión)
+// La persona pide que le restablezcan la contraseña con su usuario y su DNI.
+// Solo avisa al administrador si usuario y DNI coinciden con una cuenta activa; si no, lo dice claro
+// (para que nadie crea que se envió algo). Revelar que el par no coincide es poco riesgo: hace falta
+// acertar usuario Y DNI, y hay un freno de 5 intentos por IP cada 15 minutos.
+// El administrador recibe el aviso y le genera una clave temporal (Cuentas). NO se envía nada por correo ni mensaje.
+// ----------------------------------------------------------------------------
+const olvideSchema = z.object({
+  username: z.string().trim().min(1, 'Escribe tu usuario').max(50),
+  dni: z.string().trim().min(1, 'Escribe tu DNI').max(20),
+});
+
+authRouter.post(
+  '/olvide-password',
+  asyncHandler(async (req, res) => {
+    const { username, dni } = olvideSchema.parse(req.body);
+    const solo = (v: string) => v.replace(/\D/g, '');
+
+    const usuario = await UsuarioModel.findByUsername(username);
+    const coincide = !!usuario && !!usuario.dni && solo(usuario.dni) === solo(dni) && solo(dni).length > 0;
+    if (!coincide || !usuario) {
+      throw new NotFoundError('Ese usuario y ese DNI no coinciden con ninguna cuenta. Revisa los datos o pídele al administrador que te ayude. No se envió ninguna solicitud.');
+    }
+    // ADMINISTRADOR: nadie más puede restablecerle la clave desde el sistema si es el único. Si hay correo de
+    // respaldo configurado, se le envía un código de 6 dígitos (la contraseña NO cambia hasta usarlo).
+    if (usuario.rol === 'admin') {
+      if (!env.ADMIN_RECOVERY_EMAIL || !correoConfigurado()) {
+        res.json({
+          ok: true,
+          via: 'servidor',
+          mensaje: 'El correo de respaldo del administrador todavía no está configurado en el servidor. Pídele a otro administrador que te restablezca la clave, o hazlo desde el servidor siguiendo la guía de despliegue (apartado "Contraseñas olvidadas").',
+        });
+        return;
+      }
+      const codigo = String(randomInt(100000, 1000000));
+      await db.query('UPDATE codigos_recuperacion SET usado = 1 WHERE usuario_id = ? AND usado = 0', [usuario.id]);
+      await db.query(
+        'INSERT INTO codigos_recuperacion (usuario_id, codigo_hash, expira_en) VALUES (?, ?, NOW() + INTERVAL 15 MINUTE)',
+        [usuario.id, await hashPassword(codigo)]
+      );
+      const enviado = await enviarCorreo({
+        para: env.ADMIN_RECOVERY_EMAIL,
+        asunto: 'Código para restablecer tu contraseña — Hotel Sol de Mayo',
+        texto: `Tu código para restablecer la contraseña del administrador es: ${codigo}\n\nVence en 15 minutos y solo sirve una vez.\nSi no lo pediste tú, ignora este mensaje: tu contraseña no cambió.`,
+      });
+      if (!enviado) {
+        await db.query('UPDATE codigos_recuperacion SET usado = 1 WHERE usuario_id = ? AND usado = 0', [usuario.id]);
+        throw new BadRequestError('No se pudo enviar el correo de respaldo. Inténtalo de nuevo en unos minutos o usa el método del servidor (ver guía).');
+      }
+      res.json({
+        ok: true,
+        via: 'correo',
+        mensaje: `Enviamos un código de 6 dígitos a ${ocultarCorreo(env.ADMIN_RECOVERY_EMAIL)}. Vence en 15 minutos. Tu contraseña actual sigue funcionando hasta que lo uses.`,
+      });
+      return;
+    }
+
+    {
+      const [pendientes] = await db.query<RowDataPacket[]>(
+        "SELECT id FROM solicitudes_password WHERE usuario_id = ? AND estado = 'pendiente' LIMIT 1",
+        [usuario.id]
+      );
+      if (pendientes.length === 0) {
+        await db.query('INSERT INTO solicitudes_password (usuario_id, ip) VALUES (?, ?)', [usuario.id, req.ip ?? null]);
+      }
+      const nombre = `${usuario.nombres} ${usuario.apellidos}`.trim();
+      const titulo = `${nombre} pidió restablecer su contraseña`;
+      const mensaje = `Usuario "${usuario.username}". Entra a Cuentas y genera una clave temporal; la persona la cambiará al ingresar.`;
+      await db.query(
+        `INSERT INTO notificaciones_sistema (tipo, titulo, mensaje, prioridad, entidad_tabla, entidad_id)
+         VALUES ('otro', ?, ?, 'advertencia', 'solicitud_password', ?)
+         ON DUPLICATE KEY UPDATE titulo = VALUES(titulo), mensaje = VALUES(mensaje), resuelta = 0, resuelta_en = NULL, creado_en = NOW()`,
+        [titulo, mensaje, usuario.id]
+      );
+      try { getIO().to('admins').emit('alerta:sistema', { titulo, mensaje, prioridad: 'advertencia' }); } catch { /* sin sockets aún */ }
+    }
+
+    res.json({
+      ok: true,
+      via: 'administrador',
+      mensaje: 'Tu solicitud llegó al administrador. No se te envía ninguna contraseña por correo ni mensaje: él te entregará una clave temporal en persona.',
+    });
+  })
+);
+
+// ----------------------------------------------------------------------------
+// POST /api/auth/cambiar-password  (con sesión)
+// Cada persona cambia su propia contraseña; también se usa al entrar con una clave temporal.
+// ----------------------------------------------------------------------------
+const cambiarSchema = z.object({
+  actual: z.string().min(1, 'Escribe tu contraseña actual'),
+  nueva: z
+    .string()
+    .min(8, 'La contraseña nueva debe tener al menos 8 caracteres')
+    .max(100)
+    .refine((v) => /[A-Za-z]/.test(v) && /\d/.test(v), 'Debe tener letras y al menos un número'),
+});
+
+authRouter.post(
+  '/cambiar-password',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { actual, nueva } = cambiarSchema.parse(req.body);
+    const usuario = await UsuarioModel.findById(req.user!.userId);
+    if (!usuario || !usuario.activo) throw new UnauthorizedError('Sesión inválida');
+    if (!(await verifyPassword(actual, usuario.password_hash))) {
+      throw new BadRequestError('La contraseña actual no es correcta');
+    }
+    if (actual === nueva) throw new BadRequestError('La contraseña nueva debe ser distinta de la actual');
+
+    const hash = await hashPassword(nueva);
+    await db.query('UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 0 WHERE id = ?', [hash, usuario.id]);
+    res.json({ ok: true });
+  })
+);
+
+// ----------------------------------------------------------------------------
+// POST /api/auth/restablecer-con-codigo  (sin sesión) — solo administrador
+// Con el código de 6 dígitos que llegó al correo de respaldo, crea la contraseña nueva.
+// El código vence a los 15 minutos, sirve una vez y se bloquea a los 5 intentos fallidos.
+// ----------------------------------------------------------------------------
+const conCodigoSchema = z.object({
+  username: z.string().trim().min(1).max(50),
+  codigo: z.string().trim().regex(/^\d{6}$/, 'El código tiene 6 dígitos'),
+  nueva: z
+    .string()
+    .min(8, 'La contraseña nueva debe tener al menos 8 caracteres')
+    .max(100)
+    .refine((v) => /[A-Za-z]/.test(v) && /\d/.test(v), 'Debe tener letras y al menos un número'),
+});
+
+authRouter.post(
+  '/restablecer-con-codigo',
+  asyncHandler(async (req, res) => {
+    const { username, codigo, nueva } = conCodigoSchema.parse(req.body);
+    const invalido = () => new BadRequestError('El código no es correcto o ya venció. Pide uno nuevo.');
+
+    const usuario = await UsuarioModel.findByUsername(username);
+    if (!usuario || usuario.rol !== 'admin') throw invalido();
+
+    const [filas] = await db.query<RowDataPacket[]>(
+      'SELECT id, codigo_hash, intentos FROM codigos_recuperacion WHERE usuario_id = ? AND usado = 0 AND expira_en > NOW() ORDER BY id DESC LIMIT 1',
+      [usuario.id]
+    );
+    const fila = filas[0];
+    if (!fila) throw invalido();
+
+    if (!(await verifyPassword(codigo, String(fila.codigo_hash)))) {
+      const intentos = Number(fila.intentos) + 1;
+      await db.query('UPDATE codigos_recuperacion SET intentos = ?, usado = ? WHERE id = ?', [intentos, intentos >= 5 ? 1 : 0, fila.id]);
+      throw invalido();
+    }
+
+    const hash = await hashPassword(nueva);
+    await db.query('UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 0 WHERE id = ?', [hash, usuario.id]);
+    await db.query('UPDATE codigos_recuperacion SET usado = 1 WHERE usuario_id = ?', [usuario.id]);
+    res.json({ ok: true });
   })
 );

@@ -16,6 +16,20 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
+  // La respuesta ya salió (por ejemplo la cortó el límite de tiempo): no se puede responder dos veces
+  if (res.headersSent) return;
+
+  // Base de datos saturada o caída: se avisa que está ocupado en vez de un error genérico
+  const codigoBd = err && typeof err === 'object' ? (err as { code?: string; message?: string }) : {};
+  const bdOcupada = codigoBd.message === 'Queue limit reached.'
+    || ['ECONNREFUSED', 'PROTOCOL_CONNECTION_LOST', 'ETIMEDOUT', 'ER_CON_COUNT_ERROR', 'ECONNRESET', 'EPIPE'].includes(codigoBd.code ?? '');
+  if (bdOcupada) {
+    console.error('⚠️  Base de datos no disponible o saturada:', codigoBd.code ?? codigoBd.message);
+    res.setHeader('Retry-After', '5');
+    res.status(503).json({ error: 'El sistema está ocupado. Inténtalo de nuevo en unos segundos.' });
+    return;
+  }
+
   // Errores de validación de Zod
   if (err instanceof ZodError) {
     res.status(400).json({
@@ -28,6 +42,12 @@ export function errorHandler(
   // Token inválido o vencido (también lo es TokenExpiredError): es un problema de sesión, no del servidor
   if (err instanceof JsonWebTokenError) {
     res.status(401).json({ error: 'Sesión inválida o vencida' });
+    return;
+  }
+
+  // Envío demasiado grande (límite de 1 MB)
+  if ((err as { type?: string })?.type === 'entity.too.large') {
+    res.status(413).json({ error: 'Lo que enviaste es demasiado grande' });
     return;
   }
 

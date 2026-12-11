@@ -7,7 +7,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 type Theme = 'dark' | 'light';
 
-const STORAGE_KEY = 'hotel_theme';
+// v2: el modo claro es el predeterminado; quien prefiera el oscuro lo activa una vez desde el menú
+const STORAGE_KEY = 'hotel_theme_v2';
 
 function aplicarTema(theme: Theme) {
   if (theme === 'light') {
@@ -20,7 +21,7 @@ function aplicarTema(theme: Theme) {
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(() => {
     const guardado = localStorage.getItem(STORAGE_KEY);
-    return guardado === 'light' ? 'light' : 'dark';
+    return guardado === 'dark' ? 'dark' : 'light';
   });
 
   useEffect(() => {
