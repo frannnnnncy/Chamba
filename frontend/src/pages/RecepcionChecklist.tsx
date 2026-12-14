@@ -24,8 +24,13 @@ import {
   ChevronDown,
   ChevronUp,
   PartyPopper,
+  Frown,
+  Meh,
+  Smile,
+  Laugh,
   Info,
   Clock,
+  type LucideIcon,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
@@ -642,9 +647,17 @@ function ProductividadLimpieza({ p }: { p: LimpiezaHoy['productividad'] }) {
       <CardContent className="p-4">
         <p className="text-sm font-bold text-text-primary">Productividad de hoy</p>
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-emerald-600 text-white p-3"><p className="text-3xl font-extrabold tabular-nums">{p.habitaciones_limpiadas}</p><p className="text-xs opacity-90">limpiadas hoy</p></div>
-          <div className="rounded-xl bg-red-600 text-white p-3"><p className="text-3xl font-extrabold tabular-nums">{p.por_limpiar}</p><p className="text-xs opacity-90">por limpiar</p></div>
-          <div className="rounded-xl bg-amber-500 text-slate-900 p-3"><p className="text-3xl font-extrabold tabular-nums">{p.por_validar}</p><p className="text-xs opacity-80">esperan validación</p></div>
+          {[
+            { n: p.habitaciones_limpiadas, texto: 'limpiadas hoy', e: p.habitaciones_limpiadas > 0 ? ESTADOS.verde : ESTADOS.gris },
+            { n: p.por_limpiar, texto: 'por limpiar', e: p.por_limpiar === 0 ? ESTADOS.verde : ESTADOS.naranja },
+            { n: p.por_validar, texto: 'esperan validación', e: p.por_validar === 0 ? ESTADOS.verde : ESTADOS.amarillo },
+          ].map((c) => (
+            <div key={c.texto} className="rounded-2xl p-3" style={{ background: c.e.fondo, color: c.e.texto }}>
+              <c.e.Cara className="mx-auto size-6 opacity-80" aria-hidden="true" />
+              <p className="text-3xl font-extrabold tabular-nums leading-tight">{c.n}</p>
+              <p className="text-xs font-medium opacity-85">{c.texto}</p>
+            </div>
+          ))}
         </div>
         <div className="mt-4 space-y-2">
           {p.por_persona.map((x) => (
@@ -725,23 +738,80 @@ function ChecklistAdministracion() {
 // Resumen de hoy (administrador): cumplimiento de todas las áreas
 // ----------------------------------------------------------------------------
 
+// Estado de avance: ROJO sin empezar · NARANJA en proceso · AMARILLO casi listo · VERDE completo.
+// Cada estado lleva su carita para reconocerlo de un vistazo (los colores son pastel con texto oscuro: se leen igual en modo claro y oscuro).
+type EstadoAvance = {
+  clave: 'rojo' | 'naranja' | 'amarillo' | 'verde' | 'gris';
+  etiqueta: string;
+  Cara: LucideIcon;
+  fondo: string; circulo: string; texto: string; barra: string; riel: string; mancha: string;
+};
+
+const ESTADOS: Record<EstadoAvance['clave'], EstadoAvance> = {
+  rojo:     { clave: 'rojo',     etiqueta: 'Sin empezar',  Cara: Frown, fondo: '#FDD9D7', circulo: '#D92D20', texto: '#7A1B14', barra: '#D92D20', riel: '#F6B4AF', mancha: '#F9BDB8' },
+  naranja:  { clave: 'naranja',  etiqueta: 'En proceso',   Cara: Meh,   fondo: '#FFE3C4', circulo: '#E8710A', texto: '#6E3305', barra: '#F08A1C', riel: '#F8C998', mancha: '#FBCF9F' },
+  amarillo: { clave: 'amarillo', etiqueta: 'Casi listo',   Cara: Smile, fondo: '#FFF3BD', circulo: '#C99700', texto: '#5A4300', barra: '#E3B50B', riel: '#F2DE86', mancha: '#F6E48F' },
+  verde:    { clave: 'verde',    etiqueta: '¡Completo!',   Cara: Laugh, fondo: '#D3F0DC', circulo: '#16A34A', texto: '#0F4A26', barra: '#1FA855', riel: '#A8DDBB', mancha: '#B7E5C6' },
+  gris:     { clave: 'gris',     etiqueta: 'Sin tareas',   Cara: Meh,   fondo: '#E8EAEE', circulo: '#6B7280', texto: '#374151', barra: '#9CA3AF', riel: '#CDD1D8', mancha: '#D5D8DE' },
+};
+
+function estadoAvance(hechas: number, total: number): EstadoAvance {
+  if (total <= 0) return ESTADOS.gris;
+  if (hechas >= total) return ESTADOS.verde;
+  if (hechas <= 0) return ESTADOS.rojo;
+  return hechas / total < 0.5 ? ESTADOS.naranja : ESTADOS.amarillo;
+}
+
+function LeyendaEstados() {
+  return (
+    <ul className="flex flex-wrap items-center gap-2" aria-label="Qué significa cada color">
+      {(['rojo', 'naranja', 'amarillo', 'verde'] as const).map((k) => {
+        const e = ESTADOS[k];
+        return (
+          <li key={k} className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium" style={{ background: e.fondo, color: e.texto }}>
+            <e.Cara className="size-4" /> {e.etiqueta}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function TarjetaResumen({
   titulo, icono: Icono, hechas, total, detalle, onVer,
 }: {
   titulo: string; icono: ComponentType<{ className?: string }>; hechas: number; total: number; detalle?: string; onVer: () => void;
 }) {
-  const completo = total > 0 && hechas === total;
-  const color = completo ? 'bg-emerald-600 text-white' : hechas > 0 ? 'bg-amber-500 text-slate-900' : 'bg-red-600 text-white';
-  const pct = total > 0 ? (hechas / total) * 100 : 0;
+  const e = estadoAvance(hechas, total);
+  const pct = total > 0 ? Math.round((hechas / total) * 100) : 0;
   return (
-    <button type="button" onClick={onVer} className={cn('rounded-xl p-4 text-left transition hover:brightness-110 shadow-sm', color)}>
-      <div className="flex items-center gap-2">
-        <Icono className="size-5" />
-        <p className="font-bold">{titulo}</p>
+    <button
+      type="button"
+      onClick={onVer}
+      className="group relative overflow-hidden rounded-2xl p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2"
+      style={{ background: e.fondo, color: e.texto }}
+      aria-label={`${titulo}: ${hechas} de ${total} tareas. ${e.etiqueta}. Toca para ver`}
+    >
+      {/* mancha decorativa de la esquina */}
+      <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-8 size-28 rounded-full opacity-70" style={{ background: e.mancha }} />
+
+      <div className="relative flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full text-white" style={{ background: e.circulo }}><Icono className="size-5" /></span>
+          <p className="line-clamp-2 font-bold leading-tight">{titulo}</p>
+        </div>
+        <e.Cara className="size-9 shrink-0" aria-hidden="true" />
       </div>
-      <p className="text-4xl font-extrabold tabular-nums mt-2">{hechas}<span className="text-xl opacity-80"> / {total}</span></p>
-      <div className="mt-2 h-2 rounded-full bg-black/25 overflow-hidden"><div className="h-full rounded-full bg-white/90" style={{ width: `${pct}%` }} /></div>
-      <p className="text-xs mt-2 opacity-90">{detalle ?? (completo ? '¡Todo hecho!' : 'tareas hechas hoy')} · Toca para ver</p>
+
+      <div className="relative mt-3 flex items-end justify-between gap-2">
+        <p className="text-4xl font-extrabold tabular-nums leading-none">{hechas}<span className="text-xl font-bold opacity-70"> / {total}</span></p>
+        <span className="rounded-full px-2.5 py-1 text-xs font-bold text-white" style={{ background: e.circulo }}>{e.etiqueta}</span>
+      </div>
+
+      <div className="relative mt-3 h-2.5 overflow-hidden rounded-full" style={{ background: e.riel }}>
+        <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, background: e.barra }} />
+      </div>
+      <p className="relative mt-2 text-xs opacity-80">{detalle ?? (e.clave === 'verde' ? '¡Todo hecho, buen trabajo!' : 'tareas hechas hoy')} · Toca para ver</p>
     </button>
   );
 }
@@ -765,6 +835,7 @@ function ResumenHoy({ onVer }: { onVer: (p: Pestana) => void }) {
 
   return (
     <div className="space-y-4">
+      <LeyendaEstados />
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <TarjetaResumen titulo={actual ? `Recepción · turno ${actual.turno_nombre}` : 'Recepción'} icono={ConciergeBell} hechas={r.hechas} total={r.total} onVer={() => onVer('recepcion')}
           detalle={actual ? undefined : 'ahora no hay turno en curso'} />
@@ -782,12 +853,13 @@ function ResumenHoy({ onVer }: { onVer: (p: Pestana) => void }) {
           <div className="space-y-2">
             {turnos.map((t) => {
               const c = cuenta(t.items);
-              const completo = c.total > 0 && c.hechas === c.total;
+              const e = estadoAvance(c.hechas, c.total);
               return (
                 <div key={t.turno_id} className="flex items-center gap-3">
-                  <p className="w-28 text-sm text-text-primary font-medium shrink-0">{t.turno_nombre}</p>
-                  <div className="flex-1 h-2.5 rounded-full bg-bg-elevated overflow-hidden">
-                    <div className={cn('h-full rounded-full', completo ? 'bg-emerald-500' : c.hechas > 0 ? 'bg-amber-500' : 'bg-red-500')} style={{ width: `${c.total ? (c.hechas / c.total) * 100 : 0}%` }} />
+                  <e.Cara className="size-6 shrink-0" style={{ color: e.circulo }} aria-label={e.etiqueta} />
+                  <p className="w-24 text-sm text-text-primary font-medium shrink-0">{t.turno_nombre}</p>
+                  <div className="flex-1 h-3 rounded-full overflow-hidden" style={{ background: e.riel }}>
+                    <div className="h-full rounded-full transition-all duration-500" style={{ width: `${c.total ? (c.hechas / c.total) * 100 : 0}%`, background: e.barra }} />
                   </div>
                   <span className="text-sm font-bold tabular-nums w-12 text-right text-text-primary">{c.hechas}/{c.total}</span>
                 </div>

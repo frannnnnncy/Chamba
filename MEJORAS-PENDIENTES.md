@@ -301,3 +301,13 @@ Estilo de referencia de los prototipos: barra superior azul oscuro (#1E3A5F) con
 - Otras salidas: otro administrador desde Cuentas, o `npm run admin:restablecer -- "clave"` (genera el UPDATE para phpMyAdmin).
 - Migración `2026_codigos_recuperacion_admin`; pruebas `20_recuperar_admin_por_correo` (383/383).
 - **Pendiente del dueño:** crear el buzón de correo en Plesk y poner los datos SMTP; sugerido tener un 2.º administrador.
+
+## ✅ Checklist para el día que se suba a Plesk (se hace todo junto, al subir)
+1. Crear un buzón de correo en Plesk y poner en las variables de entorno `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` y `ADMIN_RECOVERY_EMAIL` (sin esto, el código de recuperación del administrador no se envía).
+2. Confirmar con la clienta los 5 precios por hora referenciales (TV cable 9:00→15:00 = 25 y 10:00→23:00 = 30; Simple 8:00→21/22/23 = 25).
+3. Cambiar las claves de prueba (`admin123`, `recep123`, `limp123`) y registrar el DNI de cada persona en Cuentas.
+4. Volver a generar el paquete con `scripts\empaquetar-produccion.ps1` y probarlo.
+5. Crear un segundo administrador de confianza y registrar `/api/health/ready` en un monitor (por ejemplo UptimeRobot).
+
+## Checklist: colores y caritas por avance (2026-12-11) — HECHO (sin commit)
+- Resumen de hoy, productividad y turnos de recepción usan un semáforo con carita: rojo (sin empezar) · naranja (en proceso, menos de la mitad) · amarillo (casi listo, desde la mitad) · verde (completo). Estilo pastel de tarjetas con círculo de color, mancha en la esquina y leyenda arriba. Código: `estadoAvance()` en `RecepcionChecklist.tsx` (reutilizable para otras pantallas).
