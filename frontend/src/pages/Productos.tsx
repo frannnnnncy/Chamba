@@ -12,6 +12,7 @@ import {
   Ban,
   Tags,
   PackagePlus,
+  FileSpreadsheet,
   Search,
   AlertTriangle,
   Info,
@@ -25,6 +26,7 @@ import { Button } from '../components/ui/Button';
 import { ProductoFormModal } from '../components/productos/ProductoFormModal';
 import { ReponerStockModal } from '../components/productos/ReponerStockModal';
 import { ReponerLoteModal } from '../components/productos/ReponerLoteModal';
+import { ImportarProductosModal } from '../components/productos/ImportarProductosModal';
 import { CategoriasTiendaModal } from '../components/productos/CategoriasTiendaModal';
 import { VentaFormModal } from '../components/productos/VentaFormModal';
 import { CobroRapidoModal } from '../components/cobros/CobroRapidoModal';
@@ -65,6 +67,7 @@ export default function ProductosPage() {
 
   const productos = useApi<Producto[]>(() => api.get('/productos'));
   const [reponiendoLote, setReponiendoLote] = useState(false);
+  const [importando, setImportando] = useState(false);
   const [categoriasLote, setCategoriasLote] = useState<{ value: string; label: string }[]>([]);
   useEffect(() => {
     api.get<{ value: string; label: string }[]>('/categorias-tienda').then((d) => setCategoriasLote(Array.isArray(d) ? d : [])).catch(() => {});
@@ -167,6 +170,7 @@ export default function ProductosPage() {
               onEdit={(p) => setProductoEditando(p)}
               onReponer={(p) => setProductoReponiendo(p)}
               onReponerLote={() => setReponiendoLote(true)}
+              onImportar={() => setImportando(true)}
               onCrear={() => setCreandoProducto(true)}
             />
           )}
@@ -193,6 +197,14 @@ export default function ProductosPage() {
         categorias={categoriasLote}
         onClose={() => setReponiendoLote(false)}
         onSaved={() => { setReponiendoLote(false); productos.refetch(); }}
+      />
+
+      <ImportarProductosModal
+        open={importando}
+        productos={productos.data ?? []}
+        categorias={categoriasLote}
+        onClose={() => setImportando(false)}
+        onSaved={() => { setImportando(false); productos.refetch(); }}
       />
 
       <ReponerStockModal
@@ -340,6 +352,7 @@ function ProductosTab({
   onEdit,
   onReponer,
   onReponerLote,
+  onImportar,
   onCrear,
 }: {
   productos: Producto[];
@@ -351,6 +364,7 @@ function ProductosTab({
   onEdit: (p: Producto) => void;
   onReponer: (p: Producto) => void;
   onReponerLote: () => void;
+  onImportar: () => void;
   onCrear: () => void;
 }) {
   const [filtroCategoria, setFiltroCategoria] = useState<string>('todas');
@@ -456,8 +470,13 @@ function ProductosTab({
           {resumen.bajos} con stock bajo
         </button>
         {puedeReponer && (
-          <button type="button" onClick={onReponerLote} className="px-4 py-2 rounded-lg text-sm font-bold bg-accent text-text-inverse hover:bg-accent-hover flex items-center gap-2" title="Reponer varios productos de golpe">
-            <PackagePlus className="size-4" />Reponer varios de golpe
+          <button type="button" onClick={onReponerLote} className="px-4 py-2 rounded-lg text-sm font-bold bg-accent text-text-inverse hover:bg-accent-hover flex items-center gap-2" title="Sumar lo que llegó, o dejar el stock de varios productos en un número">
+            <PackagePlus className="size-4" />Reponer o ajustar varios
+          </button>
+        )}
+        {esAdmin && (
+          <button type="button" onClick={onImportar} className="px-4 py-2 rounded-lg text-sm font-bold border-2 border-accent text-accent hover:bg-accent hover:text-text-inverse flex items-center gap-2 transition" title="Crear o actualizar muchos productos desde un Excel">
+            <FileSpreadsheet className="size-4" />Importar desde Excel
           </button>
         )}
         <label className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border-color bg-bg-surface text-sm text-text-primary cursor-pointer">

@@ -28,6 +28,7 @@ Nunca toca tu base real: se niega a correr si el nombre de la base no termina en
 | `06_productos_y_stock` | productos, ventas, alertas de stock por urgencia |
 | `07_limpieza_personal_comunicados` | ciclo de limpieza (tomar/completar/validar/rechazar), altas y claves del personal, comunicados por rol |
 | `08_seguridad_y_robustez` | JSON roto, rutas y ids inválidos, validación de clientes, CORS, cabeceras, hora de Perú |
+| `21_importar_productos_y_fijar_stock` | importar productos desde Excel (vista previa, aplicar todo o nada) y dejar el stock de varios productos en un número |
 
 ## Variables opcionales
 `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD`, `TEST_DB_NAME` (debe terminar en `_test`), `TEST_PORT`, `MYSQL_BIN`.

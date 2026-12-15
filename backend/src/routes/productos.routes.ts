@@ -81,6 +81,292 @@ productosRouter.post(
   })
 );
 
+// ----------------------------------------------------------------------------
+// Dejar el stock EN un número (inventario / corrección), de varios productos a la vez.
+// A diferencia de "reponer" (que suma), aquí se fija el valor. Queda en el mismo historial
+// (reposiciones_stock): la cantidad es la diferencia, negativa si el stock bajó.
+// ----------------------------------------------------------------------------
+const fijarStockLoteSchema = z.object({
+  items: z.array(z.object({ producto_id: z.number().int().positive(), stock: z.number().int().min(0).max(100000) })).min(1).max(500),
+  nota: z.string().trim().max(200).nullable().optional(),
+});
+
+productosRouter.post(
+  '/fijar-stock-lote',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const data = fijarStockLoteSchema.parse(req.body);
+    const ids = new Set<number>();
+    for (const it of data.items) {
+      if (ids.has(it.producto_id)) throw new BadRequestError('Hay un producto repetido en la lista');
+      ids.add(it.producto_id);
+    }
+    const nota = data.nota ? `Ajuste de inventario · ${data.nota}` : 'Ajuste de inventario';
+
+    const conn = (await db.getConnection()) as PoolConnection;
+    try {
+      await conn.beginTransaction();
+      let subieron = 0;
+      let bajaron = 0;
+      let sinCambio = 0;
+      for (const it of data.items) {
+        const [filas] = await conn.query<RowDataPacket[]>('SELECT id, nombre, stock, activo FROM productos WHERE id = ? FOR UPDATE', [it.producto_id]);
+        const p = filas[0];
+        if (!p) throw new NotFoundError(`Producto ${it.producto_id} no encontrado`);
+        if (!p.activo) throw new BadRequestError(`El producto "${p.nombre}" está desactivado`);
+        const antes = Number(p.stock) || 0;
+        const despues = it.stock;
+        await conn.query('UPDATE productos SET stock = ? WHERE id = ?', [despues, it.producto_id]);
+        // Si el stock estaba vacío (NULL) también se registra, aunque el número no cambie
+        if (despues !== antes || p.stock === null) {
+          await conn.query(
+            `INSERT INTO reposiciones_stock (producto_id, cantidad, stock_antes, stock_despues, usuario_id, nota) VALUES (?, ?, ?, ?, ?, ?)`,
+            [it.producto_id, despues - antes, antes, despues, req.user!.userId, nota]
+          );
+        }
+        if (despues > antes) subieron += 1;
+        else if (despues < antes) bajaron += 1;
+        else sinCambio += 1;
+      }
+      await conn.commit();
+      res.status(201).json({ ok: true, productos: data.items.length, subieron, bajaron, sin_cambio: sinCambio });
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  })
+);
+
+// ----------------------------------------------------------------------------
+// Importar productos desde Excel (el archivo se lee en el navegador y llega como filas).
+//  · confirmar:false → solo la VISTA PREVIA (qué se crearía / actualizaría / qué filas tienen error).
+//  · confirmar:true  → aplica todo en una transacción; si alguna fila tiene error, no se aplica nada.
+// Un producto se reconoce por NOMBRE + CONTENIDO (sin importar mayúsculas ni tildes):
+// si existe se actualiza solo lo que traiga la fila; si no existe se crea.
+// ----------------------------------------------------------------------------
+const MAX_FILAS_IMPORTAR = 500;
+const celdaSchema = z.union([z.string(), z.number(), z.null()]).optional();
+const importarSchema = z.object({
+  confirmar: z.boolean().default(false),
+  filas: z
+    .array(
+      z.object({
+        fila: z.number().int().positive().optional(),
+        nombre: celdaSchema,
+        contenido: celdaSchema,
+        categoria: celdaSchema,
+        precio: celdaSchema,
+        precio_compra: celdaSchema,
+        stock: celdaSchema,
+        stock_minimo: celdaSchema,
+        unidad: celdaSchema,
+      })
+    )
+    .min(1, 'El archivo no trae filas')
+    .max(MAX_FILAS_IMPORTAR, `Máximo ${MAX_FILAS_IMPORTAR} productos por archivo`),
+});
+
+const normaliza = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const textoCelda = (v: unknown): string => (v === null || v === undefined ? '' : String(v).trim());
+
+/** Lee un número de una celda ("3,50", "S/ 4", 4). Vacío → undefined. */
+function numeroCelda(v: unknown, campo: string, errores: string[], opciones: { entero?: boolean; max?: number } = {}): number | undefined {
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) { errores.push(`${campo}: número no válido`); return undefined; }
+  }
+  const t = textoCelda(v).replace(/s\/\.?/gi, '').replace(/\s/g, '').replace(',', '.');
+  if (t === '') return undefined;
+  const n = Number(t);
+  if (!Number.isFinite(n)) { errores.push(`${campo}: "${textoCelda(v)}" no es un número`); return undefined; }
+  if (n < 0) { errores.push(`${campo}: no puede ser negativo`); return undefined; }
+  if (opciones.entero && !Number.isInteger(n)) { errores.push(`${campo}: debe ser un número entero`); return undefined; }
+  if (opciones.max !== undefined && n > opciones.max) { errores.push(`${campo}: demasiado grande`); return undefined; }
+  return n;
+}
+
+type Existente = RowDataPacket & {
+  id: number; nombre: string; contenido: string | null; precio: string | number; precio_compra: string | number | null;
+  stock: number | null; stock_minimo: number; unidad_medida: string; categoria: string; categoria_pos: string; activo: number;
+};
+type Operacion =
+  | { tipo: 'crear'; datos: { nombre: string; contenido: string | null; categoria: string; categoria_pos: string; precio: number; precio_compra: number | null; stock: number; stock_minimo: number; unidad: string } }
+  | { tipo: 'actualizar'; id: number; cambios: Record<string, unknown>; stockAntes: number; stockDespues: number | null };
+interface FilaPlan {
+  fila: number;
+  nombre: string;
+  contenido: string | null;
+  accion: 'crear' | 'actualizar' | 'sin_cambios' | 'error';
+  detalle: string[];
+  errores: string[];
+}
+
+function planificarImportacion(
+  filas: z.infer<typeof importarSchema>['filas'],
+  existentes: Existente[],
+  categorias: { value: string; label: string }[]
+): { plan: FilaPlan[]; operaciones: Operacion[] } {
+  const porClave = new Map<string, Existente[]>();
+  for (const e of existentes) {
+    const k = `${normaliza(e.nombre)}|${normaliza(e.contenido ?? '')}`;
+    porClave.set(k, [...(porClave.get(k) ?? []), e]);
+  }
+  const porCategoria = new Map<string, string>();
+  for (const c of categorias) { porCategoria.set(normaliza(c.value), c.value); porCategoria.set(normaliza(c.label), c.value); }
+  const dinero = (n: number) => `S/ ${n.toFixed(2)}`;
+
+  const vistos = new Set<string>();
+  const plan: FilaPlan[] = [];
+  const operaciones: Operacion[] = [];
+
+  filas.forEach((f, i) => {
+    const errores: string[] = [];
+    const detalle: string[] = [];
+    const nombre = textoCelda(f.nombre);
+    const contenidoTxt = textoCelda(f.contenido);
+    const contenido = contenidoTxt || null;
+    const fila = f.fila ?? i + 2;
+    const base = { fila, nombre: nombre || '(sin nombre)', contenido };
+
+    if (!nombre) errores.push('Falta el nombre del producto');
+    if (nombre.length > 100) errores.push('El nombre es demasiado largo (máx. 100 letras)');
+    if (contenidoTxt.length > 30) errores.push('El contenido es demasiado largo (máx. 30 letras)');
+    const unidadTxt = textoCelda(f.unidad);
+    if (unidadTxt.length > 20) errores.push('La unidad es demasiado larga (máx. 20 letras)');
+
+    let categoriaPos: string | undefined;
+    const catTxt = textoCelda(f.categoria);
+    if (catTxt) {
+      categoriaPos = porCategoria.get(normaliza(catTxt));
+      if (!categoriaPos) errores.push(`La categoría "${catTxt}" no existe. Usa una de: ${categorias.map((c) => c.label).join(', ')}`);
+    }
+    const precio = numeroCelda(f.precio, 'Precio de venta', errores, { max: 100000 });
+    const precioCompra = numeroCelda(f.precio_compra, 'Precio de compra', errores, { max: 100000 });
+    const stock = numeroCelda(f.stock, 'Stock', errores, { entero: true, max: 100000 });
+    const stockMinimo = numeroCelda(f.stock_minimo, 'Stock mínimo', errores, { entero: true, max: 100000 });
+
+    const clave = `${normaliza(nombre)}|${normaliza(contenidoTxt)}`;
+    if (nombre) {
+      if (vistos.has(clave)) errores.push('Este producto está repetido en el archivo');
+      vistos.add(clave);
+    }
+
+    const coincidencias = nombre ? porClave.get(clave) ?? [] : [];
+    if (errores.length === 0 && coincidencias.length > 1) {
+      errores.push(`Hay ${coincidencias.length} productos con ese mismo nombre y contenido en el catálogo; edítalo a mano`);
+    }
+    if (errores.length > 0) { plan.push({ ...base, accion: 'error', detalle, errores }); return; }
+
+    if (coincidencias.length === 0) {
+      if (precio === undefined) { plan.push({ ...base, accion: 'error', detalle, errores: ['Para crear un producto nuevo falta el precio de venta'] }); return; }
+      const posFinal = categoriaPos ?? 'otros';
+      operaciones.push({
+        tipo: 'crear',
+        datos: {
+          nombre, contenido, categoria_pos: posFinal,
+          categoria: posFinal === 'cafeteria_autoservicio' ? 'consumible' : 'surtido',
+          precio, precio_compra: precioCompra ?? null, stock: stock ?? 0, stock_minimo: stockMinimo ?? 5, unidad: unidadTxt || 'unidad',
+        },
+      });
+      detalle.push(`Precio ${dinero(precio)}`, `Stock inicial ${stock ?? 0}`);
+      if (categoriaPos) detalle.push(`Categoría: ${categorias.find((c) => c.value === categoriaPos)?.label ?? categoriaPos}`);
+      plan.push({ ...base, accion: 'crear', detalle, errores });
+      return;
+    }
+
+    const e = coincidencias[0];
+    if (!e) return;
+    const cambios: Record<string, unknown> = {};
+    if (!e.activo) { cambios.activo = 1; detalle.push('Estaba desactivado: se vuelve a activar'); }
+    if (precio !== undefined && Number(e.precio) !== precio) { cambios.precio = precio; detalle.push(`Precio ${dinero(Number(e.precio))} → ${dinero(precio)}`); }
+    if (precioCompra !== undefined && Number(e.precio_compra ?? -1) !== precioCompra) { cambios.precio_compra = precioCompra; detalle.push(`Precio de compra → ${dinero(precioCompra)}`); }
+    if (stockMinimo !== undefined && Number(e.stock_minimo) !== stockMinimo) { cambios.stock_minimo = stockMinimo; detalle.push(`Stock mínimo ${e.stock_minimo} → ${stockMinimo}`); }
+    if (unidadTxt && unidadTxt !== e.unidad_medida) { cambios.unidad_medida = unidadTxt; detalle.push(`Unidad ${e.unidad_medida} → ${unidadTxt}`); }
+    if (categoriaPos && categoriaPos !== e.categoria_pos) { cambios.categoria_pos = categoriaPos; detalle.push(`Categoría → ${categorias.find((c) => c.value === categoriaPos)?.label ?? categoriaPos}`); }
+    const stockAntes = Number(e.stock) || 0;
+    let stockDespues: number | null = null;
+    if (stock !== undefined && (stock !== stockAntes || e.stock === null)) {
+      cambios.stock = stock; stockDespues = stock;
+      detalle.push(`Stock ${e.stock === null ? 'vacío' : stockAntes} → ${stock}`);
+    }
+    if (Object.keys(cambios).length === 0) { plan.push({ ...base, accion: 'sin_cambios', detalle: ['Ya está igual'], errores }); return; }
+    operaciones.push({ tipo: 'actualizar', id: e.id, cambios, stockAntes, stockDespues });
+    plan.push({ ...base, accion: 'actualizar', detalle, errores });
+  });
+
+  return { plan, operaciones };
+}
+
+productosRouter.post(
+  '/importar',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const data = importarSchema.parse(req.body);
+    const conn = (await db.getConnection()) as PoolConnection;
+    try {
+      if (data.confirmar) await conn.beginTransaction();
+      const [existentes] = await conn.query<Existente[]>(
+        `SELECT id, nombre, contenido, precio, precio_compra, stock, stock_minimo, unidad_medida, categoria, categoria_pos, activo
+           FROM productos${data.confirmar ? ' FOR UPDATE' : ''}`
+      );
+      const [cats] = await conn.query<RowDataPacket[]>('SELECT `value`, label FROM categorias_tienda');
+      const categorias = cats.map((c) => ({ value: String(c.value), label: String(c.label) }));
+
+      const { plan, operaciones } = planificarImportacion(data.filas, existentes, categorias);
+      const resumen = {
+        total: plan.length,
+        crear: plan.filter((p) => p.accion === 'crear').length,
+        actualizar: plan.filter((p) => p.accion === 'actualizar').length,
+        sin_cambios: plan.filter((p) => p.accion === 'sin_cambios').length,
+        errores: plan.filter((p) => p.accion === 'error').length,
+      };
+
+      if (!data.confirmar) {
+        res.json({ aplicado: false, resumen, filas: plan });
+        return;
+      }
+      if (resumen.errores > 0) throw new BadRequestError(`Hay ${resumen.errores} fila(s) con error. Corrígelas en el Excel y vuelve a subirlo: no se aplicó nada.`);
+      if (operaciones.length === 0) throw new BadRequestError('No hay nada que cambiar: todo ya estaba igual.');
+
+      const usuarioId = req.user!.userId;
+      for (const op of operaciones) {
+        if (op.tipo === 'crear') {
+          const d = op.datos;
+          const [r] = await conn.query<ResultSetHeader>(
+            `INSERT INTO productos (nombre, contenido, categoria, categoria_pos, precio, precio_compra, stock, stock_minimo, unidad_medida, activo)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
+            [d.nombre, d.contenido, d.categoria, d.categoria_pos, d.precio, d.precio_compra, d.stock, d.stock_minimo, d.unidad]
+          );
+          if (d.stock > 0) {
+            await conn.query(
+              `INSERT INTO reposiciones_stock (producto_id, cantidad, stock_antes, stock_despues, usuario_id, nota) VALUES (?, ?, 0, ?, ?, ?)`,
+              [r.insertId, d.stock, d.stock, usuarioId, 'Stock inicial · importación desde Excel']
+            );
+          }
+        } else {
+          const campos = Object.keys(op.cambios);
+          await conn.query(`UPDATE productos SET ${campos.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...campos.map((c) => op.cambios[c]), op.id]);
+          if (op.stockDespues !== null) {
+            await conn.query(
+              `INSERT INTO reposiciones_stock (producto_id, cantidad, stock_antes, stock_despues, usuario_id, nota) VALUES (?, ?, ?, ?, ?, ?)`,
+              [op.id, op.stockDespues - op.stockAntes, op.stockAntes, op.stockDespues, usuarioId, 'Ajuste de inventario · importación desde Excel']
+            );
+          }
+        }
+      }
+      await conn.commit();
+      res.status(201).json({ aplicado: true, resumen, filas: plan });
+    } catch (err) {
+      if (data.confirmar) await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  })
+);
+
 productosRouter.post(
   '/:id/reponer',
   requireRole('admin'),
