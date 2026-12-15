@@ -35,10 +35,10 @@ export function PasadasDeHoraAlert<T extends PasadaDeHora>({ items, onCobrar, on
   const ocultas = items.length - visibles.length;
 
   return (
-    <section className="rounded-xl border-2 border-orange-500/40 bg-orange-500/5 p-4 sm:p-5 space-y-4">
+    <section className="rounded-xl border-2 border-red-600/40 bg-red-600/5 p-4 sm:p-5 space-y-4">
       <header className="flex items-start gap-3">
-        <div className="size-10 shrink-0 rounded-full bg-orange-500/20 flex items-center justify-center">
-          <Clock className="size-5 text-orange-500" />
+        <div className="size-10 shrink-0 rounded-full bg-red-600/20 flex items-center justify-center">
+          <Clock className="size-5 text-red-600" />
         </div>
         <div className="min-w-0">
           <h2 className="text-base sm:text-lg font-semibold text-text-primary">
@@ -56,13 +56,13 @@ export function PasadasDeHoraAlert<T extends PasadaDeHora>({ items, onCobrar, on
             key={r.id}
             onClick={onSeleccionar ? () => onSeleccionar(r) : undefined}
             className={
-              'rounded-lg border border-orange-500/30 bg-bg-elevated p-3 flex flex-col gap-3 ' +
-              (onSeleccionar ? 'cursor-pointer hover:border-orange-500/70 transition-colors' : '')
+              'rounded-lg border border-red-600/30 bg-bg-elevated p-3 flex flex-col gap-3 ' +
+              (onSeleccionar ? 'cursor-pointer hover:border-red-600/70 transition-colors' : '')
             }
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="size-12 shrink-0 rounded-lg bg-orange-500/15 flex items-center justify-center">
-                <span className="text-lg font-bold text-orange-500">{r.habitacion_numero}</span>
+              <div className="size-12 shrink-0 rounded-lg bg-red-600/15 flex items-center justify-center">
+                <span className="text-lg font-bold text-red-600">{r.habitacion_numero}</span>
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-text-primary leading-snug break-words">{r.cliente_nombre}</p>
@@ -72,7 +72,7 @@ export function PasadasDeHoraAlert<T extends PasadaDeHora>({ items, onCobrar, on
                 </p>
               </div>
             </div>
-            <p className="rounded-md bg-orange-500/10 px-3 py-1.5 text-center text-base font-bold text-orange-500 tabular-nums">
+            <p className="rounded-md bg-red-600/10 px-3 py-1.5 text-center text-base font-bold text-red-600 tabular-nums">
               ⏱ +{formatTiempoPasado(Number(r.minutos_pasados))} pasado
             </p>
             <button
@@ -81,7 +81,7 @@ export function PasadasDeHoraAlert<T extends PasadaDeHora>({ items, onCobrar, on
                 e.stopPropagation();
                 onCobrar(r);
               }}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold py-2 transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-red-600 hover:bg-red-700 text-white text-sm font-semibold py-2 transition-colors"
             >
               <Coins className="size-4" />
               Cobrar tiempo extra
@@ -94,7 +94,7 @@ export function PasadasDeHoraAlert<T extends PasadaDeHora>({ items, onCobrar, on
         <button
           type="button"
           onClick={() => setVerTodas((v) => !v)}
-          className="w-full inline-flex items-center justify-center gap-1.5 text-sm font-medium text-orange-500 hover:text-orange-400 py-1"
+          className="w-full inline-flex items-center justify-center gap-1.5 text-sm font-medium text-red-600 hover:text-red-400 py-1"
         >
           {verTodas ? (
             <>

@@ -4,12 +4,13 @@ import { Eye, EyeOff, Lock, User, IdCard, ArrowRight, ArrowLeft, MailCheck, Load
 import { useAuth } from '../context/AuthContext';
 import { api, ApiError } from '../services/api';
 import { AuthShell, COLOR, TITULO } from '../components/auth/AuthShell';
+import { BotonGoogle } from '../components/auth/BotonGoogle';
 
 type Vista = 'ingresar' | 'olvide' | 'enviado' | 'codigo';
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, loginGoogle } = useAuth();
 
   const [vista, setVista] = useState<Vista>('ingresar');
   const [username, setUsername] = useState('');
@@ -43,6 +44,19 @@ export default function LoginPage() {
     setEnviando(true);
     try {
       await login(username.trim(), password);
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.');
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function ingresarConGoogle(credential: string) {
+    setError(null);
+    setEnviando(true);
+    try {
+      await loginGoogle(credential);
       navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.');
@@ -127,6 +141,8 @@ export default function LoginPage() {
               {enviando ? 'Ingresando…' : <>Ingresar <ArrowRight className="size-[18px]" /></>}
             </BotonPrincipal>
           </form>
+
+          <BotonGoogle deshabilitado={enviando} onCredencial={ingresarConGoogle} />
 
           {import.meta.env.DEV && (
             <div className="mt-6 border-t border-[#0B2250]/10 pt-4 text-center">

@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Plus, Calendar, Search, Loader2, Download, List, CalendarDays } from 'lucide-react';
+import { Plus, Calendar, Search, Loader2, Download, List, CalendarDays, ListChecks, ArrowRight, type LucideIcon } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useApi } from '../hooks/useApi';
@@ -14,6 +14,7 @@ import { Card, CardContent } from '../components/ui/Card';
 import { NuevaReservaModal } from '../components/reservas/NuevaReservaModal';
 import { ReservaDetailModal } from '../components/reservas/ReservaDetailModal';
 import { ReservasCalendario } from '../components/reservas/ReservasCalendario';
+import { ESTADO_PASTEL, ESTADO_ICONO } from '../components/reservas/estadoReservaUi';
 import {
   ESTADO_PAGO_LABEL,
   ESTADO_RESERVA_LABEL,
@@ -45,6 +46,13 @@ export default function ReservasPage() {
     const off = on('reserva:creada', () => refetch());
     return () => off();
   }, [on, refetch]);
+
+  // Conteo por estado (para los contadores que sirven de filtro)
+  const conteo = useMemo(() => {
+    const c: Record<string, number> = { todas: data?.length ?? 0 };
+    for (const r of data ?? []) c[r.estado] = (c[r.estado] ?? 0) + 1;
+    return c;
+  }, [data]);
 
   // Filtrado
   const reservasFiltradas = useMemo(() => {
@@ -136,63 +144,59 @@ export default function ReservasPage() {
       />
 
       <div className="flex-1 p-4 md:p-8 space-y-4">
-        {/* Filtros */}
-        <div className="flex gap-3 flex-wrap">
-          <div className="flex gap-2 flex-wrap">
-            <FiltroChip active={filtro === 'todas'} onClick={() => setFiltro('todas')}>
-              Todas
-            </FiltroChip>
-            <FiltroChip active={filtro === 'activa'} onClick={() => setFiltro('activa')}>
-              Activas
-            </FiltroChip>
-            <FiltroChip
-              active={filtro === 'fecha_abierta'}
-              onClick={() => setFiltro('fecha_abierta')}
-            >
-              Fecha abierta
-            </FiltroChip>
-            <FiltroChip
-              active={filtro === 'check_out'}
-              onClick={() => setFiltro('check_out')}
-            >
-              Check-out
-            </FiltroChip>
-            <FiltroChip
-              active={filtro === 'cancelada'}
-              onClick={() => setFiltro('cancelada')}
-            >
-              Canceladas
-            </FiltroChip>
-            <FiltroChip
-              active={filtro === 'no_show'}
-              onClick={() => setFiltro('no_show')}
-            >
-              No show
-            </FiltroChip>
-          </div>
+        {/* Contadores por estado: también sirven de filtro */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3" role="group" aria-label="Filtrar por estado">
+          <ContadorEstado
+            activo={filtro === 'todas'}
+            onClick={() => setFiltro('todas')}
+            etiqueta="Todas"
+            valor={conteo.todas}
+            icono={ListChecks}
+            caja="bg-accent/10 border-accent/25"
+            iconoClase="bg-accent/15 text-accent"
+          />
+          {(['activa', 'fecha_abierta', 'check_out', 'cancelada', 'no_show'] as EstadoReserva[]).map((e) => (
+            <ContadorEstado
+              key={e}
+              activo={filtro === e}
+              onClick={() => setFiltro(e)}
+              etiqueta={ESTADO_FILTRO_LABEL[e]}
+              valor={conteo[e] ?? 0}
+              icono={ESTADO_ICONO[e]}
+              caja={ESTADO_PASTEL[e].caja}
+              iconoClase={ESTADO_PASTEL[e].icono}
+            />
+          ))}
+        </div>
+
+        {/* Búsqueda y tipo de vista */}
+        <div className="flex gap-3 flex-wrap items-center">
           <div className="relative flex-1 min-w-[260px]">
-            <Search className="size-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="size-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden />
             <Input
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               placeholder="Buscar por código, cliente, habitación..."
-              className="pl-9"
+              className="pl-9 rounded-xl"
+              aria-label="Buscar reservas"
             />
           </div>
-          <div className="flex gap-1 p-1 rounded-md bg-bg-elevated border border-border-color shrink-0">
+          <div className="flex gap-1 p-1 rounded-xl bg-bg-elevated border border-border-color shrink-0" role="group" aria-label="Tipo de vista">
             <button
               type="button"
               onClick={() => setVista('lista')}
-              className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium transition',
-                vista === 'lista' ? 'bg-accent/15 text-accent' : 'text-text-secondary hover:text-text-primary')}
+              aria-pressed={vista === 'lista'}
+              className={cn('flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium transition',
+                vista === 'lista' ? 'bg-accent text-text-inverse shadow-sm' : 'text-text-secondary hover:text-text-primary')}
             >
               <List className="size-4" />Lista
             </button>
             <button
               type="button"
               onClick={() => setVista('calendario')}
-              className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium transition',
-                vista === 'calendario' ? 'bg-accent/15 text-accent' : 'text-text-secondary hover:text-text-primary')}
+              aria-pressed={vista === 'calendario'}
+              className={cn('flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium transition',
+                vista === 'calendario' ? 'bg-accent text-text-inverse shadow-sm' : 'text-text-secondary hover:text-text-primary')}
             >
               <CalendarDays className="size-4" />Calendario
             </button>
@@ -237,7 +241,7 @@ export default function ReservasPage() {
 
         {/* Lista */}
         {!loading && reservasFiltradas.length > 0 && vista === 'lista' && (
-          <div className="space-y-2">
+          <div className="grid gap-3 xl:grid-cols-2">
             {reservasFiltradas.map((r) => (
               <ReservaListItem
                 key={r.id}
@@ -276,30 +280,46 @@ export default function ReservasPage() {
 }
 
 // ============================================================================
-// FiltroChip
+// ContadorEstado: tarjeta pastel con el total; al tocarla filtra la lista
 // ============================================================================
 
-function FiltroChip({
-  active,
-  onClick,
-  children,
+const ESTADO_FILTRO_LABEL: Record<EstadoReserva, string> = {
+  activa: 'Activas',
+  fecha_abierta: 'Fecha abierta',
+  check_out: 'Check-out',
+  cancelada: 'Canceladas',
+  no_show: 'No show',
+};
+
+function ContadorEstado({
+  activo, onClick, etiqueta, valor, icono: Icono, caja, iconoClase,
 }: {
-  active: boolean;
+  activo: boolean;
   onClick: () => void;
-  children: React.ReactNode;
+  etiqueta: string;
+  valor: number;
+  icono: LucideIcon;
+  caja: string;
+  iconoClase: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={activo}
       className={cn(
-        'px-3 py-1.5 rounded-md text-sm font-medium border transition',
-        active
-          ? 'bg-accent/15 text-accent border-accent/50'
-          : 'bg-bg-elevated text-text-secondary border-border-color hover:text-text-primary'
+        'group text-left rounded-2xl border p-4 transition focus-visible:outline-2 focus-visible:outline-accent',
+        caja,
+        activo ? 'ring-2 ring-accent shadow-md' : 'hover:shadow-md hover:-translate-y-0.5'
       )}
     >
-      {children}
+      <div className="flex items-center gap-2.5">
+        <span className={cn('size-9 rounded-xl flex items-center justify-center shrink-0', iconoClase)}>
+          <Icono className="size-[18px]" aria-hidden />
+        </span>
+        <span className="text-sm font-semibold text-text-secondary">{etiqueta}</span>
+      </div>
+      <p className="mt-3 text-3xl font-bold text-text-primary tabular-nums leading-none">{valor}</p>
     </button>
   );
 }
@@ -308,20 +328,18 @@ function FiltroChip({
 // ReservaListItem
 // ============================================================================
 
-const ESTADO_RESERVA_COLOR: Record<EstadoReserva, string> = {
-  activa: 'bg-info/15 text-info',
-  check_out: 'bg-success/15 text-success',
-  cancelada: 'bg-danger/15 text-danger',
-  fecha_abierta: 'bg-purple-500/15 text-purple-400',
-  no_show: 'bg-bg-elevated text-text-secondary',
+const ESTADO_PAGO_PASTEL: Record<EstadoPago, string> = {
+  pagado: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  pendiente: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  parcial: 'bg-orange-500/15 text-orange-700 dark:text-orange-300',
+  reembolsado: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
 };
 
-const ESTADO_PAGO_COLOR: Record<EstadoPago, string> = {
-  pagado: 'text-success',
-  pendiente: 'text-warning',
-  parcial: 'text-accent',
-  reembolsado: 'text-text-muted',
-};
+function textoEstancia(r: Reserva): string {
+  if (r.tipo_estancia === 'por_noche') return `${r.noches ?? 0} noche${(r.noches ?? 0) !== 1 ? 's' : ''}`;
+  if (r.tipo_estancia === 'por_horas') return `${r.horas ?? 0} hora${(r.horas ?? 0) !== 1 ? 's' : ''}`;
+  return 'Fecha abierta';
+}
 
 function ReservaListItem({
   reserva,
@@ -330,48 +348,50 @@ function ReservaListItem({
   reserva: Reserva;
   onClick: () => void;
 }) {
+  const Icono = ESTADO_ICONO[reserva.estado];
+  const pastel = ESTADO_PASTEL[reserva.estado];
   return (
     <button
       type="button"
       onClick={onClick}
-      className="w-full text-left bg-bg-surface border border-border-color rounded-lg p-4 hover:border-accent/50 transition-all"
+      className="group w-full text-left bg-bg-surface border border-border-color rounded-2xl p-4 transition hover:border-accent/60 hover:shadow-md focus-visible:outline-2 focus-visible:outline-accent"
     >
-      <div className="flex items-center gap-4 flex-wrap">
-        {/* Habitación */}
-        <div className="size-12 rounded-lg bg-accent/10 border border-accent/30 flex items-center justify-center shrink-0">
-          <span className="text-lg font-bold text-accent">
-            {reserva.habitacion_numero}
-          </span>
+      <div className="flex items-center gap-4">
+        {/* Habitación: el color indica el estado */}
+        <div className={cn('size-14 rounded-xl border flex flex-col items-center justify-center shrink-0', pastel.caja)}>
+          <span className="text-lg font-bold leading-none text-text-primary">{reserva.habitacion_numero}</span>
+          <span className="text-[9px] uppercase tracking-wide text-text-muted mt-1">Hab.</span>
         </div>
 
         {/* Info principal */}
-        <div className="flex-1 min-w-[200px]">
+        <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="font-medium text-text-primary">{reserva.cliente_nombre}</p>
-            <span
-              className={cn(
-                'px-2 py-0.5 rounded-full text-xs font-medium',
-                ESTADO_RESERVA_COLOR[reserva.estado]
-              )}
-            >
+            <p className="font-semibold text-text-primary truncate">{reserva.cliente_nombre}</p>
+            <span className={cn('inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold', pastel.etiqueta)}>
+              <Icono className="size-3" aria-hidden />
               {ESTADO_RESERVA_LABEL[reserva.estado]}
             </span>
           </div>
-          <div className="text-xs text-text-secondary mt-1 flex items-center gap-3 flex-wrap">
-            <span className="font-mono">{reserva.codigo}</span>
-            <span>· {TIPO_HABITACION_LABEL[reserva.habitacion_tipo]}</span>
-            <span>· {formatShortDate(reserva.fecha_check_in)}</span>
+          <div className="text-xs text-text-secondary mt-1.5 flex items-center gap-x-3 gap-y-0.5 flex-wrap">
+            <span className="font-mono text-text-muted">{reserva.codigo}</span>
+            <span>{TIPO_HABITACION_LABEL[reserva.habitacion_tipo]}</span>
+            <span className="inline-flex items-center gap-1">
+              <CalendarDays className="size-3" aria-hidden />
+              {formatShortDate(reserva.fecha_check_in)}
+              {reserva.fecha_check_out && <> <ArrowRight className="size-3" aria-hidden /> {formatShortDate(reserva.fecha_check_out)}</>}
+            </span>
+            <span>{textoEstancia(reserva)}</span>
           </div>
         </div>
 
         {/* Pago */}
-        <div className="text-right shrink-0">
-          <p className="text-sm font-semibold text-text-primary tabular-nums">
+        <div className="text-right shrink-0 space-y-1">
+          <p className="text-base font-bold text-text-primary tabular-nums">
             S/ {Number(reserva.precio_total).toFixed(2)}
           </p>
-          <p className={cn('text-xs', ESTADO_PAGO_COLOR[reserva.estado_pago])}>
+          <span className={cn('inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold', ESTADO_PAGO_PASTEL[reserva.estado_pago])}>
             {ESTADO_PAGO_LABEL[reserva.estado_pago]}
-          </p>
+          </span>
         </div>
       </div>
     </button>

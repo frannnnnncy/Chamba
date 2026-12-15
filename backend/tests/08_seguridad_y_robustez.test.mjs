@@ -43,42 +43,42 @@ describe('Entradas mal formadas', () => {
 
 describe('Clientes: validaciones', () => {
   it('un apellido de solo espacios se rechaza', async () => {
-    const r = await admin.post('/clientes', { tipo_documento: 'DNI', numero_documento: `7${Date.now() % 10000000}`, nombres: 'Ana', apellidos: '     ' });
+    const r = await admin.post('/clientes', { tipo_documento: 'DNI', numero_documento: `7${String(Date.now() % 10000000).padStart(7, '0')}`, nombres: 'Ana', apellidos: '     ' });
     assert.equal(r.status, 400);
   });
 
   it('un nombre de solo espacios se rechaza', async () => {
-    const r = await admin.post('/clientes', { tipo_documento: 'DNI', numero_documento: `6${Date.now() % 10000000}`, nombres: '   ', apellidos: 'Pérez' });
+    const r = await admin.post('/clientes', { tipo_documento: 'DNI', numero_documento: `6${String(Date.now() % 10000000).padStart(7, '0')}`, nombres: '   ', apellidos: 'Pérez' });
     assert.equal(r.status, 400);
   });
 
   it('los espacios sobrantes se recortan al guardar', async () => {
-    const r = await admin.post('/clientes', { tipo_documento: 'DNI', numero_documento: `5${Date.now() % 10000000}`, nombres: '  Ana  ', apellidos: '  Pérez  ' });
+    const r = await admin.post('/clientes', { tipo_documento: 'DNI', numero_documento: `5${String(Date.now() % 10000000).padStart(7, '0')}`, nombres: '  Ana  ', apellidos: '  Pérez  ' });
     assert.equal(r.status, 201, JSON.stringify(r.datos));
     assert.equal(r.datos.nombres, 'Ana');
     assert.equal(r.datos.apellidos, 'Pérez');
   });
 
   it('el mismo documento dos veces da 409 (no 500)', async () => {
-    const documento = `4${Date.now() % 10000000}`;
+    const documento = `4${String(Date.now() % 10000000).padStart(7, '0')}`;
     const datos = { tipo_documento: 'DNI', numero_documento: documento, nombres: 'Luis', apellidos: 'Ramos' };
     assert.equal((await admin.post('/clientes', datos)).status, 201);
     assert.equal((await admin.post('/clientes', datos)).status, 409);
   });
 
   it('un correo inválido se rechaza', async () => {
-    const r = await admin.post('/clientes', { tipo_documento: 'DNI', numero_documento: `3${Date.now() % 10000000}`, nombres: 'Eva', apellidos: 'Soto', email: 'no-es-correo' });
+    const r = await admin.post('/clientes', { tipo_documento: 'DNI', numero_documento: `3${String(Date.now() % 10000000).padStart(7, '0')}`, nombres: 'Eva', apellidos: 'Soto', email: 'no-es-correo' });
     assert.equal(r.status, 400);
   });
 
   it('solo el admin fija el descuento del cliente frecuente', async () => {
     const r = await como('recepcion').post('/clientes', {
-      tipo_documento: 'DNI', numero_documento: `2${Date.now() % 10000000}`, nombres: 'Rosa', apellidos: 'Díaz', descuento_monto: 50,
+      tipo_documento: 'DNI', numero_documento: `2${String(Date.now() % 10000000).padStart(7, '0')}`, nombres: 'Rosa', apellidos: 'Díaz', descuento_monto: 50,
     });
     assert.equal(r.status, 201, JSON.stringify(r.datos));
     assert.notEqual(Number(r.datos.descuento_monto), 50, 'recepción no puede fijar el descuento');
     const a = await admin.post('/clientes', {
-      tipo_documento: 'DNI', numero_documento: `1${Date.now() % 10000000}`, nombres: 'Rosa', apellidos: 'Díaz', descuento_monto: 50,
+      tipo_documento: 'DNI', numero_documento: `1${String(Date.now() % 10000000).padStart(7, '0')}`, nombres: 'Rosa', apellidos: 'Díaz', descuento_monto: 50,
     });
     assert.equal(Number(a.datos.descuento_monto), 50, 'el admin sí');
   });

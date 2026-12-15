@@ -41,9 +41,9 @@ export function CobroRapidoCard() {
 
   return (
     <>
-      <Card className="border-accent/30 bg-gradient-to-br from-accent/5 to-transparent">
+      <Card className="h-full rounded-2xl border-accent/25 bg-gradient-to-br from-accent/5 to-transparent">
         <CardContent className="p-5">
-          <div className="flex items-start justify-between gap-3 mb-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
             <div className="flex items-center gap-3">
               <div className="size-12 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center">
                 <Receipt className="size-6 text-accent" />

@@ -63,6 +63,8 @@ async function main() {
     helmet({
       contentSecurityPolicy: false, // la pantalla usa estilos en línea; el resto de protecciones sí van
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      // "Continuar con Google" abre una ventana emergente: con 'same-origin' el navegador le cortaría la respuesta
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
       hsts: env.NODE_ENV === 'production',
     })
   );
@@ -172,6 +174,13 @@ async function main() {
       keyGenerator: (req) => `${req.ip}|${String(req.body?.username ?? '').toLowerCase()}`,
       message: { error: 'Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo.' },
     })
+  );
+
+  // Ingreso con Google: 20 intentos fallidos por IP cada 15 minutos
+  app.use(
+    '/api/auth/google',
+    rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false,
+      message: { error: 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.' } })
   );
 
   // Pedir restablecer contraseña: 5 solicitudes por IP cada 15 minutos (evita llenar de avisos al administrador)

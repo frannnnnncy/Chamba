@@ -67,6 +67,7 @@ export default function CuentasPage() {
   const [filtroActivo, setFiltroActivo] = useState('');
   const [modalTipo, setModalTipo] = useState<ModalTipo>(null);
   const [usuarioSel, setUsuarioSel] = useState<Usuario | null>(null);
+  const [aperturaModal, setAperturaModal] = useState(0); // +1 en cada apertura → formulario nuevo
   const [claveTemporal, setClaveTemporal] = useState<{ usuario: string; nombre: string; clave: string } | null>(null);
   const solicitudes = useApi<SolicitudPassword[]>(() => api.get('/personal/solicitudes-password'));
   usePolling(solicitudes.refetch, 60000);
@@ -215,7 +216,7 @@ export default function CuentasPage() {
             <option value="activo">Activos</option>
             <option value="inactivo">Inactivos</option>
           </select>
-          <Button onClick={() => { setUsuarioSel(null); setModalTipo('crear'); }}>
+          <Button onClick={() => { setUsuarioSel(null); setAperturaModal(n => n + 1); setModalTipo('crear'); }}>
             <UserPlus className="size-4" />Nueva cuenta
           </Button>
         </div>
@@ -236,7 +237,7 @@ export default function CuentasPage() {
               <UsuarioCard
                 key={u.id}
                 usuario={u}
-                onEditar={() => { setUsuarioSel(u); setModalTipo('editar'); }}
+                onEditar={() => { setUsuarioSel(u); setAperturaModal(n => n + 1); setModalTipo('editar'); }}
                 onPassword={() => { setUsuarioSel(u); setModalTipo('password'); }}
                 onDesactivar={() => handleDesactivar(u)}
                 onActivar={() => handleActivar(u)}
@@ -247,12 +248,17 @@ export default function CuentasPage() {
       </div>
 
       {/* Modal Crear/Editar */}
-      <ModalUsuario
-        tipo={modalTipo === 'crear' ? 'crear' : modalTipo === 'editar' ? 'editar' : null}
-        usuario={usuarioSel}
-        onClose={() => setModalTipo(null)}
-        onDone={() => { setModalTipo(null); refetch(); }}
-      />
+      {/* Se monta solo mientras está abierto y con una key nueva en cada apertura:
+          así el formulario nunca arrastra los datos de la cuenta anterior. */}
+      {(modalTipo === 'crear' || modalTipo === 'editar') && (
+        <ModalUsuario
+          key={`${modalTipo}-${modalTipo === 'editar' ? usuarioSel?.id : 'nuevo'}-${aperturaModal}`}
+          tipo={modalTipo}
+          usuario={usuarioSel}
+          onClose={() => setModalTipo(null)}
+          onDone={() => { setModalTipo(null); refetch(); }}
+        />
+      )}
 
       {/* Modal Cambiar Contraseña */}
       <ModalPassword
@@ -372,42 +378,21 @@ function ModalUsuario({ tipo, usuario, onClose, onDone }: {
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [form, setForm] = useState({
-    username: '', password: '', nombres: '', apellidos: '',
-    rol: 'recepcionista' as 'admin' | 'recepcionista' | 'limpieza' | 'lavanderia',
-    rol_secundario: '' as '' | 'recepcionista' | 'limpieza',
-    email: '', telefono: '', dni: '',
-    turno: '' as '' | 'mañana' | 'tarde' | 'noche' | 'rotativo',
-  });
+  // El padre lo monta con una "key" distinta en cada apertura (ver más abajo), así que este
+  // estado inicial se calcula siempre desde cero: vacío al crear, con los datos al editar.
+  const [form, setForm] = useState(() => ({
+    username: tipo === 'editar' && usuario ? usuario.username : '',
+    password: '',
+    nombres: tipo === 'editar' && usuario ? usuario.nombres : '',
+    apellidos: tipo === 'editar' && usuario ? usuario.apellidos : '',
+    rol: (tipo === 'editar' && usuario ? usuario.rol : 'recepcionista') as 'admin' | 'recepcionista' | 'limpieza' | 'lavanderia',
+    rol_secundario: (tipo === 'editar' && usuario ? usuario.rol_secundario ?? '' : '') as '' | 'recepcionista' | 'limpieza',
+    email: tipo === 'editar' && usuario ? usuario.email ?? '' : '',
+    telefono: tipo === 'editar' && usuario ? usuario.telefono ?? '' : '',
+    dni: tipo === 'editar' && usuario ? usuario.dni ?? '' : '',
+    turno: (tipo === 'editar' && usuario ? usuario.turno ?? '' : '') as '' | 'mañana' | 'tarde' | 'noche' | 'rotativo',
+  }));
   const [busy, setBusy] = useState(false);
-
-  // Populate form when editing
-  useState(() => {
-    if (tipo === 'editar' && usuario) {
-      setForm({
-        username: usuario.username,
-        password: '',
-        nombres: usuario.nombres,
-        apellidos: usuario.apellidos,
-        rol: usuario.rol,
-        rol_secundario: usuario.rol_secundario ?? '',
-        email: usuario.email ?? '',
-        telefono: usuario.telefono ?? '',
-        dni: usuario.dni ?? '',
-        turno: (usuario.turno as any) ?? '',
-      });
-    } else {
-      setForm({ username: '', password: '', nombres: '', apellidos: '', rol: 'recepcionista', rol_secundario: '', email: '', telefono: '', dni: '', turno: '' });
-    }
-  });
-
-  // Reset on open
-  const prevTipo = useState(tipo)[0];
-  if (prevTipo !== tipo && tipo) {
-    if (tipo === 'editar' && usuario) {
-      // will be set above
-    }
-  }
 
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
 
@@ -468,13 +453,13 @@ function ModalUsuario({ tipo, usuario, onClose, onDone }: {
         {tipo === 'crear' && (
           <div>
             <Label htmlFor="username">Username *</Label>
-            <Input id="username" value={form.username} onChange={e => set('username', e.target.value)} className="mt-1" placeholder="ej: recep4" />
+            <Input id="username" value={form.username} onChange={e => set('username', e.target.value)} className="mt-1" placeholder="ej: recep4" autoComplete="off" />
           </div>
         )}
 
         <div>
           <Label htmlFor="password">{tipo === 'crear' ? 'Contraseña *' : 'Nueva contraseña (dejar vacío para no cambiar)'}</Label>
-          <Input id="password" type="password" value={form.password} onChange={e => set('password', e.target.value)} className="mt-1" />
+          <Input id="password" type="password" value={form.password} onChange={e => set('password', e.target.value)} className="mt-1" autoComplete="new-password" />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -487,7 +472,6 @@ function ModalUsuario({ tipo, usuario, onClose, onDone }: {
               <option value="recepcionista">Recepcionista</option>
               <option value="limpieza">Limpieza</option>
               <option value="lavanderia">Lavandería</option>
-            <option value="lavanderia">Lavandería</option>
             </select>
           </div>
           <div>
@@ -499,7 +483,6 @@ function ModalUsuario({ tipo, usuario, onClose, onDone }: {
               <option value="recepcionista">Recepcionista</option>
               <option value="limpieza">Limpieza</option>
               <option value="lavanderia">Lavandería</option>
-            <option value="lavanderia">Lavandería</option>
             </select>
           </div>
         </div>

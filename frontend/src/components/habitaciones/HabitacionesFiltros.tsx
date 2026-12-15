@@ -71,7 +71,7 @@ export function HabitacionesFiltros({
         <Chip
           active={filtros.estado === 'ocupada'}
           onClick={() => onChange({ ...filtros, estado: 'ocupada' })}
-          color="danger"
+          color="info"
         >
           Ocupadas
         </Chip>
@@ -99,7 +99,7 @@ export function HabitacionesFiltros({
         <Chip
           active={filtros.estado === 'pendiente_validacion'}
           onClick={() => onChange({ ...filtros, estado: 'pendiente_validacion' })}
-          color="info"
+          color="purple"
         >
           Por validar
         </Chip>

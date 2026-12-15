@@ -15,6 +15,8 @@ interface AuthState {
   user: Usuario | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
+  /** Ingreso del administrador con su cuenta de Google (el servidor comprueba el token con Google) */
+  loginGoogle: (credential: string) => Promise<void>;
   logout: () => void;
   /** Vuelve a leer los datos del usuario (por ejemplo tras cambiar su contraseña) */
   refrescarUsuario: () => Promise<void>;
@@ -61,6 +63,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api.post('/reportes-personal/registrar-sesion', {}).catch(() => {});
   }, []);
 
+  const loginGoogle = useCallback(async (credential: string) => {
+    const data = await api.post<AuthResponse>('/auth/google', { credential }, { auth: false });
+    tokenStorage.set(data.accessToken, data.refreshToken, data.user);
+    setUser(data.user);
+    connectSocket();
+    api.post('/reportes-personal/registrar-sesion', {}).catch(() => {});
+  }, []);
+
   const refrescarUsuario = useCallback(async () => {
     const u = await api.get<Usuario>('/auth/me');
     const access = tokenStorage.getAccess();
@@ -81,8 +91,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ user, loading, login, logout, refrescarUsuario, hasRole }),
-    [user, loading, login, logout, refrescarUsuario, hasRole]
+    () => ({ user, loading, login, loginGoogle, logout, refrescarUsuario, hasRole }),
+    [user, loading, login, loginGoogle, logout, refrescarUsuario, hasRole]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

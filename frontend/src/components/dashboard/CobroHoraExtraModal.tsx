@@ -121,7 +121,7 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
   const opcionClase = (activa: boolean) =>
     cn(
       'w-full text-left rounded-lg border-2 p-3 transition-colors',
-      activa ? 'border-orange-500 bg-orange-500/10' : 'border-border-color hover:border-orange-500/50'
+      activa ? 'border-red-600 bg-red-600/10' : 'border-border-color hover:border-red-600/50'
     );
 
   return (
@@ -131,12 +131,12 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
           <div className="flex items-start justify-between mb-4">
             <div>
               <h3 className="text-lg font-semibold text-text-primary flex items-center gap-2">
-                <Clock className="size-5 text-orange-500" />
+                <Clock className="size-5 text-red-500" />
                 Tiempo extra — Hab. {habitacionNumero}
               </h3>
               <p className="text-sm text-text-secondary mt-0.5">{clienteNombre}</p>
               {opciones && opciones.minutos_pasados > 0 && (
-                <p className="text-sm font-semibold text-orange-500 mt-1">
+                <p className="text-sm font-semibold text-red-500 mt-1">
                   Se pasó {formatTiempoPasado(opciones.minutos_pasados)} de su hora de salida
                 </p>
               )}
@@ -156,9 +156,9 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
                   {/* 1. Horas */}
                   <button type="button" onClick={() => setModalidad('horas')} className={opcionClase(modalidad === 'horas')}>
                     <div className="flex items-center gap-2">
-                      <Clock className="size-4 text-orange-500" />
+                      <Clock className="size-4 text-red-500" />
                       <span className="font-semibold text-text-primary">Horas que se quedó</span>
-                      {opciones.recomendada === 'horas' && <span className="text-[11px] font-medium text-orange-500 bg-orange-500/15 rounded px-1.5 py-0.5">Sugerida</span>}
+                      {opciones.recomendada === 'horas' && <span className="text-[11px] font-medium text-red-500 bg-red-600/15 rounded px-1.5 py-0.5">Sugerida</span>}
                     </div>
                     {opciones.tarifas_horas.length === 0 ? (
                       <p className="text-xs text-text-muted mt-1">Esta habitación no tiene tarifa de horas extra.</p>
@@ -174,8 +174,8 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
                               className={cn(
                                 'flex-1 text-center rounded-md border py-1.5 text-sm font-medium cursor-pointer',
                                 modalidad === 'horas' && horas === t.horas
-                                  ? 'border-orange-500 bg-orange-500 text-white'
-                                  : 'border-border-color text-text-secondary hover:border-orange-500/60'
+                                  ? 'border-red-600 bg-red-600 text-white'
+                                  : 'border-border-color text-text-secondary hover:border-red-600/60'
                               )}
                             >
                               {t.horas}h · S/{t.precio.toFixed(0)}
@@ -194,9 +194,9 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
                   {/* 2. Día entero */}
                   <button type="button" onClick={() => setModalidad('dia_entero')} className={opcionClase(modalidad === 'dia_entero')}>
                     <div className="flex items-center gap-2">
-                      <CalendarDays className="size-4 text-orange-500" />
+                      <CalendarDays className="size-4 text-red-500" />
                       <span className="font-semibold text-text-primary">{dias > 1 ? `${dias} días enteros` : 'Día entero'}</span>
-                      {opciones.recomendada === 'dia_entero' && <span className="text-[11px] font-medium text-orange-500 bg-orange-500/15 rounded px-1.5 py-0.5">Sugerida</span>}
+                      {opciones.recomendada === 'dia_entero' && <span className="text-[11px] font-medium text-red-500 bg-red-600/15 rounded px-1.5 py-0.5">Sugerida</span>}
                       <span className="ml-auto font-bold tabular-nums text-text-primary">S/ {(opciones.precio_dia_entero * dias).toFixed(2)}</span>
                     </div>
                     <p className="text-xs text-text-muted mt-1">
@@ -214,7 +214,7 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
                           className="w-24"
                         />
                         {opciones.dias_pasados > 0 && dias !== opciones.dias_pasados && (
-                          <button type="button" onClick={() => setDias(Math.max(opciones.dias_pasados, 1))} className="text-xs text-orange-500 hover:underline">
+                          <button type="button" onClick={() => setDias(Math.max(opciones.dias_pasados, 1))} className="text-xs text-red-500 hover:underline">
                             Usar los {opciones.dias_pasados} que se pasó
                           </button>
                         )}
@@ -225,7 +225,7 @@ export function CobroHoraExtraModal({ reservaId, clienteNombre, habitacionNumero
                   {/* 3. Manual */}
                   <button type="button" onClick={() => setModalidad('manual')} className={opcionClase(modalidad === 'manual')}>
                     <div className="flex items-center gap-2">
-                      <PenLine className="size-4 text-orange-500" />
+                      <PenLine className="size-4 text-red-500" />
                       <span className="font-semibold text-text-primary">Monto manual</span>
                     </div>
                     {modalidad === 'manual' && (

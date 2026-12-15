@@ -29,8 +29,10 @@ import { CobroRapidoCard } from './CobroRapidoCard';
 import { AperturaCajaCard } from './AperturaCajaCard';
 import { TiendaCard } from './TiendaCard';
 import { GraficosPorTurno } from './GraficosPorTurno';
+import { CalendarioAvisosAdmin } from '../notificaciones/CalendarioAvisosAdmin';
 import { CobroHoraExtraModal } from './CobroHoraExtraModal';
 import { PasadasDeHoraAlert } from './PasadasDeHoraAlert';
+import { TituloSeccion } from './TituloSeccion';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import type { Habitacion, DashboardStats } from '../../types';
 import { useNavigate } from 'react-router-dom';
@@ -224,6 +226,9 @@ export function AdminDashboard() {
         onSeleccionar={(r) => document.getElementById(`hab-tile-${r.habitacion_id}`)?.scrollIntoView({ behavior: 'smooth' })}
       />
 
+      {/* Confirmar la apertura de caja del turno: tarea pendiente, va arriba con los avisos */}
+      <AperturaCajaCard />
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <IngresoCard
           label="Hospedaje"
@@ -259,46 +264,10 @@ export function AdminDashboard() {
         />
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div>
-              <CardTitle>Mapa de habitaciones</CardTitle>
-              <p className="text-sm text-text-secondary mt-1">
-                Vista general de las {habs.data?.length ?? 25} habitaciones del hotel
-              </p>
-            </div>
-            <RoomLegend />
-          </div>
-        </CardHeader>
-        <CardContent>
-          {habs.loading && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
-              {Array.from({ length: 25 }).map((_, i) => (
-                <div key={i} className="h-32 rounded-xl bg-bg-elevated animate-pulse" />
-              ))}
-            </div>
-          )}
-          {habs.error && (
-            <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">
-              Error cargando habitaciones: {habs.error}
-            </div>
-          )}
-          {habs.data && habs.data.length > 0 && (
-            <RoomsByFloor
-              habitaciones={habs.data}
-              onChange={() => {
-                habs.refetch();
-                stats.refetch();
-              }}
-            />
-          )}
-        </CardContent>
-      </Card>
-
-      <GraficosPorTurno />
-
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+      {/* Estado de las habitaciones: mismos colores que el mapa */}
+      <section aria-label="Estado de habitaciones" className="space-y-3">
+        <TituloSeccion>Estado de habitaciones</TituloSeccion>
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
         <StatCard
           label="Disponibles"
           onClick={() => navigate('/habitaciones?estado=disponible')}
@@ -320,7 +289,7 @@ export function AdminDashboard() {
           onClick={() => navigate('/reservas?estado=activa&vista=calendario')}
           value={stats.data?.hab_reservadas ?? 0}
           icon={Bookmark}
-          tone="accent"
+          tone="warning"
           loading={stats.loading}
         />
         <StatCard
@@ -328,7 +297,7 @@ export function AdminDashboard() {
           onClick={() => navigate('/limpieza')}
           value={stats.data?.hab_por_limpiar ?? 0}
           icon={Sparkles}
-          tone="warning"
+          tone="fucsia"
           loading={stats.loading}
         />
         <StatCard
@@ -336,7 +305,7 @@ export function AdminDashboard() {
           onClick={() => navigate('/limpieza')}
           value={stats.data?.hab_en_limpieza ?? 0}
           icon={Wrench}
-          tone="info"
+          tone="cian"
           loading={stats.loading}
         />
         <StatCard
@@ -344,40 +313,96 @@ export function AdminDashboard() {
           onClick={() => navigate('/limpieza')}
           value={stats.data?.hab_pendiente_validacion ?? 0}
           icon={AlertTriangle}
-          tone="warning"
+          tone="violeta"
           loading={stats.loading}
           hint="Limpieza terminada, esperando validación"
         />
-        <StatCard
-          label="Reservas activas"
-          onClick={() => navigate('/reservas?estado=activa&vista=calendario')}
-          value={stats.data?.reservas_activas ?? 0}
-          icon={Calendar}
-          tone="accent"
-          loading={stats.loading}
-        />
-        <StatCard
-          label="Clientes frecuentes"
-          onClick={() => navigate('/clientes')}
-          value={stats.data?.clientes_frecuentes ?? 0}
-          icon={Users}
-          tone="default"
-          loading={stats.loading}
-        />
-        <StatCard
-          label="Stock bajo"
-          onClick={() => navigate('/productos')}
-          value={stockBajo.cantidad}
-          icon={PackageX}
-          tone={stockBajo.cantidad > 0 ? 'danger' : 'default'}
-          loading={stockBajo.cargando}
-          hint="Productos con menos de 5 unidades"
-        />
-      </div>
+        </div>
+      </section>
 
-      <AperturaCajaCard />
-      <CobroRapidoCard />
-      <TiendaCard />
+      <Card>
+    <CardHeader>
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <CardTitle>Mapa de habitaciones</CardTitle>
+          <p className="text-sm text-text-secondary mt-1">
+            Vista general de las {habs.data?.length ?? 25} habitaciones del hotel
+          </p>
+        </div>
+        <RoomLegend />
+      </div>
+    </CardHeader>
+    <CardContent>
+      {habs.loading && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+          {Array.from({ length: 25 }).map((_, i) => (
+            <div key={i} className="h-32 rounded-xl bg-bg-elevated animate-pulse" />
+          ))}
+        </div>
+      )}
+      {habs.error && (
+        <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">
+          Error cargando habitaciones: {habs.error}
+        </div>
+      )}
+      {habs.data && habs.data.length > 0 && (
+        <RoomsByFloor
+          habitaciones={habs.data}
+          onChange={() => {
+            habs.refetch();
+            stats.refetch();
+          }}
+        />
+      )}
+    </CardContent>
+      </Card>
+
+
+      {/* Gráficos, resumen y accesos rápidos a la izquierda; el calendario queda fijo a la derecha mientras se baja */}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px] items-start">
+        <div className="space-y-6 min-w-0">
+          <GraficosPorTurno />
+
+          {/* Resumen y accesos rápidos */}
+          <section aria-label="Resumen" className="space-y-3">
+            <TituloSeccion>Resumen</TituloSeccion>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <StatCard
+              label="Reservas activas"
+              onClick={() => navigate('/reservas?estado=activa&vista=calendario')}
+              value={stats.data?.reservas_activas ?? 0}
+              icon={Calendar}
+              tone="accent"
+              loading={stats.loading}
+            />
+            <StatCard
+              label="Clientes frecuentes"
+              onClick={() => navigate('/clientes')}
+              value={stats.data?.clientes_frecuentes ?? 0}
+              icon={Users}
+              tone="default"
+              loading={stats.loading}
+            />
+            <StatCard
+              label="Stock bajo"
+              onClick={() => navigate('/productos')}
+              value={stockBajo.cantidad}
+              icon={PackageX}
+              tone={stockBajo.cantidad > 0 ? 'danger' : 'default'}
+              loading={stockBajo.cargando}
+              hint="Productos con menos de 5 unidades"
+            />
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <CobroRapidoCard />
+              <TiendaCard />
+            </div>
+          </section>
+        </div>
+        <div className="xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:pr-1">
+          <CalendarioAvisosAdmin />
+        </div>
+      </div>
 
       {modalCobroExtra && (
         <CobroHoraExtraModal

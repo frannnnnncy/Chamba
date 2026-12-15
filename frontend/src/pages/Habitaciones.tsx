@@ -48,7 +48,7 @@ type FiltroEstado = 'todas' | 'disponible' | 'ocupada' | 'reservada' | 'por_limp
 const FILTROS: { value: FiltroEstado; label: string; color: string }[] = [
   { value: 'todas', label: 'Todas', color: 'bg-bg-elevated border-border-color text-text-secondary' },
   { value: 'disponible', label: 'Disponibles', color: 'bg-success/10 border-success/40 text-success' },
-  { value: 'ocupada', label: 'Ocupadas', color: 'bg-danger/10 border-danger/40 text-danger' },
+  { value: 'ocupada', label: 'Ocupadas', color: 'bg-blue-500/10 border-blue-500/40 text-blue-600' },
   { value: 'reservada', label: 'Reservadas', color: 'bg-warning/10 border-warning/40 text-warning' },
   { value: 'por_limpiar', label: 'Por limpiar', color: 'bg-fuchsia-500/10 border-fuchsia-500/40 text-fuchsia-500' },
   { value: 'en_limpieza', label: 'En limpieza', color: 'bg-cyan-500/10 border-cyan-500/40 text-cyan-500' },
@@ -259,7 +259,7 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
   const estadoStyles = {
     disponible_limpia: 'border-success bg-success/10',
     disponible_sucia: 'border-fuchsia-500 bg-fuchsia-500/10',
-    ocupada: 'border-danger bg-danger/10',
+    ocupada: 'border-blue-500 bg-blue-500/10',
     reservada: 'border-warning bg-warning/10',
     fuera_de_servicio: 'border-border-color bg-bg-elevated',
   };
@@ -280,7 +280,7 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
         'transition cursor-pointer hover:shadow-md hover:scale-[1.02] border-2',
         !activa && 'opacity-60',
         vencida
-          ? 'border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/40'
+          ? 'border-red-600 bg-red-600/10 ring-2 ring-red-600/40'
           : estadoStyles[getEstadoKey()] || 'border-border-color'
       )}
       onClick={onClick}
@@ -343,15 +343,15 @@ function HabCard({ hab, esAdmin, onClick, onEdit, onDesactivar, onActivar }: {
             hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'limpia' && 'bg-success/10 border-success/40 text-success',
             hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'sucia' && 'bg-fuchsia-500/10 border-fuchsia-500/40 text-fuchsia-500',
             hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'en_limpieza' && 'bg-cyan-500/10 border-cyan-500/40 text-cyan-500',
-            hab.estado_ocupacion === 'ocupada' && !vencida && 'bg-danger/10 border-danger/40 text-danger',
-            vencida && 'bg-orange-500 border-orange-500 text-white animate-pulse',
+            hab.estado_ocupacion === 'ocupada' && !vencida && 'bg-blue-500/10 border-blue-500/40 text-blue-600',
+            vencida && 'bg-red-600 border-red-600 text-white animate-pulse',
             hab.estado_ocupacion === 'reservada' && 'bg-warning/10 border-warning/40 text-warning',
             hab.estado_ocupacion === 'fuera_de_servicio' && 'bg-bg-elevated border-border-color text-text-muted',
           )}>
             {hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'limpia' && '✓ Disponible'}
             {hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'sucia' && '⚡ Por limpiar'}
             {hab.estado_ocupacion === 'disponible' && hab.estado_limpieza === 'en_limpieza' && '🧹 En limpieza'}
-            {hab.estado_ocupacion === 'ocupada' && !vencida && '🔴 Ocupada'}
+            {hab.estado_ocupacion === 'ocupada' && !vencida && '🔵 Ocupada'}
             {vencida && `⏱ Pasada de hora · +${formatTiempoPasado(minutosVencida)}`}
             {hab.estado_ocupacion === 'reservada' && '🟡 Reservada'}
             {hab.estado_ocupacion === 'fuera_de_servicio' && '⛔ Fuera de servicio'}

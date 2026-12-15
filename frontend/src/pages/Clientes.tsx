@@ -14,6 +14,8 @@ import {
   Info,
   StarOff,
   Save,
+  Sparkles,
+  type LucideIcon,
 } from 'lucide-react';
 import { useDebounce } from '../hooks/useDebounce';
 import { useApi } from '../hooks/useApi';
@@ -29,6 +31,7 @@ import { ClienteDetailModal } from '../components/clientes/ClienteDetailModal';
 import { ClienteHistorialEstanciasPanel } from '../components/clientes/ClienteHistorialEstanciasPanel';
 import { PrecioEditable } from '../components/tarifas/PrecioEditable';
 import { ESTADO_RESERVA_LABEL, TIPO_HABITACION_LABEL } from '../types';
+import { ESTADO_PASTEL, ESTADO_ICONO } from '../components/reservas/estadoReservaUi';
 import { cn } from '../lib/cn';
 import type { Cliente, Reserva } from '../types';
 
@@ -51,7 +54,7 @@ export default function ClientesPage() {
     <>
       <Header title="Clientes" description="Todos los huéspedes, su historial y sus descuentos" />
       <div className="flex-1 p-4 md:p-8 space-y-4">
-        <div className="flex gap-1 border-b border-border-color overflow-x-auto">
+        <div className="inline-flex max-w-full gap-1 p-1 rounded-xl bg-bg-elevated border border-border-color overflow-x-auto" role="tablist">
           <TabButton activa={pestana === 'clientes'} onClick={() => setPestana('clientes')} icono={Users}>Clientes</TabButton>
           <TabButton activa={pestana === 'historial'} onClick={() => setPestana('historial')} icono={History}>Historial de estancias</TabButton>
         </div>
@@ -65,10 +68,12 @@ function TabButton({ activa, onClick, icono: Icono, children }: { activa: boolea
   return (
     <button
       type="button"
+      role="tab"
+      aria-selected={activa}
       onClick={onClick}
       className={cn(
-        'flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px transition whitespace-nowrap',
-        activa ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'
+        'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap',
+        activa ? 'bg-accent text-text-inverse shadow-sm' : 'text-text-secondary hover:text-text-primary'
       )}
     >
       <Icono className="size-4" />
@@ -188,9 +193,9 @@ function ListaClientes() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-start gap-2 text-sm text-text-secondary max-w-2xl">
-          <Info className="size-4 mt-0.5 shrink-0 text-accent" />
-          Aquí están todos los clientes, el que se hospedó más recientemente primero. Toca "Ver estancias" para ver su historial sin abrir su perfil.
-          {esAdmin && ' El descuento de los frecuentes se cambia directo en su fila.'}
+          <Info className="size-4 mt-0.5 shrink-0 text-accent" aria-hidden />
+          Primero los que se hospedaron más recientemente. Toca "Ver estancias" para ver su historial sin abrir su perfil.
+          {esAdmin && ' El descuento de los frecuentes se cambia en su misma fila.'}
         </p>
         <Button onClick={() => setCreando(true)}>
           <Plus className="size-4" />
@@ -200,34 +205,22 @@ function ListaClientes() {
 
       {config && <PanelFrecuentes config={config} esAdmin={esAdmin} onGuardar={guardarConfig} />}
 
-      {/* Filtros */}
-      <div className="flex flex-wrap items-center gap-2">
-        {([
-          { id: 'todos', label: 'Todos', n: conteo.todos },
-          { id: 'frecuentes', label: 'Frecuentes', n: conteo.frecuentes },
-          { id: 'nuevos', label: 'Primera vez / ocasionales', n: conteo.nuevos },
-        ] as Array<{ id: Filtro; label: string; n: number }>).map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => setFiltro(f.id)}
-            className={cn(
-              'px-3.5 py-1.5 rounded-full border-2 text-sm font-medium transition',
-              filtro === f.id ? 'border-accent bg-accent text-text-inverse' : 'border-border-color bg-bg-surface text-text-primary hover:border-accent/60'
-            )}
-          >
-            {f.label} <span className={cn('ml-1 text-xs', filtro === f.id ? 'opacity-80' : 'text-text-muted')}>{f.n}</span>
-          </button>
-        ))}
-        <div className="relative flex-1 min-w-[240px]">
-          <Search className="size-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por nombre o número de documento..."
-            className="pl-9"
-          />
-        </div>
+      {/* Contadores: también sirven de filtro */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="group" aria-label="Filtrar clientes">
+        <ContadorCliente activo={filtro === 'todos'} onClick={() => setFiltro('todos')} etiqueta="Todos" valor={conteo.todos} icono={Users} caja="bg-accent/10 border-accent/25" iconoClase="bg-accent/15 text-accent" />
+        <ContadorCliente activo={filtro === 'frecuentes'} onClick={() => setFiltro('frecuentes')} etiqueta="Frecuentes" valor={conteo.frecuentes} icono={Star} caja="bg-amber-500/10 border-amber-500/25" iconoClase="bg-amber-500/15 text-amber-700 dark:text-amber-300" />
+        <ContadorCliente activo={filtro === 'nuevos'} onClick={() => setFiltro('nuevos')} etiqueta="Primera vez / ocasionales" valor={conteo.nuevos} icono={Sparkles} caja="bg-blue-500/10 border-blue-500/25" iconoClase="bg-blue-500/15 text-blue-700 dark:text-blue-300" />
+      </div>
+
+      <div className="relative">
+        <Search className="size-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden />
+        <Input
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          placeholder="Buscar por nombre o número de documento..."
+          className="pl-9 rounded-xl"
+          aria-label="Buscar clientes"
+        />
       </div>
 
       {loading && (
@@ -257,7 +250,7 @@ function ListaClientes() {
       )}
 
       {!loading && visibles.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {visibles.map((c) => (
             <ClienteFila
               key={c.id}
@@ -309,10 +302,10 @@ function PanelFrecuentes({ config, esAdmin, onGuardar }: { config: ConfigFrecuen
   const valido = descuento.trim() !== '' && Number(descuento) >= 0 && Number(estancias) >= 1;
 
   return (
-    <div className="rounded-xl border-2 border-accent/40 bg-accent/5 p-4">
+    <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-transparent p-4">
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex items-center gap-3 flex-1 min-w-[16rem]">
-          <span className="size-11 rounded-full bg-accent text-text-inverse flex items-center justify-center shrink-0"><Star className="size-5 fill-current" /></span>
+          <span className="size-11 rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0"><Star className="size-5 fill-current" aria-hidden /></span>
           <div>
             <p className="font-semibold text-text-primary">Descuento de clientes frecuentes</p>
             <p className="text-xs text-text-secondary">
@@ -370,22 +363,22 @@ function ClienteFila({
   const descuento = Number(cliente.descuento_monto);
 
   return (
-    <div className={cn('bg-bg-surface border rounded-xl overflow-hidden', frecuente ? 'border-accent/40' : 'border-border-color')}>
+    <div className={cn('bg-bg-surface border rounded-2xl overflow-hidden transition hover:shadow-md', frecuente ? 'border-amber-500/40' : 'border-border-color')}>
       <div className="p-3.5 flex flex-wrap items-center gap-3">
         <button type="button" onClick={onPerfil} className="flex items-center gap-3 flex-1 min-w-[16rem] text-left" title="Abrir el perfil del cliente">
           <div
             className={cn(
-              'size-12 rounded-full flex items-center justify-center shrink-0',
-              frecuente ? 'bg-accent text-text-inverse' : 'bg-bg-elevated border-2 border-border-color'
+              'size-12 rounded-xl flex items-center justify-center shrink-0',
+              frecuente ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300' : 'bg-bg-elevated text-text-secondary'
             )}
           >
-            {frecuente ? <Star className="size-5 fill-current" /> : <User className="size-5 text-text-secondary" />}
+            {frecuente ? <Star className="size-5 fill-current" aria-hidden /> : <User className="size-5" aria-hidden />}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <p className="font-semibold text-text-primary">{cliente.nombres} {cliente.apellidos}</p>
-              {frecuente && <span className="px-2 py-0.5 rounded-md bg-accent text-text-inverse text-[11px] font-bold uppercase">Frecuente</span>}
-              {primeraVez && <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[11px] font-bold uppercase">Primera vez</span>}
+              {frecuente && <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-semibold"><Star className="size-3 fill-current" aria-hidden />Frecuente</span>}
+              {primeraVez && <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300 text-[11px] font-semibold"><Sparkles className="size-3" aria-hidden />Primera vez</span>}
             </div>
             <p className="mt-0.5 text-xs text-text-secondary">
               {cliente.tipo_documento}: {cliente.numero_documento}
@@ -422,7 +415,7 @@ function ClienteFila({
             onClick={onAlternarFrecuente}
             title={frecuente ? 'Quitar de los clientes frecuentes' : 'Marcar como cliente frecuente (recibe el descuento)'}
             className={cn(
-              'shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-sm font-medium transition',
+              'shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-sm font-medium transition',
               frecuente ? 'border-border-color text-text-secondary hover:border-danger hover:text-danger' : 'border-accent/50 text-accent hover:bg-accent/10'
             )}
           >
@@ -435,7 +428,7 @@ function ClienteFila({
           type="button"
           onClick={onAbrirCerrar}
           className={cn(
-            'shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-sm font-medium transition',
+            'shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-sm font-medium transition',
             abierto ? 'bg-accent text-text-inverse border-accent' : 'border-border-color text-accent hover:bg-accent/10'
           )}
         >
@@ -457,14 +450,6 @@ function ClienteFila({
 // ============================================================================
 // Pestaña 2 — Historial de estancias de TODOS los clientes
 // ============================================================================
-
-const ESTADO_CHIP: Record<string, string> = {
-  activa: 'bg-blue-600 text-white',
-  check_out: 'bg-emerald-600 text-white',
-  cancelada: 'bg-red-600 text-white',
-  fecha_abierta: 'bg-purple-600 text-white',
-  no_show: 'bg-slate-500 text-white',
-};
 
 function HistorialGeneral() {
   const reservas = useApi<Reserva[]>(() => api.get('/reservas'));
@@ -498,19 +483,19 @@ function HistorialGeneral() {
       <div className="flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-text-muted" />
-          <Input value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setLimite(40); }} placeholder="Buscar por cliente, habitación o código..." className="pl-9" />
+          <Input value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setLimite(40); }} placeholder="Buscar por cliente, habitación o código..." className="pl-9 rounded-xl" />
         </div>
         <select
           value={estado}
           onChange={(e) => { setEstado(e.target.value); setLimite(40); }}
-          className="rounded-lg border border-border-color bg-bg-surface px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
+          className="rounded-xl border border-border-color bg-bg-surface px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none"
         >
           <option value="todos">Todos los estados</option>
           {Object.entries(ESTADO_RESERVA_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </div>
 
-      <Card>
+      <Card className="rounded-2xl">
         <CardContent className="p-0 overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -530,7 +515,7 @@ function HistorialGeneral() {
                   <tr key={r.id} className="border-t border-border-color/60">
                     <td className="py-2 px-3">
                       <p className="font-medium text-text-primary">{r.cliente_nombre}</p>
-                      {c && esFrecuente(c) && <span className="text-[10px] font-bold uppercase text-accent">Frecuente</span>}
+                      {c && esFrecuente(c) && <span className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">★ Frecuente</span>}
                       {c && esPrimeraVez(c) && <span className="text-[10px] font-bold uppercase text-blue-500">Primera vez</span>}
                     </td>
                     <td className="py-2 px-3 text-text-primary">
@@ -540,7 +525,8 @@ function HistorialGeneral() {
                     <td className="py-2 px-3 text-text-secondary tabular-nums">{fechaCorta(r.fecha_check_in)}</td>
                     <td className="py-2 px-3 text-text-secondary tabular-nums">{fechaCorta(r.fecha_check_out)}</td>
                     <td className="py-2 px-3">
-                      <span className={cn('px-2 py-0.5 rounded-md text-[11px] font-bold uppercase', ESTADO_CHIP[r.estado] ?? 'bg-slate-500 text-white')}>
+                      <span className={cn('inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold', ESTADO_PASTEL[r.estado].etiqueta)}>
+                        {(() => { const Icono = ESTADO_ICONO[r.estado]; return <Icono className="size-3" aria-hidden />; })()}
                         {ESTADO_RESERVA_LABEL[r.estado]}
                       </span>
                     </td>
@@ -562,5 +548,33 @@ function HistorialGeneral() {
         </button>
       )}
     </div>
+  );
+}
+
+
+function ContadorCliente({
+  activo, onClick, etiqueta, valor, icono: Icono, caja, iconoClase,
+}: {
+  activo: boolean; onClick: () => void; etiqueta: string; valor: number; icono: LucideIcon; caja: string; iconoClase: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={activo}
+      className={cn(
+        'text-left rounded-2xl border p-4 transition focus-visible:outline-2 focus-visible:outline-accent',
+        caja,
+        activo ? 'ring-2 ring-accent shadow-md' : 'hover:shadow-md hover:-translate-y-0.5'
+      )}
+    >
+      <div className="flex items-center gap-2.5">
+        <span className={cn('size-9 rounded-xl flex items-center justify-center shrink-0', iconoClase)}>
+          <Icono className="size-[18px]" aria-hidden />
+        </span>
+        <span className="text-sm font-semibold text-text-secondary">{etiqueta}</span>
+      </div>
+      <p className="mt-3 text-3xl font-bold text-text-primary tabular-nums leading-none">{valor}</p>
+    </button>
   );
 }

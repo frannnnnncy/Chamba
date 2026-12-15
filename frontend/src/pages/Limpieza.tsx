@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -13,6 +13,8 @@ import {
   ListChecks,
   SlidersHorizontal,
   BedDouble,
+  User,
+  type LucideIcon,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { api, ApiError } from '../services/api';
@@ -23,19 +25,23 @@ import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/dialogs/Modal';
 import { AsignarHabitaciones } from '../components/limpieza/AsignarHabitaciones';
+import { TituloSeccion } from '../components/dashboard/TituloSeccion';
 import { cn } from '../lib/cn';
 import ConfiguracionLimpiezaPage from './ConfiguracionLimpieza';
 import { ChecklistLimpieza } from './RecepcionChecklist';
 import type { LimpiezaRegistro, Rol } from '../types';
 import { usePolling } from '../hooks/usePolling';
 
-const ESTADOS_LIMPIEZA = {
-  pendiente: { label: 'Por limpiar', color: 'warning', icon: Sparkles },
-  en_progreso: { label: 'En progreso', color: 'info', icon: Clock },
-  completada_por_limpieza: { label: 'Esperando validación', color: 'accent', icon: AlertTriangle },
-  validada_por_recepcion: { label: 'Validada', color: 'success', icon: CheckCircle2 },
-  rechazada: { label: 'Rechazada', color: 'danger', icon: XCircle },
-} as const;
+// Mismos colores que el mapa de habitaciones: fucsia = por limpiar, cian = limpiando,
+// violeta = por validar, verde = lista, rojo = rechazada. Siempre con ícono y texto.
+const ESTADOS_LIMPIEZA: Record<string, { label: string; icon: LucideIcon; caja: string; pastilla: string; icono: string }> = {
+  pendiente: { label: 'Por limpiar', icon: Sparkles, caja: 'bg-fuchsia-500/10 border-fuchsia-500/25', pastilla: 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300', icono: 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300' },
+  en_progreso: { label: 'En progreso', icon: Clock, caja: 'bg-cyan-500/10 border-cyan-500/25', pastilla: 'bg-cyan-500/15 text-cyan-800 dark:text-cyan-300', icono: 'bg-cyan-500/15 text-cyan-800 dark:text-cyan-300' },
+  completada_por_limpieza: { label: 'Esperando validación', icon: AlertTriangle, caja: 'bg-violet-500/10 border-violet-500/25', pastilla: 'bg-violet-500/15 text-violet-700 dark:text-violet-300', icono: 'bg-violet-500/15 text-violet-700 dark:text-violet-300' },
+  validada_por_recepcion: { label: 'Validada', icon: CheckCircle2, caja: 'bg-emerald-500/10 border-emerald-500/25', pastilla: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', icono: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
+  rechazada: { label: 'Rechazada', icon: XCircle, caja: 'bg-red-500/10 border-red-500/25', pastilla: 'bg-red-500/15 text-red-700 dark:text-red-300', icono: 'bg-red-500/15 text-red-700 dark:text-red-300' },
+};
+const ESTILO_DEFECTO = { label: '', icon: Sparkles, caja: 'bg-bg-elevated border-border-color', pastilla: 'bg-slate-500/15 text-slate-700 dark:text-slate-300', icono: 'bg-slate-500/15 text-slate-700 dark:text-slate-300' };
 
 type TabLimpieza = 'habitaciones' | 'actividades' | 'configuracion';
 
@@ -64,7 +70,7 @@ export default function LimpiezaPage() {
             <Link
               to="/reportes-personal"
               title="Abre Reportes de Personal para ver quién limpió cada habitación y cuánto tardó"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border-2 border-accent bg-accent/15 text-accent text-sm font-semibold hover:bg-accent hover:text-text-inverse transition"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-accent/50 bg-accent/10 text-accent text-sm font-semibold hover:bg-accent hover:text-text-inverse transition"
             >
               <History className="size-4" />
               <span className="flex flex-col leading-tight text-left">
@@ -77,15 +83,17 @@ export default function LimpiezaPage() {
       />
       {esAdmin && (
         <div className="px-4 md:px-8 pt-4 space-y-2">
-          <div className="flex gap-1 border-b border-border-color overflow-x-auto">
+          <div className="inline-flex max-w-full gap-1 p-1 rounded-xl bg-bg-elevated border border-border-color overflow-x-auto" role="tablist">
             {TABS.map((t) => (
               <button
                 key={t.id}
                 type="button"
+                role="tab"
+                aria-selected={tab === t.id}
                 onClick={() => setParams(t.id === 'habitaciones' ? {} : { tab: t.id })}
                 className={cn(
-                  'flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition whitespace-nowrap',
-                  tab === t.id ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'
+                  'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap',
+                  tab === t.id ? 'bg-accent text-text-inverse shadow-sm' : 'text-text-secondary hover:text-text-primary'
                 )}
               >
                 <t.icon className="size-4" />
@@ -134,11 +142,19 @@ function LimpiezaOperativa() {
   }, [on, refetch, user]);
 
   const [modalRechazar, setModalRechazar] = useState<LimpiezaRegistro | null>(null);
+  const [filtro, setFiltro] = useState<string>('todas');
+
+  const todos = data ?? [];
+  const conteo = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const r of todos) c[r.estado] = (c[r.estado] ?? 0) + 1;
+    return c;
+  }, [todos]);
 
   if (!user) return null;
 
-  const registros = data ?? [];
-  const porValidar = registros.filter((r) => r.estado === 'completada_por_limpieza');
+  const registros = filtro === 'todas' ? todos : todos.filter((r) => r.estado === filtro);
+  const porValidar = todos.filter((r) => r.estado === 'completada_por_limpieza');
   const muestraBanner = (user.rol === 'recepcionista' || user.rol === 'admin') && porValidar.length > 0;
 
   return (
@@ -146,17 +162,26 @@ function LimpiezaOperativa() {
       <div className="flex-1 p-4 md:p-8 space-y-4">
         {(user.rol === 'admin' || user.rol === 'recepcionista') && <AsignarHabitaciones />}
 
-        <div className="flex items-center gap-2">
-          <Sparkles className="size-4 text-accent" />
-          <p className="text-sm font-medium text-text-primary">Pendientes</p>
-          {registros.length > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full bg-accent/20 text-accent text-xs">{registros.length}</span>
-          )}
+        {/* Contadores por estado: también sirven de filtro */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3" role="group" aria-label="Filtrar por estado de limpieza">
+          <ContadorLimpieza activo={filtro === 'todas'} onClick={() => setFiltro('todas')} etiqueta="Todas" valor={todos.length} icono={Sparkles} caja="bg-accent/10 border-accent/25" iconoClase="bg-accent/15 text-accent" />
+          {(['pendiente', 'en_progreso', 'completada_por_limpieza', 'rechazada'] as const).map((e) => (
+            <ContadorLimpieza
+              key={e}
+              activo={filtro === e}
+              onClick={() => setFiltro(e)}
+              etiqueta={ESTADOS_LIMPIEZA[e].label}
+              valor={conteo[e] ?? 0}
+              icono={ESTADOS_LIMPIEZA[e].icon}
+              caja={ESTADOS_LIMPIEZA[e].caja}
+              iconoClase={ESTADOS_LIMPIEZA[e].icono}
+            />
+          ))}
         </div>
 
         {muestraBanner && (
-          <div className="bg-accent/10 border-2 border-accent/40 rounded-lg p-4 flex items-center gap-4">
-            <AlertTriangle className="size-6 text-accent shrink-0" />
+          <div className="bg-violet-500/10 border border-violet-500/30 rounded-2xl p-4 flex items-center gap-4">
+            <span className="size-11 rounded-xl bg-violet-500/15 text-violet-700 dark:text-violet-300 flex items-center justify-center shrink-0"><AlertTriangle className="size-5" aria-hidden /></span>
             <div>
               <p className="text-text-primary font-medium">{porValidar.length} habitación(es) lista(s) para validar</p>
               <p className="text-sm text-text-secondary">Revisa cada una y valida o rechaza la limpieza.</p>
@@ -167,7 +192,11 @@ function LimpiezaOperativa() {
         {loading && <div className="flex items-center justify-center py-12"><Loader2 className="size-6 text-accent animate-spin" /></div>}
         {error && <div className="p-4 rounded-md bg-danger/10 border border-danger/30 text-danger text-sm">Error: {error}</div>}
 
-        {!loading && !error && registros.length === 0 && (
+        {!loading && !error && todos.length > 0 && registros.length === 0 && (
+          <p className="text-sm text-text-muted text-center py-8">No hay habitaciones con ese estado.</p>
+        )}
+
+        {!loading && !error && todos.length === 0 && (
           <Card>
             <CardContent className="p-12 text-center">
               <div className="size-16 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-3">
@@ -181,6 +210,8 @@ function LimpiezaOperativa() {
 
         {!loading && registros.length > 0 && (
           <div className="space-y-3">
+            <TituloSeccion>{filtro === 'todas' ? 'Habitaciones por atender' : ESTADOS_LIMPIEZA[filtro]?.label ?? 'Habitaciones'}</TituloSeccion>
+            <div className="grid gap-3 xl:grid-cols-2">
             {registros.map((r) => (
               <RegistroCard
                 key={r.id}
@@ -192,6 +223,7 @@ function LimpiezaOperativa() {
                 onRechazar={() => setModalRechazar(r)}
               />
             ))}
+            </div>
           </div>
         )}
       </div>
@@ -219,19 +251,8 @@ interface RegistroCardProps {
 
 function RegistroCard({ registro, userRol, userRolSecundario, userId, onActionDone, onRechazar }: RegistroCardProps) {
   const [busy, setBusy] = useState(false);
-  const meta = ESTADOS_LIMPIEZA[registro.estado as keyof typeof ESTADOS_LIMPIEZA] ?? { label: registro.estado, color: 'default', icon: Sparkles };
+  const meta = ESTADOS_LIMPIEZA[registro.estado] ?? { ...ESTILO_DEFECTO, label: registro.estado };
   const Icon = meta.icon;
-
-  const colorBox = {
-    warning: 'bg-warning/10 border-warning/40', info: 'bg-info/10 border-info/40',
-    accent: 'bg-accent/10 border-accent/40', success: 'bg-success/10 border-success/40',
-    danger: 'bg-danger/10 border-danger/40', default: 'bg-bg-elevated border-border-color',
-  }[meta.color as string] ?? 'bg-bg-elevated border-border-color';
-
-  const colorText = {
-    warning: 'text-warning', info: 'text-info', accent: 'text-accent',
-    success: 'text-success', danger: 'text-danger', default: 'text-text-secondary',
-  }[meta.color as string] ?? 'text-text-secondary';
 
   const esLimpieza = userRol === 'limpieza' || userRol === 'admin' || userRolSecundario === 'limpieza';
 
@@ -281,23 +302,20 @@ function RegistroCard({ registro, userRol, userRolSecundario, userId, onActionDo
   };
 
   return (
-    <Card className={cn('border-2', colorBox)}>
-      <CardContent className="p-5 flex items-center gap-4 flex-wrap">
-        <div className="size-16 rounded-lg bg-bg-surface border border-border-color flex items-center justify-center shrink-0">
-          <span className="text-2xl font-bold text-text-primary">{registro.habitacion_numero}</span>
+    <div className={cn('rounded-2xl border p-4 flex items-center gap-4 flex-wrap transition hover:shadow-md', meta.caja)}>
+        <div className="size-16 rounded-xl bg-bg-surface border border-border-color flex flex-col items-center justify-center shrink-0">
+          <span className="text-2xl font-bold leading-none text-text-primary">{registro.habitacion_numero}</span>
+          <span className="text-[9px] uppercase tracking-wide text-text-muted mt-1">Piso {registro.habitacion_piso}</span>
         </div>
-        <div className="flex-1 min-w-0">
-          <p className="font-medium text-text-primary">
-            Habitación {registro.habitacion_numero}
-            <span className="text-text-muted text-sm font-normal ml-2">· Piso {registro.habitacion_piso}</span>
-          </p>
-          <div className={cn('flex items-center gap-1.5 mt-1 text-sm', colorText)}>
-            <Icon className="size-4" />
-            <span className="font-medium">{meta.label}</span>
-          </div>
+        <div className="flex-1 min-w-[10rem]">
+          <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold', meta.pastilla)}>
+            <Icon className="size-3.5" aria-hidden />
+            {meta.label}
+          </span>
           {registro.empleado_nombre && (
-            <p className="text-xs text-text-secondary mt-1">
-              👤 {registro.empleado_nombre}
+            <p className="text-xs text-text-secondary mt-2 flex items-center gap-1.5">
+              <User className="size-3.5 shrink-0" aria-hidden />
+              {registro.empleado_nombre}
               {registro.duracion_minutos !== null && registro.duracion_minutos > 0 && (
                 <span> · {registro.duracion_minutos} min</span>
               )}
@@ -307,8 +325,8 @@ function RegistroCard({ registro, userRol, userRolSecundario, userId, onActionDo
             <p className="text-xs text-text-secondary mt-1 italic">"{registro.notas_limpieza}"</p>
           )}
           {registro.estado === 'rechazada' && (registro as any).motivo_rechazo && (
-            <p className="text-xs text-danger mt-1 flex items-center gap-1">
-              <XCircle className="size-3 shrink-0" />
+            <p className="text-xs text-red-700 dark:text-red-300 mt-1 flex items-center gap-1">
+              <XCircle className="size-3 shrink-0" aria-hidden />
               Motivo: {(registro as any).motivo_rechazo}
             </p>
           )}
@@ -335,8 +353,34 @@ function RegistroCard({ registro, userRol, userRolSecundario, userId, onActionDo
             </>
           )}
         </div>
-      </CardContent>
-    </Card>
+    </div>
+  );
+}
+
+function ContadorLimpieza({
+  activo, onClick, etiqueta, valor, icono: Icono, caja, iconoClase,
+}: {
+  activo: boolean; onClick: () => void; etiqueta: string; valor: number; icono: LucideIcon; caja: string; iconoClase: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={activo}
+      className={cn(
+        'text-left rounded-2xl border p-4 transition focus-visible:outline-2 focus-visible:outline-accent',
+        caja,
+        activo ? 'ring-2 ring-accent shadow-md' : 'hover:shadow-md hover:-translate-y-0.5'
+      )}
+    >
+      <div className="flex items-center gap-2.5">
+        <span className={cn('size-9 rounded-xl flex items-center justify-center shrink-0', iconoClase)}>
+          <Icono className="size-[18px]" aria-hidden />
+        </span>
+        <span className="text-sm font-semibold text-text-secondary leading-tight">{etiqueta}</span>
+      </div>
+      <p className="mt-3 text-3xl font-bold text-text-primary tabular-nums leading-none">{valor}</p>
+    </button>
   );
 }
 

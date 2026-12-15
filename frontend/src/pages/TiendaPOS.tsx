@@ -20,6 +20,8 @@ import {
   Wallet,
   ShoppingBag,
   DoorOpen,
+  Ban,
+  AlertTriangle,
 } from "lucide-react";
 
 // ============================================================================
@@ -75,6 +77,7 @@ interface Producto {
   categoria_pos: CategoriaPos;
   precio: number;
   stock: number;
+  stock_minimo?: number | null;
 }
 
 interface ItemCarrito extends Producto {
@@ -319,24 +322,37 @@ export default function TiendaPOS() {
     }
   }
 
+  // Ícono de cada categoría (se usa en las tarjetas de producto)
+  const ICONO_CATEGORIA = Object.fromEntries(
+    GRUPOS_CATEGORIA.flatMap((g) => g.categorias.map((c) => [c.key, c.icon]))
+  ) as Record<CategoriaPos, typeof CupSoda>;
+
+  const enCarrito = (id: number) => carrito.find((i) => i.id === id)?.cantidad ?? 0;
+  const unidadesEnPedido = carrito.reduce((acc, i) => acc + i.cantidad, 0);
+
+  const botonModo = (activo: boolean) =>
+    `flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition ${
+      activo ? "bg-accent text-text-inverse shadow-sm" : "text-text-secondary hover:text-text-primary"
+    }`;
+
   return (
     <div className="flex h-screen flex-col bg-bg-base text-text-primary md:flex-row">
       {/* Rail de categorías, agrupado por sentido de uso.
-          En mobile es una barra horizontal con scroll; desde md es la columna original. */}
-      <aside className="flex shrink-0 gap-4 overflow-x-auto border-b border-border-color bg-bg-surface-2 px-3 py-3 md:w-24 md:flex-col md:overflow-x-visible md:overflow-y-auto md:border-b-0 md:border-r md:px-0 md:py-4 lg:w-32">
+          En mobile es una barra horizontal con scroll; desde md es la columna. */}
+      <aside className="flex shrink-0 gap-4 overflow-x-auto border-b border-border-color bg-bg-surface px-3 py-3 md:w-24 md:flex-col md:overflow-x-visible md:overflow-y-auto md:border-b-0 md:border-r md:px-2 md:py-4 lg:w-32">
         <div className="hidden shrink-0 items-center justify-center gap-1.5 px-2 pb-2 text-text-primary md:flex">
-          <ShoppingBag className="h-4 w-4 text-accent" strokeWidth={2} />
-          <span className="text-[11px] font-medium">Tiendita</span>
+          <ShoppingBag className="h-4 w-4 text-accent" strokeWidth={2} aria-hidden />
+          <span className="text-xs font-semibold">Tiendita</span>
         </div>
 
         {GRUPOS_CATEGORIA.map((grupo) => (
           <div key={grupo.titulo} className="shrink-0">
-            <p className="mb-1 whitespace-nowrap px-1 text-[10px] uppercase tracking-wide text-text-muted md:px-3">
+            <p className="mb-1.5 whitespace-nowrap px-1 text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted md:px-2">
               {grupo.titulo}
             </p>
-            <div className="flex gap-1 md:flex-col md:gap-0.5">
+            <div className="flex gap-1 md:flex-col md:gap-1">
               {grupo.categorias.map(({ key, label, icon: Icon }) => {
-                const activo = key === categoriaActiva;
+                const activo = key === categoriaActiva && !busqueda.trim();
                 return (
                   <button
                     key={key}
@@ -344,13 +360,14 @@ export default function TiendaPOS() {
                       setCategoriaActiva(key);
                       setBusqueda("");
                     }}
-                    className={`flex w-16 shrink-0 flex-col items-center gap-1 px-1 py-2 text-[11px] transition-colors md:w-full ${
+                    aria-pressed={activo}
+                    className={`flex w-16 shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] font-medium transition md:w-full ${
                       activo
-                        ? "border-l-2 border-accent bg-accent/10 text-accent"
-                        : "border-l-2 border-transparent text-text-secondary hover:bg-bg-elevated hover:text-text-primary"
+                        ? "bg-accent text-text-inverse shadow-sm"
+                        : "text-text-secondary hover:bg-bg-elevated hover:text-text-primary"
                     }`}
                   >
-                    <Icon className="h-5 w-5" strokeWidth={activo ? 2.25 : 1.75} />
+                    <Icon className="h-5 w-5" strokeWidth={activo ? 2.25 : 1.75} aria-hidden />
                     <span className="text-center leading-tight">{label}</span>
                   </button>
                 );
@@ -363,20 +380,26 @@ export default function TiendaPOS() {
       {/* Grid de productos */}
       <main className="flex-1 overflow-y-auto p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold text-text-primary">
-            Tiendita — Sol de Mayo
-          </h1>
+          <div>
+            <h1 className="text-xl font-bold text-text-primary">Tiendita</h1>
+            <p className="text-xs text-text-secondary">
+              {busqueda.trim()
+                ? `Resultados para "${busqueda.trim()}" en todo el catálogo`
+                : `${GRUPOS_CATEGORIA.flatMap((g) => g.categorias).find((c) => c.key === categoriaActiva)?.label ?? ""} · ${productosFiltrados.length} producto${productosFiltrados.length !== 1 ? "s" : ""}`}
+            </p>
+          </div>
           <BotonReponerStock />
         </div>
 
         <div className="relative mb-4">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden />
           <input
             type="text"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar producto por nombre…"
-            className="w-full rounded-lg border border-border-color bg-bg-surface py-2 pl-9 pr-3 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
+            aria-label="Buscar producto"
+            className="w-full rounded-xl border border-border-color bg-bg-surface py-2.5 pl-9 pr-3 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
           />
         </div>
 
@@ -390,77 +413,118 @@ export default function TiendaPOS() {
           </p>
         )}
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {productosFiltrados.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => agregarAlCarrito(p)}
-              disabled={p.stock <= 0}
-              className="group relative flex flex-col items-start rounded-lg border border-border-color bg-bg-surface p-3 text-left transition-colors hover:border-border-hover disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <span className="absolute right-2 top-2 rounded-md bg-accent/10 px-2 py-0.5 text-[13px] font-medium tabular-nums text-accent">
-                {formatoSoles.format(p.precio)}
-              </span>
-              <span className="mt-6 text-sm font-medium leading-snug text-text-primary">
-                {p.nombre}
-              </span>
-              {p.contenido && (
-                <span className="text-xs text-text-secondary">{p.contenido}</span>
-              )}
-              <span className="mt-2 text-[11px] text-text-muted">
-                Stock: {p.stock}
-              </span>
-            </button>
-          ))}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+          {productosFiltrados.map((p) => {
+            const Icono = ICONO_CATEGORIA[p.categoria_pos] ?? Package;
+            const sinStock = p.stock == null || p.stock <= 0;
+            const pocoStock = !sinStock && p.stock <= (p.stock_minimo ?? 5);
+            const cantidad = enCarrito(p.id);
+            return (
+              <button
+                key={p.id}
+                onClick={() => agregarAlCarrito(p)}
+                disabled={sinStock}
+                aria-label={`${p.nombre}${p.contenido ? ` ${p.contenido}` : ""}, ${formatoSoles.format(p.precio)}`}
+                className={`group relative flex flex-col items-start rounded-2xl border p-3 text-left transition focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${
+                  cantidad > 0
+                    ? "border-accent bg-accent/10 shadow-md"
+                    : "border-border-color bg-bg-surface enabled:hover:-translate-y-0.5 enabled:hover:border-accent/60 enabled:hover:shadow-md"
+                }`}
+              >
+                <div className="flex w-full items-start justify-between gap-2">
+                  <span className="flex size-9 items-center justify-center rounded-xl bg-accent/10 text-accent">
+                    <Icono className="h-[18px] w-[18px]" aria-hidden />
+                  </span>
+                  <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[13px] font-bold tabular-nums text-accent">
+                    {formatoSoles.format(p.precio)}
+                  </span>
+                </div>
+                <span className="mt-3 text-sm font-semibold leading-snug text-text-primary">
+                  {p.nombre}
+                </span>
+                {p.contenido && (
+                  <span className="text-xs text-text-secondary">{p.contenido}</span>
+                )}
+                <div className="mt-2 flex w-full items-center justify-between gap-2">
+                  {sinStock ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:text-red-300">
+                      <Ban className="h-3 w-3" aria-hidden />
+                      {p.stock == null ? "Sin stock cargado" : "Agotado"}
+                    </span>
+                  ) : pocoStock ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                      <AlertTriangle className="h-3 w-3" aria-hidden />
+                      Quedan {p.stock}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-text-muted">Stock: {p.stock}</span>
+                  )}
+                  {cantidad > 0 && (
+                    <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold tabular-nums text-text-inverse">
+                      ×{cantidad}
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
         </div>
       </main>
 
       {/* Carrito */}
       <aside className="flex w-full shrink-0 flex-col border-t border-border-color bg-bg-surface md:w-72 lg:w-80 xl:w-96 md:border-l md:border-t-0">
         <div className="max-h-64 overflow-y-auto p-5 md:max-h-none md:flex-1">
-          <h2 className="mb-3 text-base font-semibold text-text-primary">
-            Pedido actual
-          </h2>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-base font-bold text-text-primary">Pedido actual</h2>
+            {unidadesEnPedido > 0 && (
+              <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-xs font-bold tabular-nums text-accent">
+                {unidadesEnPedido} unidad{unidadesEnPedido !== 1 ? "es" : ""}
+              </span>
+            )}
+          </div>
 
           {carrito.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-16 text-center text-text-muted">
-              <ShoppingBag className="h-8 w-8 text-accent" strokeWidth={1.5} />
+            <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border-color py-14 text-center text-text-muted">
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-accent/10">
+                <ShoppingBag className="h-6 w-6 text-accent" strokeWidth={1.5} aria-hidden />
+              </span>
               <p className="text-sm">Toca un producto para agregarlo</p>
             </div>
           ) : (
-            <ul className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-2">
               {carrito.map((item) => (
-                <li key={item.id} className="flex items-center gap-2">
-                  <div className="flex-1">
-                    <p className="text-sm font-medium leading-tight text-text-primary">
+                <li key={item.id} className="flex items-center gap-2 rounded-xl border border-border-color bg-bg-elevated/60 p-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold leading-tight text-text-primary">
                       {item.nombre}
                     </p>
                     <p className="text-xs tabular-nums text-text-secondary">
-                      {formatoSoles.format(item.precio)} c/u
+                      {formatoSoles.format(item.precio)} c/u ·{" "}
+                      <span className="font-semibold text-text-primary">{formatoSoles.format(item.precio * item.cantidad)}</span>
                     </p>
                   </div>
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => cambiarCantidad(item.id, -1)}
-                      className="flex h-6 w-6 items-center justify-center rounded-md border border-border-color hover:bg-bg-elevated"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-border-color bg-bg-surface hover:bg-bg-elevated"
                       aria-label="Quitar uno"
                     >
-                      <Minus className="h-3 w-3" />
+                      <Minus className="h-3.5 w-3.5" />
                     </button>
-                    <span className="w-5 text-center text-sm tabular-nums">
+                    <span className="w-6 text-center text-sm font-bold tabular-nums">
                       {item.cantidad}
                     </span>
                     <button
                       onClick={() => cambiarCantidad(item.id, 1)}
-                      className="flex h-6 w-6 items-center justify-center rounded-md border border-border-color hover:bg-bg-elevated"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-border-color bg-bg-surface hover:bg-bg-elevated"
                       aria-label="Agregar uno"
                     >
-                      <Plus className="h-3 w-3" />
+                      <Plus className="h-3.5 w-3.5" />
                     </button>
                   </div>
                   <button
                     onClick={() => quitarDelCarrito(item.id)}
-                    className="text-text-muted hover:text-danger"
+                    className="rounded-lg p-1.5 text-text-muted hover:bg-red-500/10 hover:text-danger"
                     aria-label="Eliminar del pedido"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -474,51 +538,25 @@ export default function TiendaPOS() {
         {/* Modo de venta + método de pago o cuenta + total + checkout */}
         <div className="border-t border-border-color p-5">
           {/* Toggle: venta directa vs cargo a cuenta de huésped */}
-          <div className="mb-3 flex gap-2">
-            <button
-              onClick={() => setModoVenta("directa")}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-lg border py-3.5 text-base font-medium ${
-                modoVenta === "directa"
-                  ? "border-accent bg-accent/10 text-accent"
-                  : "border-border-color text-text-secondary"
-              }`}
-            >
-              <Wallet className="h-5 w-5" /> Venta directa
+          <div className="mb-3 flex gap-1 rounded-2xl border border-border-color bg-bg-elevated p-1" role="group" aria-label="Tipo de venta">
+            <button onClick={() => setModoVenta("directa")} aria-pressed={modoVenta === "directa"} className={botonModo(modoVenta === "directa")}>
+              <Wallet className="h-4 w-4" aria-hidden /> Venta directa
             </button>
-            <button
-              onClick={() => setModoVenta("cuenta_habitacion")}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-lg border py-3.5 text-base font-medium ${
-                modoVenta === "cuenta_habitacion"
-                  ? "border-accent bg-accent/10 text-accent"
-                  : "border-border-color text-text-secondary"
-              }`}
-            >
-              <DoorOpen className="h-5 w-5" /> Cargar a habitación
+            <button onClick={() => setModoVenta("cuenta_habitacion")} aria-pressed={modoVenta === "cuenta_habitacion"} className={botonModo(modoVenta === "cuenta_habitacion")}>
+              <DoorOpen className="h-4 w-4" aria-hidden /> A habitación
             </button>
           </div>
 
           {modoVenta === "directa" ? (
             <div className="mb-3 flex flex-wrap gap-2">
-              <button
-                onClick={() => setMetodoPago("efectivo")}
-                className={`flex flex-1 items-center justify-center gap-2 rounded-lg border py-3.5 text-base font-medium ${
-                  metodoPago === "efectivo"
-                    ? "border-accent bg-accent/10 text-accent"
-                    : "border-border-color text-text-secondary"
-                }`}
-              >
-                <Banknote className="h-5 w-5" /> Efectivo
-              </button>
-              <button
-                onClick={() => setMetodoPago("yape")}
-                className={`flex flex-1 items-center justify-center gap-2 rounded-lg border py-3.5 text-base font-medium ${
-                  metodoPago === "yape"
-                    ? "border-accent bg-accent/10 text-accent"
-                    : "border-border-color text-text-secondary"
-                }`}
-              >
-                <Wallet className="h-5 w-5" /> Yape
-              </button>
+              <div className="flex w-full gap-1 rounded-2xl border border-border-color bg-bg-elevated p-1" role="group" aria-label="Método de pago">
+                <button onClick={() => setMetodoPago("efectivo")} aria-pressed={metodoPago === "efectivo"} className={botonModo(metodoPago === "efectivo")}>
+                  <Banknote className="h-4 w-4" aria-hidden /> Efectivo
+                </button>
+                <button onClick={() => setMetodoPago("yape")} aria-pressed={metodoPago === "yape"} className={botonModo(metodoPago === "yape")}>
+                  <Wallet className="h-4 w-4" aria-hidden /> Yape
+                </button>
+              </div>
 
               {metodoPago === "yape" && (
                 <div className="w-full">
@@ -530,7 +568,7 @@ export default function TiendaPOS() {
                     value={numeroOperacion}
                     onChange={(e) => setNumeroOperacion(e.target.value)}
                     placeholder="Ej. 123456"
-                    className="w-full rounded-lg border border-border-color bg-bg-elevated px-3 py-3 text-base text-text-primary"
+                    className="w-full rounded-xl border border-border-color bg-bg-elevated px-3 py-2.5 text-base text-text-primary"
                   />
                 </div>
               )}
@@ -544,7 +582,7 @@ export default function TiendaPOS() {
                   onChange={(e) =>
                     setClienteSeleccionado(e.target.value ? Number(e.target.value) : null)
                   }
-                  className="w-full rounded-lg border border-border-color bg-bg-elevated px-3 py-3 text-base text-text-primary"
+                  className="w-full rounded-xl border border-border-color bg-bg-elevated px-3 py-2.5 text-base text-text-primary"
                 >
                   <option value="">Sin cliente (venta libre)</option>
                   {reservasActivas.filter((r) => r.clienteId).length > 0 && (
@@ -576,7 +614,7 @@ export default function TiendaPOS() {
                 Habitación / huésped
               </label>
               {reservasActivas.length === 0 ? (
-                <p className="rounded-lg border border-border-color bg-bg-elevated px-2.5 py-2 text-sm text-text-muted">
+                <p className="rounded-xl border border-border-color bg-bg-elevated px-3 py-2.5 text-sm text-text-muted">
                   No hay habitaciones ocupadas con reserva activa ahora mismo.
                 </p>
               ) : (
@@ -585,7 +623,7 @@ export default function TiendaPOS() {
                   onChange={(e) =>
                     setReservaSeleccionada(e.target.value ? Number(e.target.value) : null)
                   }
-                  className="w-full rounded-lg border border-border-color bg-bg-elevated px-3 py-3 text-base text-text-primary"
+                  className="w-full rounded-xl border border-border-color bg-bg-elevated px-3 py-2.5 text-base text-text-primary"
                 >
                   <option value="" disabled>
                     Selecciona una habitación ocupada…
@@ -603,15 +641,15 @@ export default function TiendaPOS() {
             </div>
           )}
 
-          <div className="mb-3 flex items-baseline justify-between">
-            <span className="text-base text-text-secondary">Total</span>
-            <span className="text-2xl font-bold tabular-nums text-accent">
+          <div className="mb-3 flex items-baseline justify-between rounded-2xl bg-accent/10 px-4 py-3">
+            <span className="text-base font-medium text-text-secondary">Total</span>
+            <span className="text-3xl font-bold tabular-nums text-accent">
               {formatoSoles.format(total)}
             </span>
           </div>
 
           {errorCobro && (
-            <p className="mb-3 rounded-md bg-danger/10 border border-danger/30 px-3 py-2 text-xs text-danger">
+            <p className="mb-3 rounded-xl bg-danger/10 border border-danger/30 px-3 py-2 text-xs text-danger">
               {errorCobro}
             </p>
           )}
@@ -619,7 +657,7 @@ export default function TiendaPOS() {
           <button
             onClick={confirmarCobro}
             disabled={!puedeConfirmar || confirmando}
-            className="w-full rounded-lg bg-success py-5 text-lg font-bold text-text-inverse transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="w-full rounded-2xl bg-success py-4 text-lg font-bold text-text-inverse shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {confirmando
               ? "Registrando…"
@@ -632,5 +670,3 @@ export default function TiendaPOS() {
     </div>
   );
 }
-
-

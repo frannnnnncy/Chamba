@@ -272,14 +272,14 @@ function EstadoBox({
   const colors: Record<string, string> = {
     // ocupación
     disponible: 'bg-success/10 border-success/40 text-success',
-    ocupada: 'bg-danger/10 border-danger/40 text-danger',
+    ocupada: 'bg-info/10 border-info/40 text-info',
     reservada: 'bg-warning/10 border-warning/40 text-warning',
     fuera_de_servicio: 'bg-bg-elevated border-border-color text-text-muted',
     // limpieza
     limpia: 'bg-success/10 border-success/40 text-success',
     sucia: 'bg-fuchsia-500/10 border-fuchsia-500/40 text-fuchsia-500',
     en_limpieza: 'bg-cyan-500/10 border-cyan-500/40 text-cyan-500',
-    limpieza_pendiente_validacion: 'bg-info/10 border-info/40 text-info',
+    limpieza_pendiente_validacion: 'bg-violet-500/10 border-violet-500/40 text-violet-600',
   };
   const cls = colors[estado] ?? 'bg-bg-elevated border-border-color text-text-primary';
   void tipo;

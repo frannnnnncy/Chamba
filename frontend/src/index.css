@@ -1,5 +1,9 @@
 ﻿@import "tailwindcss";
 
+/* "dark:" sigue el tema de la app (oscuro por defecto; claro con data-theme="light"),
+   no la preferencia del sistema operativo. */
+@custom-variant dark (:where(:root:not([data-theme='light'])) &);
+
 /* ============================================================================
    TEMA: Hotel Dark Elegante
    Paleta inspirada en hoteles boutique modernos: oscuro, dorado, profesional.

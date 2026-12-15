@@ -74,6 +74,81 @@ authRouter.post(
 );
 
 // ----------------------------------------------------------------------------
+// GET /api/auth/config-publica  (sin sesión)
+// Datos no secretos que necesita la pantalla de ingreso. El ID de cliente de Google es público por diseño.
+// ----------------------------------------------------------------------------
+authRouter.get('/config-publica', (_req, res) => {
+  res.json({ google_client_id: env.GOOGLE_CLIENT_ID ?? null });
+});
+
+// ----------------------------------------------------------------------------
+// POST /api/auth/google  (sin sesión) — SOLO ADMINISTRADOR
+// Recibe el token que entrega Google al elegir su cuenta y lo comprueba con Google (firma, vigencia y que
+// haya sido emitido para ESTE sistema). Solo entra una cuenta de administrador activa cuyo correo, ya registrado
+// en Cuentas, sea exactamente el de esa cuenta de Google y esté verificado. Nunca crea cuentas.
+// ----------------------------------------------------------------------------
+const googleSchema = z.object({ credential: z.string().min(20).max(4096) });
+
+authRouter.post(
+  '/google',
+  asyncHandler(async (req, res) => {
+    if (!env.GOOGLE_CLIENT_ID) throw new BadRequestError('El ingreso con Google no está activado en este sistema.');
+    const { credential } = googleSchema.parse(req.body);
+    const rechazo = () => new UnauthorizedError('Esa cuenta de Google no tiene acceso de administrador a este sistema.');
+
+    interface InfoGoogle { aud?: string; iss?: string; email?: string; email_verified?: string | boolean }
+    const info = await (async (): Promise<InfoGoogle | null> => {
+      try {
+        const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`, {
+          signal: AbortSignal.timeout(8000),
+        });
+        return r.ok ? ((await r.json()) as InfoGoogle) : null;
+      } catch {
+        throw new BadRequestError('No se pudo comprobar con Google. Inténtalo de nuevo en unos minutos.');
+      }
+    })();
+    if (!info) throw new UnauthorizedError('Google no aceptó el ingreso. Vuelve a intentarlo.');
+
+    const emisorOk = info.iss === 'accounts.google.com' || info.iss === 'https://accounts.google.com';
+    const verificado = info.email_verified === true || info.email_verified === 'true';
+    const correo = (info.email ?? '').trim().toLowerCase();
+    if (info.aud !== env.GOOGLE_CLIENT_ID || !emisorOk || !verificado || !correo) throw rechazo();
+
+    const [filas] = await db.query<RowDataPacket[]>(
+      "SELECT id FROM usuarios WHERE LOWER(TRIM(email)) = ? AND rol = 'admin' AND activo = TRUE LIMIT 2",
+      [correo]
+    );
+    // Si dos administradores comparten correo no se adivina cuál es: se rechaza
+    if (filas.length !== 1) throw rechazo();
+
+    const usuario = await UsuarioModel.findById(filas[0]!.id);
+    if (!usuario || !usuario.activo) throw rechazo();
+
+    const payload = {
+      userId: usuario.id,
+      username: usuario.username,
+      rol: usuario.rol,
+      rol_secundario: usuario.rol_secundario ?? null,
+    };
+    UsuarioModel.updateLastLogin(usuario.id).catch(() => {});
+    res.json({
+      accessToken: signAccessToken(payload),
+      refreshToken: signRefreshToken(payload),
+      user: {
+        id: usuario.id,
+        username: usuario.username,
+        nombres: usuario.nombres,
+        apellidos: usuario.apellidos,
+        rol: usuario.rol,
+        rol_secundario: usuario.rol_secundario ?? null,
+        email: usuario.email,
+        debe_cambiar_password: !!usuario.debe_cambiar_password,
+      },
+    });
+  })
+);
+
+// ----------------------------------------------------------------------------
 // POST /api/auth/refresh
 // ----------------------------------------------------------------------------
 const refreshSchema = z.object({
@@ -168,7 +243,9 @@ authRouter.post(
     // ADMINISTRADOR: nadie más puede restablecerle la clave desde el sistema si es el único. Si hay correo de
     // respaldo configurado, se le envía un código de 6 dígitos (la contraseña NO cambia hasta usarlo).
     if (usuario.rol === 'admin') {
-      if (!env.ADMIN_RECOVERY_EMAIL || !correoConfigurado()) {
+      // El código va al correo de respaldo del servidor; si no hay, al correo (p. ej. Gmail) registrado en su cuenta
+      const destino = env.ADMIN_RECOVERY_EMAIL ?? (usuario.email?.trim() || undefined);
+      if (!destino || !correoConfigurado()) {
         res.json({
           ok: true,
           via: 'servidor',
@@ -183,7 +260,7 @@ authRouter.post(
         [usuario.id, await hashPassword(codigo)]
       );
       const enviado = await enviarCorreo({
-        para: env.ADMIN_RECOVERY_EMAIL,
+        para: destino,
         asunto: 'Código para restablecer tu contraseña — Hotel Sol de Mayo',
         texto: `Tu código para restablecer la contraseña del administrador es: ${codigo}\n\nVence en 15 minutos y solo sirve una vez.\nSi no lo pediste tú, ignora este mensaje: tu contraseña no cambió.`,
       });
@@ -194,7 +271,7 @@ authRouter.post(
       res.json({
         ok: true,
         via: 'correo',
-        mensaje: `Enviamos un código de 6 dígitos a ${ocultarCorreo(env.ADMIN_RECOVERY_EMAIL)}. Vence en 15 minutos. Tu contraseña actual sigue funcionando hasta que lo uses.`,
+        mensaje: `Enviamos un código de 6 dígitos a ${ocultarCorreo(destino)}. Vence en 15 minutos. Tu contraseña actual sigue funcionando hasta que lo uses.`,
       });
       return;
     }

@@ -68,11 +68,11 @@ export function AsignarHabitaciones() {
   }
 
   return (
-    <Card>
+    <Card className="rounded-2xl">
       <CardContent className="p-0">
         <button type="button" onClick={() => setAbierto((v) => !v)} className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left">
           <span className="flex items-center gap-2 font-bold text-text-primary">
-            <Users className="size-5 text-accent" />Asignación de habitaciones de hoy
+            <span className="size-9 rounded-xl bg-accent/10 flex items-center justify-center"><Users className="size-[18px] text-accent" aria-hidden /></span>Asignación de habitaciones de hoy
             <span className="text-xs font-normal text-text-muted hidden sm:inline">(quién limpia qué en cada turno)</span>
           </span>
           {abierto ? <ChevronUp className="size-5 text-text-muted" /> : <ChevronDown className="size-5 text-text-muted" />}
@@ -113,11 +113,11 @@ export function AsignarHabitaciones() {
 
             <div className="space-y-3">
               {porPersona.map(([nombre, items]) => (
-                <div key={nombre} className="rounded-lg border border-border-color p-3">
+                <div key={nombre} className="rounded-xl border border-border-color bg-bg-surface-2/40 p-3">
                   <p className="text-sm font-bold text-text-primary mb-2">{nombre} <span className="font-normal text-text-muted">· {items.length} habitaciones</span></p>
                   <div className="flex flex-wrap gap-1.5">
                     {items.map((a) => (
-                      <span key={a.id} className="inline-flex items-center gap-1 rounded-md bg-bg-elevated border border-border-color pl-2 pr-1 py-1 text-sm font-semibold text-text-primary">
+                      <span key={a.id} className="inline-flex items-center gap-1 rounded-lg bg-bg-surface border border-border-color pl-2.5 pr-1 py-1 text-sm font-semibold text-text-primary">
                         {a.habitacion_numero}
                         <button
                           type="button"
@@ -136,7 +136,7 @@ export function AsignarHabitaciones() {
             </div>
 
             {/* Asignar a mano */}
-            <div className="rounded-lg bg-bg-surface-2/50 p-3 space-y-3">
+            <div className="rounded-xl bg-bg-surface-2/50 border border-border-color p-3 space-y-3">
               <p className="text-sm font-bold text-text-primary">Asignar a mano</p>
               <div className="flex flex-wrap items-end gap-3">
                 <label className="text-sm text-text-secondary">
@@ -165,7 +165,7 @@ export function AsignarHabitaciones() {
                       type="button"
                       onClick={() => setSeleccion((p) => (p.includes(h.id) ? p.filter((x) => x !== h.id) : [...p, h.id]))}
                       className={cn(
-                        'min-w-[3rem] rounded-md border-2 px-2 py-1.5 text-sm font-bold transition',
+                        'min-w-[3rem] rounded-lg border px-2 py-1.5 text-sm font-bold transition',
                         marcada ? 'bg-accent border-accent text-text-inverse'
                           : asignadas.has(h.id) ? 'bg-bg-elevated border-border-color text-text-muted'
                           : 'bg-bg-surface border-border-color text-text-primary hover:border-accent'

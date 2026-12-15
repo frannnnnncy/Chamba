@@ -381,19 +381,19 @@ export function HabOcupadaModal({
           <>
             {/* Pasado de hora: cobrar tiempo extra */}
             {minutosPasados(ocupante.fecha_check_out) > 0 && (
-              <div className="rounded-lg border-2 border-orange-500/50 bg-orange-500/10 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="rounded-lg border-2 border-red-600/50 bg-red-600/10 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
                 <div className="flex items-center gap-3 flex-1 min-w-0">
-                  <div className="size-10 shrink-0 rounded-full bg-orange-500/20 flex items-center justify-center">
-                    <Clock className="size-5 text-orange-500" />
+                  <div className="size-10 shrink-0 rounded-full bg-red-600/20 flex items-center justify-center">
+                    <Clock className="size-5 text-red-500" />
                   </div>
                   <div className="min-w-0">
-                    <p className="font-semibold text-orange-500">
+                    <p className="font-semibold text-red-500">
                       Pasó su hora de salida hace {formatTiempoPasado(minutosPasados(ocupante.fecha_check_out))}
                     </p>
                     <p className="text-xs text-text-secondary">Cobra horas, día entero o un monto manual; o haz el check-out.</p>
                   </div>
                 </div>
-                <Button onClick={() => setCobroTiempoExtraAbierto(true)} className="bg-orange-500 hover:bg-orange-600 text-white">
+                <Button onClick={() => setCobroTiempoExtraAbierto(true)} className="bg-red-600 hover:bg-red-700 text-white">
                   Cobrar tiempo extra
                 </Button>
               </div>

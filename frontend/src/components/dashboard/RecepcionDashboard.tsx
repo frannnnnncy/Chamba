@@ -6,7 +6,10 @@ import {
   Calendar,
   AlertTriangle,
   Bookmark,
-  ShoppingBag,
+  Search,
+  Sparkles,
+  Wrench,
+  ArrowRight,
   CalendarCheck,
   UserCheck,
   UserX,
@@ -25,6 +28,7 @@ import { ChecklistTurnoActual } from './ChecklistTurnoActual';
 import { ReporteOtrasAreas } from './ReporteOtrasAreas';
 import { CobroHoraExtraModal } from './CobroHoraExtraModal';
 import { PasadasDeHoraAlert } from './PasadasDeHoraAlert';
+import { TituloSeccion } from './TituloSeccion';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
 import type { Habitacion, DashboardStats } from '../../types';
@@ -203,111 +207,36 @@ export function RecepcionDashboard() {
         </div>
       )}
 
-      {/* Checklist del turno actual — solo el que corresponde ahora mismo */}
-      <ChecklistTurnoActual />
-
-      {/* Reportes de limpieza/lavandería — solo lectura, recepción no los edita */}
-      <ReporteOtrasAreas excluirArea="recepcion" />
-
-      {/* Stats operativos */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard
-          label="Disponibles"
-          onClick={() => navigate('/habitaciones?estado=disponible')}
-          value={stats.data?.hab_disponibles ?? 0}
-          icon={CheckCircle2}
-          tone="success"
-          loading={stats.loading}
-          hint="Listas para asignar"
-        />
-        <StatCard
-          label="Ocupadas"
-          onClick={() => navigate('/habitaciones?estado=ocupada')}
-          value={stats.data?.hab_ocupadas ?? 0}
-          icon={BedDouble}
-          tone="info"
-          loading={stats.loading}
-        />
-        <StatCard
-          label="Reservadas"
-          onClick={() => navigate('/reservas?estado=activa&vista=calendario')}
-          value={stats.data?.hab_reservadas ?? 0}
-          icon={Bookmark}
-          tone="accent"
-          loading={stats.loading}
-        />
-        <StatCard
-          label="Reservas activas"
-          onClick={() => navigate('/reservas?estado=activa&vista=calendario')}
-          value={stats.data?.reservas_activas ?? 0}
-          icon={Calendar}
-          tone="default"
-          loading={stats.loading}
-        />
-      </div>
-
-      {/* ⭐ Card de Cobro Rápido */}
+      {/* Confirmar la apertura de caja del turno: tarea pendiente, va arriba con los avisos */}
       <AperturaCajaCard />
-      <CobroRapidoCard />
-      <TiendaCard />
 
-      {/* Acciones rápidas */}
-      <div className="grid sm:grid-cols-2 gap-4">
-        <Link to="/reservas">
-          <Card className="hover:border-accent/50 transition cursor-pointer h-full">
-            <CardContent className="p-5 flex items-center gap-4">
-              <div className="size-12 rounded-lg bg-accent/10 border border-accent/30 flex items-center justify-center">
-                <Calendar className="size-6 text-accent" />
-              </div>
-              <div>
-                <p className="font-medium text-text-primary">Nueva reserva</p>
-                <p className="text-sm text-text-secondary">
-                  Registrar el ingreso de un huésped
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link to="/tiendita">
-          <Card className="hover:border-accent/50 transition cursor-pointer h-full">
-            <CardContent className="p-5 flex items-center gap-4">
-              <div className="size-12 rounded-lg bg-accent/10 border border-accent/30 flex items-center justify-center">
-                <ShoppingBag className="size-6 text-accent" />
-              </div>
-              <div>
-                <p className="font-medium text-text-primary">Tiendita</p>
-                <p className="text-sm text-text-secondary">
-                  Vender productos o cargar ala cuenta de un huésped
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link to="/clientes">
-          <Card className="hover:border-accent/50 transition cursor-pointer h-full">
-            <CardContent className="p-5 flex items-center gap-4">
-              <div className="size-12 rounded-lg bg-info/10 border border-info/30 flex items-center justify-center">
-                <BedDouble className="size-6 text-info" />
-              </div>
-              <div>
-                <p className="font-medium text-text-primary">Buscar cliente</p>
-                <p className="text-sm text-text-secondary">
-                  Por nombre o número de documento
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
+      {/* Accesos rápidos de recepción */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <AccesoRapido to="/reservas" icon={Calendar} titulo="Nueva reserva" detalle={`Registrar el ingreso de un huésped · ${stats.data?.reservas_activas ?? 0} reservas activas`} />
+        <AccesoRapido to="/clientes" icon={Search} titulo="Buscar cliente" detalle="Por nombre o número de documento" />
       </div>
 
-      {/* Mapa de habitaciones */}
+      {/* Estado de las habitaciones: mismos colores que el mapa */}
+      <section aria-label="Estado de habitaciones" className="space-y-3">
+        <TituloSeccion>Estado de habitaciones</TituloSeccion>
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+          <StatCard label="Disponibles" onClick={() => navigate('/habitaciones?estado=disponible')} value={stats.data?.hab_disponibles ?? 0} icon={CheckCircle2} tone="success" loading={stats.loading} />
+          <StatCard label="Ocupadas" onClick={() => navigate('/habitaciones?estado=ocupada')} value={stats.data?.hab_ocupadas ?? 0} icon={BedDouble} tone="info" loading={stats.loading} />
+          <StatCard label="Reservadas" onClick={() => navigate('/reservas?estado=activa&vista=calendario')} value={stats.data?.hab_reservadas ?? 0} icon={Bookmark} tone="warning" loading={stats.loading} />
+          <StatCard label="Por limpiar" onClick={() => navigate('/limpieza')} value={stats.data?.hab_por_limpiar ?? 0} icon={Sparkles} tone="fucsia" loading={stats.loading} />
+          <StatCard label="En limpieza" onClick={() => navigate('/limpieza')} value={stats.data?.hab_en_limpieza ?? 0} icon={Wrench} tone="cian" loading={stats.loading} />
+          <StatCard label="Por validar" onClick={() => navigate('/limpieza')} value={stats.data?.hab_pendiente_validacion ?? 0} icon={AlertTriangle} tone="violeta" loading={stats.loading} />
+        </div>
+      </section>
+
+      {/* Mapa de habitaciones: la herramienta principal de recepción va arriba */}
       <Card>
         <CardHeader>
           <div className="flex items-start justify-between gap-4 flex-wrap">
             <div>
-              <CardTitle>Estado de habitaciones</CardTitle>
+              <CardTitle>Mapa de habitaciones</CardTitle>
               <p className="text-sm text-text-secondary mt-1">
-                Click en una habitación para ver detalles
+                Toca una habitación para ver detalles, registrar ingresos o cobrar
               </p>
             </div>
             <RoomLegend />
@@ -317,10 +246,7 @@ export function RecepcionDashboard() {
           {habs.loading && (
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
               {Array.from({ length: 25 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="h-22 rounded-lg bg-bg-elevated animate-pulse"
-                />
+                <div key={i} className="h-32 rounded-2xl bg-bg-elevated animate-pulse" />
               ))}
             </div>
           )}
@@ -330,10 +256,25 @@ export function RecepcionDashboard() {
             </div>
           )}
           {habs.data && habs.data.length > 0 && (
-            <RoomsByFloor habitaciones={habs.data} />
+            <RoomsByFloor habitaciones={habs.data} onChange={() => { habs.refetch(); stats.refetch(); }} />
           )}
         </CardContent>
       </Card>
+
+      {/* Cobros: dos tarjetas iguales una al lado de la otra */}
+      <section aria-label="Cobros" className="space-y-3">
+        <TituloSeccion>Cobros</TituloSeccion>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <CobroRapidoCard />
+          <TiendaCard />
+        </div>
+      </section>
+
+      {/* Checklist del turno actual — solo el que corresponde ahora mismo */}
+      <ChecklistTurnoActual />
+
+      {/* Reportes de limpieza/lavandería — solo lectura, recepción no los edita */}
+      <ReporteOtrasAreas excluirArea="recepcion" />
 
       {modalCobroExtra && (
         <CobroHoraExtraModal
@@ -350,5 +291,23 @@ export function RecepcionDashboard() {
         />
       )}
     </div>
+  );
+}
+
+function AccesoRapido({ to, icon: Icon, titulo, detalle }: { to: string; icon: typeof Calendar; titulo: string; detalle: string }) {
+  return (
+    <Link
+      to={to}
+      className="group flex items-center gap-3 rounded-2xl border border-border-color bg-bg-surface p-4 transition hover:border-accent hover:shadow-md focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <span className="size-11 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
+        <Icon className="size-5 text-accent" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-text-primary">{titulo}</span>
+        <span className="block text-xs text-text-secondary leading-snug">{detalle}</span>
+      </span>
+      <ArrowRight className="size-4 text-text-muted opacity-0 group-hover:opacity-100 transition-opacity shrink-0" aria-hidden />
+    </Link>
   );
 }

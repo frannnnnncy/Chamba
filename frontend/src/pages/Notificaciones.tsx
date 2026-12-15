@@ -27,6 +27,7 @@ import { Header } from '../components/layout/Header';
 import { Card, CardContent } from '../components/ui/Card';
 import { cn } from '../lib/cn';
 import { formatFechaLocal } from '../lib/fecha';
+import { CalendarioAvisos } from '../components/notificaciones/CalendarioAvisos';
 
 type Tipo = 'pagos' | 'stock' | 'checklist' | 'caja' | 'otras';
 type Prioridad = 'critica' | 'advertencia' | 'info';
@@ -195,6 +196,8 @@ export default function NotificacionesPage() {
           Filtra por tipo o por urgencia, y marca como resuelto lo que ya atendiste.
         </p>
 
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px] items-start">
+        <div className="space-y-4 min-w-0 lg:order-1">
         {/* Por urgencia */}
         <div className="grid gap-3 sm:grid-cols-3">
           {(['critica', 'advertencia', 'info'] as Prioridad[]).map((p) => {
@@ -307,6 +310,13 @@ export default function NotificacionesPage() {
             )}
           </div>
         )}
+        </div>
+
+        {/* Calendario chico al costado: vencimientos y días con avisos */}
+        <div className="order-first lg:order-2 lg:sticky lg:top-4">
+          <CalendarioAvisos pagos={pagos.data ?? []} avisos={alertasSistema} />
+        </div>
+        </div>
       </div>
     </>
   );

@@ -16,17 +16,9 @@ import { ESTADO_RESERVA_LABEL, TIPO_HABITACION_LABEL } from '../../types';
 import type { Reserva, EstadoReserva, Habitacion } from '../../types';
 import { formatFechaLocal, hoyLocal } from '../../lib/fecha';
 import { cn } from '../../lib/cn';
+import { ESTADO_SOLIDO, ESTADO_ICONO } from './estadoReservaUi';
 
 const DIA_LABEL = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-
-// Colores sólidos por estado (se ven igual de claros en modo oscuro)
-const ESTADO_SOLIDO: Record<EstadoReserva, string> = {
-  activa: 'bg-blue-600 text-white',
-  check_out: 'bg-emerald-600 text-white',
-  cancelada: 'bg-red-600 text-white',
-  fecha_abierta: 'bg-purple-600 text-white',
-  no_show: 'bg-slate-500 text-white',
-};
 
 function diaDe(s: string | null | undefined): string | null {
   if (!s) return null;
@@ -92,42 +84,43 @@ export function ReservasCalendario({ reservas, onSeleccionar }: Props) {
   return (
     <div className="space-y-3">
       {/* Cabecera: mes, navegación y tipo de vista */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-lg font-bold text-text-primary first-letter:uppercase">
-          {mesActual.toLocaleDateString('es-PE', { month: 'long', year: 'numeric' })}
-        </h3>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-border-color overflow-hidden">
-            <button type="button" onClick={() => setVista('mes')}
-              className={cn('flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium', vista === 'mes' ? 'bg-accent text-text-inverse' : 'bg-bg-surface text-text-secondary hover:text-text-primary')}>
-              <LayoutGrid className="size-4" />Por mes
-            </button>
-            <button type="button" onClick={() => setVista('habitacion')}
-              className={cn('flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border-l border-border-color', vista === 'habitacion' ? 'bg-accent text-text-inverse' : 'bg-bg-surface text-text-secondary hover:text-text-primary')}>
-              <Rows3 className="size-4" />Por habitación
-            </button>
-          </div>
-          <div className="flex items-center gap-1">
-            <button type="button" onClick={() => cambiarMes(-1)} className="p-2 rounded-md hover:bg-bg-elevated text-text-secondary" aria-label="Mes anterior">
-              <ChevronLeft className="size-5" />
-            </button>
-            <button type="button" onClick={() => { const h = new Date(); setMesActual(new Date(h.getFullYear(), h.getMonth(), 1)); setDiaElegido(hoy); }}
-              className="px-3 py-1.5 rounded-md text-sm font-medium text-accent hover:bg-accent/10">Hoy</button>
-            <button type="button" onClick={() => cambiarMes(1)} className="p-2 rounded-md hover:bg-bg-elevated text-text-secondary" aria-label="Mes siguiente">
-              <ChevronRight className="size-5" />
-            </button>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-color bg-bg-surface p-3">
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => cambiarMes(-1)} className="p-2 rounded-lg hover:bg-bg-elevated text-text-secondary" aria-label="Mes anterior">
+            <ChevronLeft className="size-5" />
+          </button>
+          <h3 className="min-w-[10.5rem] text-center text-lg font-bold text-text-primary first-letter:uppercase">
+            {mesActual.toLocaleDateString('es-PE', { month: 'long', year: 'numeric' })}
+          </h3>
+          <button type="button" onClick={() => cambiarMes(1)} className="p-2 rounded-lg hover:bg-bg-elevated text-text-secondary" aria-label="Mes siguiente">
+            <ChevronRight className="size-5" />
+          </button>
+          <button type="button" onClick={() => { const h = new Date(); setMesActual(new Date(h.getFullYear(), h.getMonth(), 1)); setDiaElegido(hoy); }}
+            className="ml-1 px-3 py-1.5 rounded-lg text-sm font-semibold text-accent bg-accent/10 hover:bg-accent/20">Hoy</button>
+        </div>
+        <div className="flex gap-1 p-1 rounded-xl bg-bg-elevated border border-border-color" role="group" aria-label="Tipo de calendario">
+          <button type="button" onClick={() => setVista('mes')} aria-pressed={vista === 'mes'}
+            className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition', vista === 'mes' ? 'bg-accent text-text-inverse shadow-sm' : 'text-text-secondary hover:text-text-primary')}>
+            <LayoutGrid className="size-4" />Por mes
+          </button>
+          <button type="button" onClick={() => setVista('habitacion')} aria-pressed={vista === 'habitacion'}
+            className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition', vista === 'habitacion' ? 'bg-accent text-text-inverse shadow-sm' : 'text-text-secondary hover:text-text-primary')}>
+            <Rows3 className="size-4" />Por habitación
+          </button>
         </div>
       </div>
 
-      {/* Leyenda */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-text-secondary">
-        {(Object.keys(ESTADO_SOLIDO) as EstadoReserva[]).map((e) => (
-          <span key={e} className="flex items-center gap-1.5">
-            <span className={cn('size-3 rounded', ESTADO_SOLIDO[e])} />
-            {ESTADO_RESERVA_LABEL[e]}
-          </span>
-        ))}
+      {/* Leyenda: color + ícono + texto */}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {(Object.keys(ESTADO_SOLIDO) as EstadoReserva[]).map((e) => {
+          const Icono = ESTADO_ICONO[e];
+          return (
+            <span key={e} className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold', ESTADO_SOLIDO[e])}>
+              <Icono className="size-3" aria-hidden />
+              {ESTADO_RESERVA_LABEL[e]}
+            </span>
+          );
+        })}
       </div>
 
       {vista === 'mes' ? (
@@ -169,7 +162,7 @@ function VistaMes({
 
   return (
     <>
-      <div className="grid grid-cols-7 gap-px bg-border-color rounded-xl overflow-hidden border border-border-color">
+      <div className="grid grid-cols-7 gap-px bg-border-color rounded-2xl overflow-hidden border border-border-color shadow-sm">
         {DIA_LABEL.map((d) => (
           <div key={d} className="bg-bg-surface-2 text-center text-xs font-semibold text-text-muted uppercase py-2">{d}</div>
         ))}
@@ -185,7 +178,7 @@ function VistaMes({
               key={clave}
               onClick={() => onDia(clave)}
               className={cn(
-                'bg-bg-surface min-h-[6.5rem] p-1.5 flex flex-col gap-1 cursor-pointer transition hover:bg-bg-elevated/50',
+                'bg-bg-surface min-h-[6.5rem] p-1.5 flex flex-col gap-1 cursor-pointer transition hover:bg-bg-elevated/60',
                 !delMes && 'opacity-40',
                 activa && 'ring-2 ring-inset ring-accent'
               )}
@@ -202,7 +195,7 @@ function VistaMes({
                   type="button"
                   onClick={(e) => { e.stopPropagation(); onSeleccionar(r); }}
                   title={`${r.cliente_nombre} · Hab. ${r.habitacion_numero} · ${ESTADO_RESERVA_LABEL[r.estado]}`}
-                  className={cn('w-full text-left truncate rounded px-1.5 py-0.5 text-[11px] font-semibold hover:brightness-110', ESTADO_SOLIDO[r.estado])}
+                  className={cn('w-full text-left truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold hover:brightness-110', ESTADO_SOLIDO[r.estado])}
                 >
                   {r.habitacion_numero} · {r.cliente_nombre}
                 </button>
@@ -214,7 +207,7 @@ function VistaMes({
       </div>
 
       {/* Todas las reservas del día elegido */}
-      <div className="rounded-xl border border-border-color bg-bg-surface p-4">
+      <div className="rounded-2xl border border-border-color bg-bg-surface p-4">
         <p className="text-sm font-bold text-text-primary mb-2 first-letter:uppercase">
           {fechaElegida.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })}
           <span className="font-normal text-text-secondary"> · {delDia.length} reserva{delDia.length !== 1 ? 's' : ''}</span>
@@ -228,8 +221,8 @@ function VistaMes({
               const sale = diaDe(r.fecha_check_out) === diaElegido;
               return (
                 <button key={r.id} type="button" onClick={() => onSeleccionar(r)}
-                  className="w-full text-left flex flex-wrap items-center gap-3 rounded-lg border border-border-color px-3 py-2 hover:border-accent transition">
-                  <span className={cn('size-10 rounded-lg flex items-center justify-center text-sm font-extrabold shrink-0', ESTADO_SOLIDO[r.estado])}>{r.habitacion_numero}</span>
+                  className="w-full text-left flex flex-wrap items-center gap-3 rounded-xl border border-border-color px-3 py-2 hover:border-accent hover:shadow-sm transition">
+                  <span className={cn('size-10 rounded-xl flex items-center justify-center text-sm font-extrabold shrink-0', ESTADO_SOLIDO[r.estado])}>{r.habitacion_numero}</span>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-text-primary truncate">{r.cliente_nombre}</p>
                     <p className="text-xs text-text-muted">{TIPO_HABITACION_LABEL[r.habitacion_tipo]} · {ESTADO_RESERVA_LABEL[r.estado]}</p>
@@ -287,7 +280,7 @@ function VistaHabitacion({
         <Info className="size-4 mt-0.5 shrink-0 text-accent" />
         Cada fila es una habitación y cada columna un día. Un cuadro de color es una reserva (toca para ver el detalle); un cuadro vacío es una habitación libre ese día.
       </p>
-      <div className="overflow-auto max-h-[70vh] rounded-xl border border-border-color bg-bg-surface">
+      <div className="overflow-auto max-h-[70vh] rounded-2xl border border-border-color bg-bg-surface shadow-sm">
         <table className="border-separate border-spacing-0 text-xs">
           <thead>
             <tr>
