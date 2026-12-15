@@ -147,6 +147,21 @@ BCRYPT_ROUNDS=10
 
 ---
 
+## Resumen diario por correo (pagos y fechas del calendario)
+
+Cada mañana el administrador puede recibir **un solo correo** con los pagos por vencer o atrasados y las fechas que programó en *Administración General → Calendario → Nueva fecha*. Solo se envía si hay algo que avisar y nunca más de una vez al día.
+
+Necesita tres cosas, una sola vez:
+1. **Correo configurado** (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`), como Secrets en Plesk.
+2. **Un administrador con correo** (Cuentas de Usuario). Si ninguno lo tiene se usa `ADMIN_RECOVERY_EMAIL`.
+3. **La tarea programada.** La app en Plesk "duerme" cuando nadie entra, por eso Plesk debe despertarla:
+   - Variable secreta `CRON_TOKEN` = una clave larga inventada por ti (mínimo 24 caracteres). Reinicia la app.
+   - Plesk → *Tareas programadas (Scheduled Tasks)* → Agregar → tipo **Ejecutar un comando**, todos los días a las 07:00:
+     `curl -s -H "X-Cron-Token: TU_CLAVE" https://hotel.lapreperu.com/api/cron/avisos`
+   - La clave va en el comando, **nunca en la dirección** (si fuera en la dirección quedaría en los registros).
+
+Para probar sin esperar: *Administración General → Calendario → "Enviarme un correo ahora"* (manda uno aunque no haya nada pendiente).
+
 ## Respaldos (muy importante)
 
 El sistema guarda todo en la base de datos del servidor. Configura al menos una de estas opciones:

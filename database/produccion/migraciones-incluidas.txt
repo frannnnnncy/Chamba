@@ -18,3 +18,4 @@
 2026_compras_vinculo_almacen.sql
 2026_recuperacion_password.sql
 2026_codigos_recuperacion_admin.sql
+2026_agenda_y_avisos.sql

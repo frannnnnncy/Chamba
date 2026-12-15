@@ -17,10 +17,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../config/db.js';
-import type { RowDataPacket } from 'mysql2';
+import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { hoyLocal } from '../utils/fecha.js';
+import { NotFoundError } from '../utils/errors.js';
+import { correoConfigurado, ocultarCorreo } from '../services/correo.js';
+import { destinatariosAdmin, enviarResumenDiario } from '../services/resumenAdmin.js';
 
 export const calendarioRouter = Router();
 calendarioRouter.use(requireAuth, requireRole('admin'));
@@ -84,11 +87,93 @@ calendarioRouter.get(
       [anio, mesNum]
     );
 
-    const eventos = [...pagos, ...compras, ...incumplimientos].sort((a, b) =>
+    // Fechas que el administrador programó a mano (llegada de un proveedor, reunión…)
+    const [agenda] = await db.query<RowDataPacket[]>(
+      `SELECT id, 'evento' AS tipo, fecha, titulo, NULL AS monto, hecho AS resuelto,
+              TIME_FORMAT(hora, '%H:%i') AS hora, nota, avisar_dias
+         FROM agenda_eventos
+        WHERE YEAR(fecha) = ? AND MONTH(fecha) = ?`,
+      [anio, mesNum]
+    );
+
+    const eventos = [...pagos, ...compras, ...incumplimientos, ...agenda].sort((a, b) =>
       String(a.fecha).localeCompare(String(b.fecha))
     );
 
     res.json(eventos);
+  })
+);
+
+// ============================================================================
+// Agenda del administrador — fechas propias con aviso opcional por correo
+// ============================================================================
+const agendaSchema = z.object({
+  titulo: z.string().trim().min(1, 'Escribe qué quieres recordar').max(120),
+  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida').refine((f) => !Number.isNaN(Date.parse(`${f}T00:00:00Z`)) && new Date(`${f}T00:00:00Z`).toISOString().startsWith(f), 'Fecha inválida'),
+  hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida (HH:MM)').nullable().optional(),
+  nota: z.string().trim().max(500).nullable().optional(),
+  // null = sin correo · 0 = el mismo día · N = desde N días antes
+  avisar_dias: z.number().int().min(0).max(30).nullable().optional(),
+  hecho: z.boolean().optional(),
+});
+
+calendarioRouter.post(
+  '/agenda',
+  asyncHandler(async (req, res) => {
+    const d = agendaSchema.parse(req.body);
+    const [r] = await db.query<ResultSetHeader>(
+      'INSERT INTO agenda_eventos (titulo, fecha, hora, nota, avisar_dias, creado_por) VALUES (?, ?, ?, ?, ?, ?)',
+      [d.titulo, d.fecha, d.hora || null, d.nota || null, d.avisar_dias ?? null, req.user!.userId]
+    );
+    res.status(201).json({ ok: true, id: r.insertId });
+  })
+);
+
+calendarioRouter.put(
+  '/agenda/:id',
+  asyncHandler(async (req, res) => {
+    const d = agendaSchema.partial().parse(req.body);
+    const mapa: Record<string, unknown> = {};
+    if (d.titulo !== undefined) mapa.titulo = d.titulo;
+    if (d.fecha !== undefined) mapa.fecha = d.fecha;
+    if (d.hora !== undefined) mapa.hora = d.hora || null;
+    if (d.nota !== undefined) mapa.nota = d.nota || null;
+    if (d.avisar_dias !== undefined) mapa.avisar_dias = d.avisar_dias;
+    if (d.hecho !== undefined) mapa.hecho = d.hecho ? 1 : 0;
+    const campos = Object.keys(mapa);
+    if (campos.length === 0) { res.json({ ok: true }); return; }
+    const [r] = await db.query<ResultSetHeader>(
+      `UPDATE agenda_eventos SET ${campos.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`,
+      [...campos.map((c) => mapa[c]), Number(req.params.id)]
+    );
+    if (r.affectedRows === 0) throw new NotFoundError('Esa fecha ya no existe');
+    res.json({ ok: true });
+  })
+);
+
+calendarioRouter.delete(
+  '/agenda/:id',
+  asyncHandler(async (req, res) => {
+    const [r] = await db.query<ResultSetHeader>('DELETE FROM agenda_eventos WHERE id = ?', [Number(req.params.id)]);
+    if (r.affectedRows === 0) throw new NotFoundError('Esa fecha ya no existe');
+    res.json({ ok: true });
+  })
+);
+
+// Estado del correo (a quién le llegan los avisos, sin mostrar la dirección completa) y envío manual
+calendarioRouter.get(
+  '/avisos/estado',
+  asyncHandler(async (_req, res) => {
+    const destinos = await destinatariosAdmin();
+    res.json({ correo_configurado: correoConfigurado(), destinos: destinos.map(ocultarCorreo) });
+  })
+);
+
+calendarioRouter.post(
+  '/avisos/enviar',
+  asyncHandler(async (_req, res) => {
+    // Desde el botón: se envía aunque ya se hubiera enviado hoy, y si no hay nada pendiente manda un correo de prueba
+    res.json(await enviarResumenDiario({ forzar: true, prueba: true }));
   })
 );
 

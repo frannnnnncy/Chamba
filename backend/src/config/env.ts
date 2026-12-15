@@ -45,6 +45,8 @@ const envSchema = z.object({
   RECOVERY_RATE_LIMIT: z.string().default('5').transform(Number).refine((v) => Number.isInteger(v) && v >= 1, { message: 'RECOVERY_RATE_LIMIT inválido' }),
   /** Correo de respaldo del ADMINISTRADOR: recibe el código para recuperar su contraseña */
   ADMIN_RECOVERY_EMAIL: z.string().trim().email().optional().or(z.literal('').transform(() => undefined)),
+  /** Clave que permite a la tarea programada del servidor (Plesk) pedir el resumen diario por correo. Sin ella, esa ruta no existe. */
+  CRON_TOKEN: z.string().trim().min(24, 'CRON_TOKEN debe tener al menos 24 caracteres').optional().or(z.literal('').transform(() => undefined)),
   /** ID de cliente de Google (Cloud Console → Credenciales). Sin él, el botón "Continuar con Google" no aparece. */
   GOOGLE_CLIENT_ID: z.string().trim().optional().transform((v) => v || undefined),
   /** Servidor de correo (SMTP). Sin SMTP_HOST el correo no está configurado y el sistema funciona igual. */

@@ -70,8 +70,16 @@ export function errorHandler(
   if (err && typeof err === 'object' && 'code' in err) {
     const code = (err as { code: string; message: string }).code;
     if (code === 'ER_DUP_ENTRY') {
+      // El mensaje de MySQL nombra el campo único que chocó ("... for key 'usuarios.email'"):
+      // se le dice a la persona CUÁL es, sin repetir el valor.
+      const clave = /for key '(?:[\w$]+\.)?([\w$]+)'/.exec(String((err as { message?: string }).message ?? ''))?.[1];
+      const porCampo: Record<string, string> = {
+        username: 'Ese nombre de usuario ya está en uso. Elige otro.',
+        email: 'Ese correo ya está registrado en otra cuenta. Usa otro correo o déjalo vacío.',
+        dni: 'Ese DNI ya está registrado en otra persona.',
+      };
       res.status(409).json({
-        error: 'Ya existe un registro con esos datos',
+        error: (clave && porCampo[clave]) || 'Ya existe un registro con esos datos',
       });
       return;
     }

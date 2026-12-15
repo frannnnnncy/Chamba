@@ -125,6 +125,7 @@ function levantarBackend() {
     DB_NAME: cfg.database,
     ADMIN_RECOVERY_EMAIL: 'respaldo@prueba.invalid', // correo simulado: no se envía a ninguna parte
     SMTP_HOST: 'json',
+    CRON_TOKEN: 'clave-de-prueba-para-la-tarea-programada', // la tarea de Plesk que pide el resumen diario
     RECOVERY_RATE_LIMIT: '100000', // varias pruebas piden restablecer desde la misma IP
     API_RATE_LIMIT_PER_MINUTE: "100000", // las pruebas disparan cientos de peticiones por segundo desde una sola IP
     APP_TZ: 'America/Lima',

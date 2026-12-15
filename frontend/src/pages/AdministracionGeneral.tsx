@@ -4,7 +4,7 @@
 // ============================================================================
 
 import { useState } from 'react';
-import { CreditCard, ShoppingBag, AlertOctagon, ChevronLeft, ChevronRight, Loader2, CalendarDays, CheckSquare, Check, ListTodo, Users2, ExternalLink, Megaphone, Plus, Pencil, Trash2, Wallet, History, X, Download } from 'lucide-react';
+import { CreditCard, ShoppingBag, AlertOctagon, ChevronLeft, ChevronRight, Loader2, CalendarDays, CheckSquare, Check, ListTodo, Users2, ExternalLink, Megaphone, Plus, Pencil, Trash2, Wallet, History, X, Download, CalendarClock, Mail, Send } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import jsPDF from 'jspdf';
@@ -17,6 +17,7 @@ import { Button } from '../components/ui/Button';
 import { Label } from '../components/ui/Label';
 import { Input } from '../components/ui/Input';
 import { ComunicadoFormModal } from '../components/dashboard/ComunicadoFormModal';
+import { AgendaFormModal, type FechaAgenda } from '../components/dashboard/AgendaFormModal';
 import { ReporteOtrasAreas } from '../components/dashboard/ReporteOtrasAreas';
 import { cn } from '../lib/cn';
 import { formatFechaLocal } from '../lib/fecha';
@@ -25,17 +26,22 @@ import { confirmar } from '../components/dialogs/ConfirmDialog';
 
 interface EventoCalendario {
   id: number;
-  tipo: 'pago' | 'compra' | 'incumplimiento';
+  tipo: 'pago' | 'compra' | 'incumplimiento' | 'evento';
   fecha: string;
   titulo: string;
   monto: number | null;
   resuelto: 0 | 1 | null;
+  /** Solo en las fechas que programa el administrador (tipo 'evento') */
+  hora?: string | null;
+  nota?: string | null;
+  avisar_dias?: number | null;
 }
 
 const TIPO_CONFIG = {
-  pago: { icon: CreditCard, color: 'text-info', bg: 'bg-info', border: 'border-info', label: 'Pago' },
-  compra: { icon: ShoppingBag, color: 'text-warning', bg: 'bg-warning', border: 'border-warning', label: 'Compra' },
-  incumplimiento: { icon: AlertOctagon, color: 'text-danger', bg: 'bg-danger', border: 'border-danger', label: 'Incumplimiento' },
+  pago: { icon: CreditCard, color: 'text-info', bg: 'bg-info', tinte: 'bg-info/10', border: 'border-info', label: 'Pago' },
+  compra: { icon: ShoppingBag, color: 'text-warning', bg: 'bg-warning', tinte: 'bg-warning/10', border: 'border-warning', label: 'Compra' },
+  incumplimiento: { icon: AlertOctagon, color: 'text-danger', bg: 'bg-danger', tinte: 'bg-danger/10', border: 'border-danger', label: 'Incumplimiento' },
+  evento: { icon: CalendarClock, color: 'text-violet-600 dark:text-violet-300', bg: 'bg-violet-500', tinte: 'bg-violet-500/10', border: 'border-violet-500', label: 'Mi fecha' },
 };
 
 const MESES = [
@@ -224,10 +230,32 @@ function CalendarioNotificaciones() {
   const [diaSeleccionado, setDiaSeleccionado] = useState<string | null>(null);
 
   const mesStr = String(mesIndex0 + 1).padStart(2, '0');
-  const { data: eventos, loading } = useApi<EventoCalendario[]>(
+  const { data: eventos, loading, refetch } = useApi<EventoCalendario[]>(
     () => api.get(`/calendario/eventos?mes=${anio}-${mesStr}`),
     { immediate: true, deps: [anio, mesStr] }
   );
+  // null = cerrado · 'nueva' = fecha nueva · con datos = editar
+  const [formAgenda, setFormAgenda] = useState<'nueva' | FechaAgenda | null>(null);
+
+  async function marcarHecha(e: EventoCalendario) {
+    try {
+      await api.put(`/calendario/agenda/${e.id}`, { hecho: !e.resuelto });
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'No se pudo actualizar');
+    }
+  }
+
+  async function borrarFecha(e: EventoCalendario) {
+    if (!(await confirmar(`¿Borrar "${e.titulo}" de tu calendario?`))) return;
+    try {
+      await api.delete(`/calendario/agenda/${e.id}`);
+      toast.success('Fecha borrada');
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'No se pudo borrar');
+    }
+  }
 
   const eventosPorDia = new Map<string, EventoCalendario[]>();
   for (const e of eventos ?? []) {
@@ -258,9 +286,16 @@ function CalendarioNotificaciones() {
   const eventosDelDiaSeleccionado = diaSeleccionado ? eventosPorDia.get(diaSeleccionado) ?? [] : [];
 
   return (
+    <>
     <div className="grid lg:grid-cols-[1fr_320px] gap-6">
       <Card>
           <CardContent className="p-4">
+            <div className="flex justify-end mb-3">
+              <Button size="sm" onClick={() => setFormAgenda('nueva')}>
+                <Plus className="size-4" />
+                Nueva fecha
+              </Button>
+            </div>
             <div className="flex items-center justify-between mb-4">
               <button onClick={() => cambiarMes(-1)} className="p-1.5 rounded-md hover:bg-bg-elevated text-text-secondary">
                 <ChevronLeft className="size-5" />
@@ -347,6 +382,7 @@ function CalendarioNotificaciones() {
           </CardContent>
         </Card>
 
+        <div className="space-y-4 content-start">
         <Card>
           <CardContent className="p-4">
             <p className="text-sm font-semibold text-text-primary mb-3 flex items-center gap-2">
@@ -363,6 +399,16 @@ function CalendarioNotificaciones() {
             {diaSeleccionado && eventosDelDiaSeleccionado.length === 0 && (
               <p className="text-xs text-text-muted">Sin eventos ese día.</p>
             )}
+            {diaSeleccionado && (
+              <button
+                type="button"
+                onClick={() => setFormAgenda('nueva')}
+                className="mb-3 w-full flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-violet-500/50 py-2 text-xs font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-500/10"
+              >
+                <Plus className="size-3.5" />
+                Agregar una fecha este día
+              </button>
+            )}
 
             <div className="space-y-2">
               {eventosDelDiaSeleccionado.map((e) => {
@@ -371,18 +417,34 @@ function CalendarioNotificaciones() {
                 return (
                   <div
                     key={`${e.tipo}-${e.id}`}
-                    className={cn('flex items-start gap-2.5 p-2.5 rounded-lg border-l-4', cfg.bg + '/10', cfg.border)}
+                    className={cn('flex items-start gap-2.5 p-2.5 rounded-lg border-l-4', cfg.tinte, cfg.border)}
                   >
                     <div className={cn('size-8 rounded-md flex items-center justify-center shrink-0', cfg.bg)}>
                       <Icon className="size-4 text-white" />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-text-primary">{e.titulo}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className={cn('text-sm font-semibold text-text-primary', e.tipo === 'evento' && e.resuelto ? 'line-through opacity-60' : '')}>{e.titulo}</p>
                       <p className={cn('text-xs font-medium mt-0.5', cfg.color)}>
                         {cfg.label}
+                        {e.hora && ` · ${e.hora}`}
                         {e.monto != null && ` · S/ ${Number(e.monto).toFixed(2)}`}
                         {e.tipo === 'incumplimiento' && (e.resuelto ? ' · Resuelto' : ' · Pendiente')}
+                        {e.tipo === 'evento' && e.resuelto ? ' · Hecho' : ''}
                       </p>
+                      {e.tipo === 'evento' && e.nota && <p className="text-xs text-text-secondary mt-0.5">{e.nota}</p>}
+                      {e.tipo === 'evento' && (
+                        <div className="flex items-center gap-1 mt-1.5 -ml-1">
+                          <button type="button" onClick={() => marcarHecha(e)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-semibold text-text-secondary hover:bg-bg-elevated hover:text-success">
+                            <Check className="size-3.5" />{e.resuelto ? 'Reabrir' : 'Hecho'}
+                          </button>
+                          <button type="button" onClick={() => setFormAgenda({ id: e.id, titulo: e.titulo, fecha: e.fecha, hora: e.hora, nota: e.nota, avisar_dias: e.avisar_dias })} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-semibold text-text-secondary hover:bg-bg-elevated hover:text-accent">
+                            <Pencil className="size-3.5" />Editar
+                          </button>
+                          <button type="button" onClick={() => borrarFecha(e)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-semibold text-text-secondary hover:bg-bg-elevated hover:text-danger">
+                            <Trash2 className="size-3.5" />Borrar
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -390,7 +452,62 @@ function CalendarioNotificaciones() {
             </div>
           </CardContent>
         </Card>
+
+        <AvisosPorCorreo />
+        </div>
       </div>
+
+      {formAgenda && (
+        <AgendaFormModal
+          editar={formAgenda === 'nueva' ? null : formAgenda}
+          fechaInicial={formAgenda === 'nueva' ? diaSeleccionado ?? undefined : undefined}
+          onClose={() => setFormAgenda(null)}
+          onGuardado={refetch}
+        />
+      )}
+    </>
+  );
+}
+
+function AvisosPorCorreo() {
+  const { data } = useApi<{ correo_configurado: boolean; destinos: string[] }>(() => api.get('/calendario/avisos/estado'));
+  const [enviando, setEnviando] = useState(false);
+
+  async function probar() {
+    setEnviando(true);
+    try {
+      const r = await api.post<{ enviado: boolean; motivo?: string; pagos: number; eventos: number }>('/calendario/avisos/enviar', {});
+      if (r.enviado) toast.success(`Correo enviado (${r.pagos} pago${r.pagos === 1 ? '' : 's'} y ${r.eventos} fecha${r.eventos === 1 ? '' : 's'} pendientes)`);
+      else if (r.motivo === 'correo_no_configurado') toast.error('El servidor todavía no tiene el correo configurado');
+      else if (r.motivo === 'sin_destinatarios') toast.error('Ningún administrador tiene correo registrado (se agrega en Cuentas de Usuario)');
+      else toast.error('No se pudo enviar el correo. Revisa la configuración del servidor.');
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'No se pudo enviar');
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent className="p-4">
+        <p className="text-sm font-semibold text-text-primary mb-2 flex items-center gap-2">
+          <Mail className="size-4 text-accent" />
+          Avisos por correo
+        </p>
+        {data && !data.correo_configurado && (
+          <p className="text-xs text-warning mb-2">El servidor todavía no tiene el correo configurado: los avisos no saldrán hasta entonces.</p>
+        )}
+        <p className="text-xs text-text-secondary mb-3">
+          Cada mañana recibes un solo resumen con los <strong>pagos</strong> por vencer o atrasados y tus <strong>fechas</strong> programadas.
+          {data && data.destinos.length > 0 ? <> Llega a: {data.destinos.join(', ')}.</> : <> Aún no hay un correo de administrador registrado.</>}
+        </p>
+        <Button size="sm" variant="outline" onClick={probar} isLoading={enviando}>
+          <Send className="size-3.5" />
+          Enviarme un correo ahora
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 
