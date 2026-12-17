@@ -98,3 +98,8 @@ frontend/*.tsbuildinfo
 # Informes de pruebas automáticas y copias temporales
 backend/tests/resultados/
 .sgh_copia_pruebas.tgz
+
+# Registros sueltos de diagnostico local
+backend_log.txt
+consulta_bd.txt
+diag_log.txt
