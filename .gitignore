@@ -103,3 +103,6 @@ backend/tests/resultados/
 backend_log.txt
 consulta_bd.txt
 diag_log.txt
+
+# Trabajos de la universidad (no son parte del sistema)
+docs/
